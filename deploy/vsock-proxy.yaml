@@ -1,0 +1,4 @@
+# The only places the enclave can reach: the model provider (Anthropic) and the voice provider (Deepgram). TLS is end to end from inside the enclave.
+allowlist:
+- {address: api.anthropic.com, port: 443}
+- {address: api.deepgram.com, port: 443}

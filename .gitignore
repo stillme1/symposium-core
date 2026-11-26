@@ -1,0 +1,10 @@
+learning/
+!learning/changelog.md
+prompts.py.bak
+page_*.md
+notebook_*.md
+__pycache__/
+*.eif
+.midwife_dev_master
+.env
+data/

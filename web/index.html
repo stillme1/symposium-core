@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07060f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<title>Midwife</title>
+<link href="style.css" integrity="sha384-drUFkPGr/svXOAS8/+A2dRje81HK8lPXAMrSjHgiqSwEhIsTn+eHJXeTQnbE+Yzm" rel="stylesheet">
+</head>
+<body class="idle">
+<div class="sky" aria-hidden="true">
+  <div class="aurora a1"></div><div class="aurora a2"></div><div class="aurora a3"></div>
+  <div class="stars s1"></div><div class="stars s2"></div><div class="grain"></div>
+</div>
+
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><h1 id="title">Midwife</h1></div>
+  <button id="badge" class="badge pending" aria-live="polite"><span class="dot"></span><span id="badge-text">Checking the server…</span></button>
+</header>
+
+<section id="proof" class="panel glass" hidden>
+  <h2>Can the people running this read my chat?</h2>
+  <p id="proof-text"></p>
+  <dl id="proof-details"></dl>
+  <p class="small">In the private version this page checks a document signed by AWS's hardware, proving the server runs exactly the published code, inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it. Dialogues are still processed by the AI model provider (Anthropic). <a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">How to check this yourself</a>.</p>
+  <button data-close="proof" class="ghost">Close</button>
+</section>
+
+<main>
+  <section id="hero" class="hero">
+    <div class="orb" aria-hidden="true"><div class="orb-core"></div><div class="orb-ring r1"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div></div>
+    <p class="kicker">a midwife of ideas</p>
+    <h2 class="headline"><span>What do you</span> <em>actually</em> <span>believe?</span></h2>
+    <p class="sub">Bring one belief you care about. You'll be asked questions, not given answers, and nothing you say will be flattered.</p>
+  </section>
+
+  <section id="setup" class="panel glass" hidden>
+    <h2>Before we start</h2>
+    <p>You can be remembered through your <strong>notebook</strong>: who you are and what you've examined together, in your own words. It's sealed with your passphrase, so the people running this can't read it. You can read it, delete any entry, or delete everything; nobody can edit or add to it by hand. Lose the passphrase, and it's gone.</p>
+    <div class="choices">
+      <button id="no-memory" class="ghost">Talk without being remembered</button>
+      <button id="new-exp">Create my notebook</button>
+      <button id="open-exp" class="ghost">Open my notebook</button>
+    </div>
+    <div id="exp-form" class="form" hidden>
+      <label>Your name for this (anything you'll remember) <input id="exp-name" autocomplete="username" maxlength="80"></label>
+      <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
+      <button id="exp-go">Continue</button>
+      <p id="exp-error" class="error"></p>
+    </div>
+    <div id="exp-ready" class="form" hidden>
+      <div class="row">
+        <button id="exp-view" class="link">See my notebook</button>
+        <label class="inline switch"><input type="checkbox" id="exp-share" checked><span></span> Let the AI read who I am</label>
+        <button id="exp-delete-all" class="link danger">Delete everything</button>
+      </div>
+      <div id="exp-entries" hidden></div>
+      <button id="start" class="big">Start talking</button>
+    </div>
+  </section>
+
+  <section id="chat" hidden>
+    <ol id="log" aria-live="polite"></ol>
+    <form id="say" class="composer glass">
+      <textarea id="input" rows="1" placeholder="Say what you think…" required></textarea>
+      <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
+    </form>
+    <div class="actions"><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="end" class="link">End the dialogue</button></div>
+  </section>
+
+  <section id="ended" class="panel glass" hidden>
+    <h2>Thank you for talking.</h2>
+    <div id="page-box" hidden>
+      <h3>Today's page</h3>
+      <pre id="page"></pre>
+      <button id="page-download" class="ghost">Download it</button>
+    </div>
+    <p id="exp-saved" hidden>Your notebook now includes today's dialogue, sealed.</p>
+    <div id="ph-box" hidden>
+      <h3>Help train Midwife?</h3>
+      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of Midwife</strong>. Personal information has been removed; if you see any, don't send it.</p>
+      <pre id="placeholder"></pre>
+      <button id="ph-send">Keep this for training</button> <button id="ph-skip" class="link">Don't keep it</button>
+      <p id="ph-status"></p>
+    </div>
+    <button id="again" class="big">Talk again</button>
+  </section>
+</main>
+<p id="status" class="small" aria-live="polite"></p>
+<script src="config.js" integrity="sha384-wouknA61Xr8EZFOqJr2usMxRyLbq0sh42HJrLto2hn+NkXxtsxXCj3X47cu5x3xZ"></script>
+<script src="attest.js" integrity="sha384-eRD6CTNJD7i/ti9mYS6o7RuJ8E9PdoQH97xfCeQfLgaUNRW5vq9U+IDSMF07dwAK"></script>
+<script src="crypto.js" integrity="sha384-rJ8PV5EKQkd4V8+rTPwJA48/bGsixb0z9N9rHzKG63g8UIrqTKIgx3h47FEv4XRC"></script>
+<script src="app.js" integrity="sha384-2UZEBShfx2TQkfJIG4SY09YPeODB6zgG1H1aDFdtM+qmHWAzMfVWB0umF82AGIKR"></script>
+</body>
+</html>

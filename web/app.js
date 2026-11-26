@@ -1,0 +1,387 @@
+// Midwife web chat. Flow: verify the enclave -> open or create the user's experience (name + passphrase)
+// -> encrypted chat -> end: today's page; experience saved sealed; training text kept only if the user says yes.
+"use strict";
+
+const C = window.MIDWIFE_CONFIG;
+const $ = (id) => document.getElementById(id);
+const show = (id, on = true) => { $(id).hidden = !on; };
+const status = (t) => { $("status").textContent = t || ""; };
+const NAME = C.name || "Midwife";            // the character's display name
+const mood = (m) => { document.body.classList.toggle("thinking", m === "thinking"); };
+
+let enclaveKey = null, channel = null;
+// The user's experience (diary + relationship) is sealed: only the enclave can open it, with a key derived here from
+// their passphrase. The host stores it by an id derived from the name they pick.
+let me = null;            // { userId, key, create }
+let nbMode = null;        // "new" | "open"
+let pageText = null, training = null;
+let explainOn = false;    // whether this character offers "Explain"
+let explainMore = true;
+
+// ---------------------------------------------------------------- 1. verify the server
+async function verify() {
+  const badge = $("badge");
+  try {
+    const nonce = MCrypto.rand(32);
+    const r = await fetch(C.apiBase + "/api/hello", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nonce: MCrypto.b64(nonce) }) });
+    const res = await r.json();
+    if (res.error) throw new Error(res.error);
+    const dev = res.dev === true;
+    if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
+    const rootSha256 = dev ? res.dev_root_sha256 : Attest.AWS_ROOT_SHA256;
+    const expected = dev ? [res.dev_pcr0] : C.expectedPcr0;      // dev proves nothing anyway
+    const out = await Attest.verifyAttestation(MCrypto.unb64(res.attestation), { expectedPcr0: expected, nonce, rootSha256 });
+    enclaveKey = out.publicKey;
+    badge.className = "badge " + (dev ? "warn" : "ok");
+    $("badge-text").textContent = dev ? "Dev mode: NOT private" : "Verified: operators can't read this";
+    $("proof-text").textContent = dev
+      ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
+      : "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave.";
+    $("proof-details").innerHTML = "";
+    for (const [k, v] of [["Build hash (PCR0)", out.pcr0], ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v;
+      $("proof-details").append(dt, dd);
+    }
+    show("setup");
+  } catch (e) {
+    badge.className = "badge bad";
+    $("badge-text").textContent = "Not verified: don't use";
+    $("proof-text").textContent = `This server could NOT prove it runs the published code in an enclave (${e.name}: ${e.message}). Don't talk to it.`;
+    show("proof");
+  }
+}
+
+// ---------------------------------------------------------------- 2. experience
+function openForm(mode) {
+  nbMode = mode;
+  $("exp-pass").autocomplete = mode === "new" ? "new-password" : "current-password";
+  $("exp-go").textContent = mode === "new" ? "Create" : "Open";
+  $("exp-error").textContent = "";
+  show("exp-form");
+}
+
+async function expCall(msg) {             // one-off request about their experience, on its own channel
+  const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
+  return ch.send({ ...msg, user_key: MCrypto.b64(me.key) });
+}
+
+async function expGo() {
+  const name = $("exp-name").value.trim(), pass = $("exp-pass").value;
+  $("exp-error").textContent = "";
+  if (!name) { $("exp-error").textContent = "Pick a name you'll remember."; return; }
+  if (pass.length < 12) { $("exp-error").textContent = "Use at least 12 characters. There's no way to recover it."; return; }
+  try {
+    status("Preparing…");
+    const id = await MCrypto.identity(name);
+    me = { userId: id.userId, key: await MCrypto.userKey(pass, id.salt), create: nbMode === "new" };
+    if (nbMode === "open") {               // checks the name and passphrase, and that nothing was altered
+      const v = await expCall({ type: "experience_view" });
+      $("exp-share").checked = v.settings.share_diary !== false;
+    }
+    show("exp-form", false); show("exp-ready"); show("exp-entries", false); status("");
+    show("exp-view", nbMode === "open"); show("exp-delete-all", nbMode === "open");
+  } catch (e) { $("exp-error").textContent = e.message; me = null; status(""); }
+}
+
+async function viewExperience() {
+  const box = $("exp-entries");
+  if (!box.hidden) { show("exp-entries", false); return; }
+  box.textContent = "Opening…"; show("exp-entries");
+  try {
+    const v = await expCall({ type: "experience_view" });
+    box.innerHTML = "";
+    for (const [kind, label] of [["diary", "Who you are"], ["relationship", "What you've examined together"]]) {
+      const h = document.createElement("h3"); h.textContent = label; box.append(h);
+      const nb = v.experience[kind];
+      if (!nb || !nb.entries.length) { const p = document.createElement("p"); p.className = "small"; p.textContent = "Nothing yet."; box.append(p); continue; }
+      for (const e of nb.entries) {
+        const row = document.createElement("div"); row.className = "entry";
+        const t = document.createElement("span"); t.textContent = e.text;
+        const m = document.createElement("small"); m.textContent = `${e.where} · seen ${e.count}×`;
+        const b = document.createElement("button"); b.className = "link danger"; b.textContent = "Delete";
+        b.onclick = async () => {
+          if (!confirm("Delete this entry? It can't be undone.")) return;
+          try { await expCall({ type: "experience_delete", kind, entry: e.id }); row.remove(); }
+          catch (err) { status(`Not deleted: ${err.message}`); }
+        };
+        row.append(t, m, b); box.append(row);
+      }
+      if (nb.archived) { const p = document.createElement("p"); p.className = "small"; p.textContent = `${nb.archived} older entries are archived.`; box.append(p); }
+    }
+  } catch (e) { box.textContent = `Couldn't open: ${e.message}`; }
+}
+
+async function setShare() {
+  if (!me || me.create) return;          // new experience takes the setting when first saved
+  try { await expCall({ type: "experience_settings", share_diary: $("exp-share").checked }); status("Saved."); }
+  catch (e) { status(`Not saved: ${e.message}`); }
+}
+
+async function deleteAll() {
+  if (!confirm("Delete your notebook, everything in it, and every backup? Nothing of you will be remembered. This can't be undone.")) return;
+  try {
+    await expCall({ type: "experience_delete_all" });
+    me = null; show("exp-ready", false); status("Everything is deleted.");
+  } catch (e) { status(`Couldn't delete: ${e.message}`); }
+}
+
+// ---------------------------------------------------------------- 3. chat
+let stick = true;                          // follow new messages unless the person scrolled up to read
+window.addEventListener("scroll", () => {
+  const el = document.documentElement;
+  stick = el.scrollHeight - (window.scrollY + window.innerHeight) < 120;
+}, { passive: true });
+function toBottom(force = false) {
+  if (!force && !stick) return;
+  requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
+}
+function addLine(text, who) {
+  const li = document.createElement("li"); li.className = who;
+  if (who.startsWith("socrates")) li.dataset.who = NAME;
+  if (text === "…") { li.classList.add("dots"); li.setAttribute("aria-label", "thinking"); for (let i = 0; i < 3; i++) li.append(document.createElement("span")); mood("thinking"); }
+  else li.textContent = text;
+  $("log").append(li); toBottom(who === "me"); return li;
+}
+const SPEAKER_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+function settle(li, text, cls = "socrates") {
+  li.className = cls; li.textContent = text; mood(null);
+  document.querySelectorAll("#log .explain").forEach((b) => b.remove());   // only the latest reply can be explained
+  if (cls === "socrates") {
+    const acts = document.createElement("div"); acts.className = "acts";
+    if (voiceOn) {
+      const sp = document.createElement("button"); sp.className = "speak"; sp.type = "button"; sp.innerHTML = SPEAKER_ICON;
+      sp.setAttribute("aria-label", "Read aloud"); sp.onclick = () => speak(text, sp); acts.append(sp);
+    }
+    if (explainOn && explainMore) {
+      const b = document.createElement("button"); b.className = "explain"; b.type = "button"; b.textContent = "Explain";
+      b.onclick = () => explainLast(b); acts.append(b);
+    }
+    if (acts.childElementCount) li.append(acts);
+  }
+  toBottom();
+}
+
+// ---------------------------------------------------------------- voice (Deepgram)
+// The enclave hands out a short-lived token; the browser then talks to Deepgram directly, so audio never passes
+// through our servers. Dictation streams the microphone over a WebSocket and writes the words into the box as they
+// come. Replies are read aloud on request, and automatically after a dictated message. No progress is shown.
+let voiceOn = false, speakModel = "flux-sean-en", vtok = null, vtokUntil = 0, spokeLast = false;
+let vtokWait = null;                        // one request at a time, shared by everyone waiting
+async function voiceToken() {
+  if (vtok && Date.now() < vtokUntil) return vtok;
+  if (!vtokWait) vtokWait = (async () => {
+    try {
+      const r = await channel.send({ type: "voice_token" });
+      if (!r.token) throw new Error(r.error || "voice unavailable");
+      vtok = r.token; vtokUntil = Date.now() + (r.ttl - 30) * 1000; return vtok;
+    } finally { vtokWait = null; }
+  })();
+  return vtokWait;
+}
+
+let player = null, speakerUsed = false;
+const audioCache = new Map();               // sentence -> Promise of an audio URL; fetched once, replayed instantly
+// A reply is spoken sentence by sentence: all sentences are requested at once, and the first starts playing as soon
+// as its (short) audio arrives, while the rest are still being made.
+function sentences(text) { return (text.match(/[^.!?…]+[.!?…]*["')\]]*\s*/g) || [text]).map((x) => x.trim()).filter(Boolean); }
+function audioFor(part) {
+  if (!audioCache.has(part)) {
+    const p = (async () => {
+      const r = await fetch(`https://api.deepgram.com/${speakModel.startsWith("flux-") ? "v2" : "v1"}/speak?model=` + encodeURIComponent(speakModel), { method: "POST",
+        headers: { "Authorization": "Bearer " + await voiceToken(), "Content-Type": "application/json" }, body: JSON.stringify({ text: part }) });
+      if (!r.ok) throw new Error(r.status);
+      return URL.createObjectURL(await r.blob());
+    })();
+    p.catch(() => audioCache.delete(part));    // a failed fetch can be tried again
+    audioCache.set(part, p);
+  }
+  return audioCache.get(part);
+}
+function prefetch(text) { if (voiceOn && speakerUsed) sentences(text).forEach((x) => audioFor(x).catch(() => {})); }
+
+let playing = 0;                             // bumped to stop whatever is playing
+async function speak(text, btn) {
+  speakerUsed = true;
+  const was = btn && btn.classList.contains("on");
+  const me = ++playing;
+  if (player) { player.pause(); player = null; }
+  document.querySelectorAll("#log .speak.on").forEach((b) => b.classList.remove("on"));
+  if (was) return;
+  const parts = sentences(text), urls = parts.map(audioFor);   // all requested now, played in order
+  if (btn) btn.classList.add("on");
+  try {
+    for (const u of urls) {
+      const url = await u;
+      if (me !== playing) return;
+      const a = player = new Audio(url);
+      await new Promise((ok, fail) => { a.onended = ok; a.onerror = () => fail(new Error("playback")); a.play().catch(fail); });
+      if (me !== playing) return;
+    }
+  } catch (e) { if (me === playing) status(`Couldn't read it aloud (${e.message}).`); }
+  if (btn && me === playing) btn.classList.remove("on");
+}
+
+// Dictation. Words land in the box as they are recognised: finished phrases are kept, the phrase in progress is
+// replaced as it changes. If the person edits the box, their text becomes the new start. Once a message is sent,
+// nothing more is written into the box.
+let mic = null;                              // {ws, rec, stream, base, done, live}
+async function dictate() {
+  if (mic) { stopDictation(true); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=multi&interim_results=true&smart_format=true",
+                             ["bearer", await voiceToken()]);
+    const rec = new MediaRecorder(stream);
+    const m = { ws, rec, stream, base: $("input").value ? $("input").value.replace(/\s*$/, " ") : "", done: "", live: true };
+    ws.onopen = () => { rec.ondataavailable = (e) => { if (e.data.size && ws.readyState === 1) ws.send(e.data); }; rec.start(250); };
+    ws.onmessage = (msg) => {
+      if (!m.live) return;
+      const d = JSON.parse(msg.data); const alt = d.channel && d.channel.alternatives && d.channel.alternatives[0];
+      if (!alt) return;
+      if (d.is_final) { if (alt.transcript) m.done += alt.transcript + " "; $("input").value = m.base + m.done; }
+      else $("input").value = m.base + m.done + alt.transcript;
+      grow();
+    };
+    ws.onerror = () => status("Voice connection failed.");
+    ws.onclose = () => { m.live = false; if (mic === m) stopDictation(false); };
+    mic = m; $("mic").classList.add("on"); speakerUsed = true; spokeLast = true;
+  } catch (e) { mic = null; $("mic").classList.remove("on"); status(`Microphone: ${e.message}`); }
+}
+// tail: keep writing the last words that are still on their way (the mic button); false when the message is sent.
+function stopDictation(tail) {
+  const m = mic; mic = null; $("mic").classList.remove("on");
+  if (!m) return;
+  m.live = !!tail; tailing = tail ? m : null;
+  try { if (m.rec.state !== "inactive") m.rec.stop(); } catch (e) { /* already stopped */ }
+  m.stream.getTracks().forEach((t) => t.stop());
+  try { if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ type: "CloseStream" })); } catch (e) { /* closing */ }
+  setTimeout(() => { m.live = false; try { m.ws.close(); } catch (e) { /* closed */ } }, 1500);
+  $("input").focus();
+}
+let tailing = null;
+$("input").addEventListener("input", () => {     // the person typed or deleted: that is now the text
+  if (mic) { mic.base = $("input").value; mic.done = ""; }
+  if (tailing) { tailing.live = false; tailing = null; }
+});
+function notice(text) {                    // from the service, not from the character
+  const li = document.createElement("li"); li.className = "notice"; li.textContent = text;
+  $("log").append(li); toBottom();
+}
+async function explainLast(btn) {
+  btn.remove(); $("send").disabled = true; playing++; if (player) { player.pause(); player = null; }
+  const li = addLine("…", "socrates thinking");
+  try { const r = await channel.send({ type: "explain" }); explainMore = r.explain === true; settle(li, r.reply); prefetch(r.reply); }
+  catch (e) { settle(li, `(Couldn't explain: ${e.message})`, "socrates thinking"); }
+  $("send").disabled = false; $("input").focus();
+}
+
+async function start(memory) {
+  show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
+  const wait = addLine("…", "socrates thinking");
+  try {
+    channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
+    const msg = { type: "start", memory, today: new Date().toLocaleDateString("en-CA") };
+    if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
+    const res = await channel.send(msg);
+    explainOn = res.explain === true;
+    voiceOn = res.voice === true && !!window.MediaRecorder; $("mic").hidden = !voiceOn;
+    if (/^[a-z0-9-]{3,60}$/.test(res.speak_model || "")) speakModel = res.speak_model;
+    if (voiceOn) voiceToken().catch(() => {});      // ready before the first press
+    if (memory) me.create = false;
+    settle(wait, res.reply); $("input").focus();
+  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); }
+}
+
+async function say(ev) {
+  ev.preventDefault();
+  const voiced = spokeLast; spokeLast = false;
+  if (mic) stopDictation(false);
+  if (tailing) { tailing.live = false; tailing = null; }
+  const text = $("input").value.trim();
+  if (!text) return;
+  $("input").value = ""; grow(); $("send").disabled = true;
+  addLine(text, "me");
+  const li = addLine("…", "socrates thinking");
+  let shown = "";
+  try {
+    explainMore = true; $("sum").disabled = false;
+    const res = await channel.send({ type: "say", text }, (delta) => {
+      if (!shown) { li.className = "socrates"; li.textContent = ""; }
+      shown += delta; li.textContent = shown; toBottom();
+    });
+    settle(li, res.reply);
+    if (voiced && voiceOn) speak(res.reply, li.querySelector(".speak"));   // voice in, voice out; the text is already there
+    else prefetch(res.reply);
+    if (res.warning) notice(res.warning);
+    if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; return; }
+    const t = res.timing_ms;
+    if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
+  } catch (e) { settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}. Try again.)`, "socrates thinking"); $("input").value = text; }
+  $("send").disabled = false; $("input").focus();
+}
+
+async function sumUp() {
+  $("sum").disabled = true;                 // once per exchange; writing again re-enables it
+  const wait = addLine("…", "socrates thinking");
+  try { const r = await channel.send({ type: "summary" }); if (r.reply) settle(wait, r.reply); else wait.remove(); }
+  catch (e) { settle(wait, e.message, "socrates thinking"); }
+}
+
+// ---------------------------------------------------------------- 4. end
+async function end() {
+  show("chat", false); show("ended"); document.body.classList.remove("talking"); status("Writing up today's page…"); mood("thinking");
+  let res;
+  try { res = await channel.send({ type: "end" }); } catch (e) { mood(null); status(`Couldn't finish: ${e.message}`); return; }
+  mood(null);
+  status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
+  pageText = res.page;
+  show("page-box", !!res.page); $("page").textContent = res.page || "";
+  show("exp-saved", !!res.saved);
+  training = res.placeholder;
+  show("ph-box", !!training); $("placeholder").textContent = training ? training.text : "";
+  $("ph-status").textContent = "";
+}
+
+async function keepTraining() {
+  $("ph-send").disabled = true;
+  try {
+    const r = await fetch(C.apiBase + "/api/training", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("placeholder").textContent, exchanges: training.exchanges }) });
+    if (!r.ok) throw new Error(r.status);
+    $("ph-status").textContent = "Kept. Thank you.";
+  } catch (e) { $("ph-status").textContent = `Not kept (${e.message}).`; $("ph-send").disabled = false; }
+}
+
+function download(name, text, type = "text/markdown") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------------------------------------------------------------- wiring
+$("badge").onclick = () => show("proof", $("proof").hidden);
+document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => show(b.dataset.close, false); });
+$("no-memory").onclick = () => start(false);
+$("new-exp").onclick = () => openForm("new");
+$("open-exp").onclick = () => openForm("open");
+$("exp-go").onclick = expGo;
+$("exp-view").onclick = viewExperience;
+$("exp-share").onchange = setShare;
+$("exp-delete-all").onclick = deleteAll;
+$("start").onclick = () => start(true);
+$("say").onsubmit = say;
+$("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("say").requestSubmit(); } };
+function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
+$("input").oninput = grow;
+document.title = NAME; $("title").textContent = NAME;
+$("sum").onclick = sumUp;
+$("mic").onclick = dictate;
+$("end").onclick = end;
+$("page-download").onclick = () => download(`midwife-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
+$("ph-send").onclick = keepTraining;
+$("ph-skip").onclick = () => { show("ph-box", false); };
+$("again").onclick = () => { channel = null; show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("setup"); $("ph-send").disabled = false; };
+window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden) e.preventDefault(); });
+verify();

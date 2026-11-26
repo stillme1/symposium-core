@@ -1,0 +1,4 @@
+# /etc/nitro_enclaves/allocator.yaml : resources reserved for the enclave
+---
+memory_mib: 3072
+cpu_count: 2

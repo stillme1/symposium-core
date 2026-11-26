@@ -1,0 +1,326 @@
+"""The engine inside a Nitro Enclave. It handles everything that touches a user's data, and nothing
+specific to any character: the pack (self, experience rules) and the character's own experience
+arrive from outside.
+
+The host can talk to this process only over vsock, in these ops:
+  configure  {api_keys, master_key, pack, own_experience}  -> keys, the private pack and the
+             character's own experience (re-sent to refresh). Which models run, and the providers' addresses,
+             are fixed in the image, not set by the host.
+  hello      {nonce}  -> signed attestation document binding our public key
+  msg        {sid, n, iv, ct, [pub], [user_id], [stored]}  -> one end-to-end encrypted message.
+             The host attaches `stored`: the user's sealed experience, which it can't open.
+             The reply comes back as encrypted chunks, one per line, numbered k = 0, 1, ...; the
+             last has "done": true and may carry, OUTSIDE the encryption, `store` (a sealed blob to
+             save) or `delete_user` (erase everything for that user).
+Inside an encrypted msg, the browser sends JSON:
+  {"type": "start", "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
+  {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
+  {"type": "experience_view", "user_key": b64}
+  {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
+  {"type": "experience_settings", "user_key": b64, "share_diary": bool}
+  {"type": "experience_delete_all", "user_key": b64}
+Nothing is logged and nothing is written to disk. Sessions live in memory and expire.
+
+  python -m server.enclave                 (in the enclave image)
+  MIDWIFE_DEV=1 python -m server.enclave   (local: TCP 127.0.0.1:5005, dev attestation)
+"""
+import base64
+import copy
+import hashlib
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from datetime import date
+
+from . import attestation, channel, netutil, vault, voice
+
+DEV = os.getenv("MIDWIFE_DEV") == "1"
+PORT = int(os.getenv("ENCLAVE_PORT", "5005"))
+IDLE_SECONDS = 2 * 3600
+MAX_SESSIONS = int(os.getenv("MAX_SESSIONS", "500"))
+MAX_REQUEST = 8 * 1024 * 1024
+
+KEY = channel.EnclaveKey()
+ATTEST = attestation.DevAttestor() if DEV else attestation.nsm_attestation
+sessions, lock = {}, threading.Lock()
+STATE = {"master": None, "pack": None, "own": None}
+engine = None         # imported after configure
+
+
+def _b64d(s):
+    return base64.b64decode(s or "")
+
+
+def configure(req):
+    global engine
+    keys = {k: v for k, v in (req.get("api_keys") or {}).items()
+            if k in ("ANTHROPIC_API_KEY", "DEEPGRAM_API_KEY") and v}
+    if not keys:
+        return {"error": "no api keys"}
+    master = bytes.fromhex(req.get("master_key") or "")
+    if len(master) != 32:
+        return {"error": "master_key must be 32 bytes (64 hex characters)"}
+    from engine import pack as pack_mod, session as session_mod
+    try:
+        pack = pack_mod.Pack(req["pack"]) if req.get("pack") else pack_mod.fallback()
+    except pack_mod.PackError as e:
+        return {"error": f"bad pack: {e}"}
+    os.environ.update(keys)
+    STATE.update(master=master, pack=pack, own=req.get("own_experience"))
+    engine = session_mod
+    if DEV and os.getenv("MIDWIFE_FAKE_API") == "1":     # local tests only; impossible in a real enclave
+        from tests.fake_api import scripted              # not in this repo: the test suite puts it on PYTHONPATH
+        engine.call_full = scripted(pack)
+    return {"ok": True, "dev": DEV, "pack": pack.version}
+
+
+def hello(req):
+    nonce = _b64d(req.get("nonce", ""))
+    if not 16 <= len(nonce) <= 64:
+        return {"error": "nonce must be 16-64 bytes"}
+    out = {"attestation": attestation.b64(ATTEST(public_key=KEY.public_spki, nonce=nonce)), "dev": DEV}
+    if DEV:
+        out["dev_root_sha256"] = hashlib.sha256(ATTEST.root_der).hexdigest()
+        out["dev_pcr0"] = attestation.DEV_PCR0.hex()
+    return out
+
+
+def _expire():
+    now = time.time()
+    with lock:
+        for sid in [s for s, v in sessions.items() if now - v["seen"] > IDLE_SECONDS]:
+            del sessions[sid]
+
+
+# ---------------------------------------------------------------- the user's sealed experience
+
+def _salt(user_id):
+    return hashlib.sha256(f"midwife-salt|{user_id}".encode()).digest()[:16]
+
+
+def _open_user(m, user_id, stored):
+    """Returns (user_data, user_key). Raises vault.VaultError."""
+    if not user_id or len(user_id) != 64:
+        raise vault.VaultError("missing user id")
+    user_key = _b64d(m.get("user_key"))
+    if not stored:
+        raise vault.VaultError("nothing is kept under that name")
+    data, _ = vault.open_(stored, STATE["master"], user_key)
+    return data, user_key
+
+
+def _seal(user_id, user_key, data):
+    return {"user_id": user_id, "blob": vault.seal(data, STATE["master"], user_key, _salt(user_id))}
+
+
+def _new_user():
+    return {"version": 1, "experience": {}, "settings": {"share_diary": True}}
+
+
+def _experience_op(m, user_id, stored, side):
+    from engine import experience as X
+    t = m.get("type")
+    data, user_key = _open_user(m, user_id, stored)
+    exp = data.setdefault("experience", {})
+    if t == "experience_view":
+        return {"experience": {k: X.view(X.validate(rec, k)) for k, rec in exp.items()},
+                "settings": data.get("settings", {})}
+    if t == "experience_delete":
+        kind = m.get("kind")
+        if kind not in exp or not X.delete_entry(exp[kind], str(m.get("entry"))):
+            return {"error": "no such entry"}
+        side["store"] = _seal(user_id, user_key, data)
+        return {"ok": True}
+    if t == "experience_settings":
+        data.setdefault("settings", {})["share_diary"] = bool(m.get("share_diary"))
+        side["store"] = _seal(user_id, user_key, data)
+        return {"ok": True}
+    if t == "experience_delete_all":
+        side["delete_user"] = user_id          # the key opened it, so it's theirs to erase
+        return {"ok": True}
+    return {"error": "unknown type"}
+
+
+# ---------------------------------------------------------------- the dialogue
+
+def _say(s, text):
+    parts = []
+    for chunk in s.respond_stream(text):
+        parts.append(chunk)
+        yield {"delta": chunk}
+    last = s.log[-1] if s.log else {}
+    yield {"reply": "".join(parts).strip(), "timing_ms": last.get("timing_ms"), "warning": last.get("warning"),
+           "closed": last.get("closed", False)}
+
+
+def handle_inner(st, m, user_id, stored, side):
+    t = m.get("type")
+    if t and t.startswith("experience_"):
+        try:
+            return _experience_op(m, user_id, stored, side)
+        except vault.VaultError as e:
+            return {"error": str(e)}
+    if t == "start":
+        if st.get("session"):
+            return {"error": "already started"}
+        user = None
+        if m.get("memory"):
+            try:
+                if m.get("create"):
+                    if stored:
+                        return {"error": "that name is taken"}
+                    if not user_id or len(user_id) != 64:
+                        return {"error": "missing user id"}
+                    user, st["user_key"] = _new_user(), _b64d(m.get("user_key"))
+                    user["settings"]["share_diary"] = bool(m.get("share_diary", True))
+                else:
+                    user, st["user_key"] = _open_user(m, user_id, stored)
+            except vault.VaultError as e:
+                return {"error": str(e)}
+            st["user_id"] = user_id
+        own = copy.deepcopy(STATE["own"]) if STATE["own"] else None
+        st["session"] = engine.Session(STATE["pack"], own, user)
+        st["today"] = m.get("today")
+        return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
+                "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en"))}
+    s = st.get("session")
+    if not s:
+        return {"error": "not started"}
+    if s.closed and t in ("say", "explain", "summary"):
+        return {"error": "this conversation was closed for misuse", "closed": True}
+    if t == "say":
+        text = str(m.get("text", "")).strip()[:4000]
+        return _say(s, text) if text else {"error": "empty"}
+    if t == "voice_token":
+        return voice.token()
+    if t == "summary":
+        return {"reply": s.summary()}
+    if t == "explain":
+        text = s.explain()
+        return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing more to explain; say which step you don't follow"}
+    if t == "end":
+        out = {"page": None, "placeholder": None, "saved": False}
+        today = date.fromisoformat(st["today"]) if st.get("today") else None
+        for k, fn in (("page", s.takeaway), ("placeholder", s.placeholder)):
+            try:
+                out[k] = fn()
+            except RuntimeError as e:
+                out[k + "_error"] = str(e)
+        if s.user:
+            try:
+                side["store"] = _seal(st["user_id"], st["user_key"], s.updated_user(today))
+                out["saved"] = True
+            except RuntimeError as e:
+                out["experience_error"] = str(e)
+        st["session"] = None
+        return out
+    return {"error": "unknown type"}
+
+
+def msg(req):
+    """Yields response lines: encrypted chunks, or one plaintext {"error"} before decryption."""
+    if engine is None:
+        yield {"error": "not_configured"}
+        return
+    sid, n = str(req.get("sid", "")), int(req.get("n", -1))
+    if not 16 <= len(sid) <= 64:
+        yield {"error": "bad sid"}
+        return
+    _expire()
+    with lock:
+        st = sessions.get(sid)
+        if st is None:
+            if not req.get("pub"):
+                yield {"error": "unknown session"}
+                return
+            if len(sessions) >= MAX_SESSIONS:
+                yield {"error": "busy"}
+                return
+            st = sessions[sid] = {"aead": KEY.session_key(_b64d(req["pub"]), sid), "n": -1, "used": set(),
+                                  "seen": time.time(), "lock": threading.Lock()}
+    st["lock"].acquire()
+    try:
+        # Replay window: each number is accepted once, in any order within the last 64 (the page may send
+        # a few messages at once, e.g. fetching a voice token while a reply streams).
+        if n in st["used"] or n <= st["n"] - 64:
+            yield {"error": "replay"}
+            return
+        try:
+            inner = json.loads(channel.open_(st["aead"], sid, "c2s", n, _b64d(req["iv"]), _b64d(req["ct"])))
+        except Exception:
+            yield {"error": "decrypt failed"}
+            return
+        st["used"] = {u for u in st["used"] if u > max(st["n"], n) - 64} | {n}
+        st["n"], st["seen"] = max(st["n"], n), time.time()
+
+        def seal(k, obj):
+            iv, ct = channel.seal(st["aead"], sid, "s2c", n, json.dumps(obj, ensure_ascii=False).encode(), k)
+            return {"k": k, "iv": attestation.b64(iv), "ct": attestation.b64(ct)}
+        side, k = {}, 0
+        user_id = str(req.get("user_id") or "")
+        try:
+            out = handle_inner(st, inner, user_id, req.get("stored"), side)
+            if isinstance(out, dict):
+                out = iter([out])
+            prev = next(out)
+            for item in out:
+                yield seal(k, prev)
+                k, prev = k + 1, item
+            final = prev
+        except RuntimeError as e:
+            final = {"error": f"model unavailable: {e}"}
+        st["seen"] = time.time()
+        yield {**seal(k, {**final, "done": True}), **side}
+    finally:
+        st["lock"].release()
+
+
+OPS = {"configure": configure, "hello": hello, "msg": msg}
+
+
+def serve_conn(conn):
+    with conn:
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = conn.recv(65536)
+            if not chunk:
+                return
+            buf += chunk
+            if len(buf) > MAX_REQUEST:
+                return
+        try:
+            req = json.loads(buf)
+            out = OPS.get(req.get("op"), lambda r: {"error": "unknown op"})(req)
+            for line in ([out] if isinstance(out, dict) else out):
+                conn.sendall(json.dumps(line).encode() + b"\n")
+        except Exception as e:      # never echo request contents
+            try:
+                conn.sendall(json.dumps({"error": f"bad request ({type(e).__name__})"}).encode() + b"\n")
+            except OSError:
+                pass
+
+
+def main():
+    if DEV:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", PORT))
+        print(f"[dev] enclave stand-in on 127.0.0.1:{PORT}. NOT an enclave; attestation is dev-signed.",
+              file=sys.stderr)
+    else:
+        netutil.bring_up_loopback()
+        netutil.route_providers_to_loopback()
+        netutil.start_outbound_forwarders()
+        srv = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+        srv.bind((socket.VMADDR_CID_ANY, PORT))
+    srv.listen(128)
+    while True:
+        conn, _ = srv.accept()
+        threading.Thread(target=serve_conn, args=(conn,), daemon=True).start()
+
+
+if __name__ == "__main__":
+    main()
