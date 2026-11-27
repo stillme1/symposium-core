@@ -6,11 +6,13 @@ const C = window.MIDWIFE_CONFIG;
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => { $(id).hidden = !on; };
 const status = (t) => { $("status").textContent = t || ""; };
-// The characters on offer (web/config.js); the first is the default. ?c=<id> picks one.
-const CHARS = C.characters && C.characters.length ? C.characters : [{ id: "midwife", name: C.name || "Midwife" }];
-let char = CHARS.find((c) => c.id === new URLSearchParams(location.search).get("c")) || CHARS[0];
+// The characters on offer (web/config.js); the first is picked unless ?c=<id> picks another.
+const QUERY = new URLSearchParams(location.search);
+const CHARS = C.characters;
+let char = CHARS.find((c) => c.id === QUERY.get("c")) || CHARS[0];
 let NAME = char.name;           // the character's display name
-const isDefault = () => char.id === CHARS[0].id;
+// Test mode (?test=1): a banner, and a button to send the conversation to the builder, with consent each time.
+const TEST = QUERY.get("test") === "1";
 const mood = (m) => { document.body.classList.toggle("thinking", m === "thinking"); };
 
 let enclaveKey = null, channel = null;
@@ -33,34 +35,35 @@ async function attest() {
   const dev = res.dev === true;
   if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
   const rootSha256 = dev ? res.dev_root_sha256 : Attest.AWS_ROOT_SHA256;
-  // Only the GitHub Pages copy can vouch for the public build list: any copy the server serves could carry a list
-  // the server wrote. So a server copy also accepts the server's own build (serverPcr0), but never shows green.
-  const publicCopy = location.hostname.endsWith(".github.io");
-  const expected = dev ? [res.dev_pcr0] : publicCopy ? C.expectedPcr0 : C.expectedPcr0.concat(C.serverPcr0 || []);
+  // Only the builds listed in config.js, which the public CI reproduced from the commit named beside each.
+  const expected = dev ? [res.dev_pcr0] : C.builds.map((b) => b.pcr0);
   const out = await Attest.verifyAttestation(MCrypto.unb64(res.attestation), { expectedPcr0: expected, nonce, rootSha256 });
   enclaveKey = out.publicKey;
-  return { out, dev, publicCopy };
+  return { out, dev };
 }
 
 async function verify() {
   const badge = $("badge");
   try {
-    const { out, dev, publicCopy } = await attest();
-    const verified = !dev && publicCopy;
-    badge.className = "badge " + (verified ? "ok" : "warn");
-    $("badge-text").textContent = dev ? "Dev mode: NOT private" : verified ? "Verified: operators can't read this" : "Not fully verified: use the GitHub page";
+    const { out, dev } = await attest();
+    badge.className = "badge " + (dev ? "warn" : "ok");
+    $("badge-text").textContent = dev ? "Dev mode: NOT private" : "Verified: operators can't read this";
     $("proof-text").textContent = dev
       ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
-      : verified
-      ? "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave."
-      : "Not proven from this copy. The server proved it runs inside an AWS Nitro Enclave, but this copy of the page came from the server itself, so the list of builds it checks against could have been written by the operators. Open the GitHub Pages copy to check it runs the published build.";
+      : "Yes, it's verified that they can't. The server proved it runs a published build inside an AWS Nitro Enclave.";
     $("proof-details").innerHTML = "";
     const packs = packFingerprints(out.userData);
+    const build = dev ? null : C.builds.find((b) => b.pcr0.toLowerCase() === out.pcr0.toLowerCase());
     for (const [k, v] of [["Build fingerprint (PCR0)", out.pcr0],
+                          ...(build ? [["Built from commit", build.commit]] : []),
                           ...packs.map(([id, sha]) => [`Instructions fingerprint: ${(CHARS.find((c) => c.id === id) || { name: id }).name}`, sha]),
                           ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
       const dt = document.createElement("dt"); dt.textContent = k;
-      const dd = document.createElement("dd"); dd.textContent = v;
+      const dd = document.createElement("dd");
+      if (build && v === build.commit && /^[0-9a-f]{40}$/.test(v)) {      // a link to the code that was built
+        const a = document.createElement("a"); a.href = `https://github.com/stillme1/symposium-core/tree/${v}`;
+        a.target = "_blank"; a.rel = "noopener"; a.textContent = v; dd.append(a);
+      } else dd.textContent = v;
       $("proof-details").append(dt, dd);
     }
     if (!(await resumeSaved())) show("setup");
@@ -110,6 +113,7 @@ function packFingerprints(userData) {
 function pickChar(id) {
   char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
   document.title = NAME; $("title").textContent = NAME;
+  $("blurb").hidden = !char.blurb;
   if (char.blurb) $("blurb").textContent = char.blurb;
   document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
   const r = document.querySelector(`#who input[value="${char.id}"]`); if (r) r.checked = true;
@@ -147,7 +151,7 @@ async function expGo() {
       const id = await MCrypto.identity(name, pass);
       idCache = { name, pass, base: id.userId, key: id.key };
     }
-    me = { userId: await MCrypto.characterId(idCache.base, char.id, isDefault()), key: idCache.key, create: false };
+    me = { userId: await MCrypto.characterId(idCache.base, char.id), key: idCache.key, create: false };
     try {                                  // opening it checks the name, the passphrase, and that nothing was altered
       const v = await expCall({ type: "experience_view" });
       $("exp-share").checked = v.settings.share_diary !== false;
@@ -466,6 +470,7 @@ async function start(memory) {
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
     const msg = { type: "start", character: char.id, memory, today: new Date().toLocaleDateString("en-CA") };
+    if (TEST) msg.test = true;
     if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
     const res = await channel.send(msg);
     keep(res); ready(res);
@@ -542,6 +547,22 @@ async function end() {
   $("ph-status").textContent = "";
 }
 
+// Test mode: the enclave shows the exact text it would send (the conversation as the person saw it); only after they
+// confirm does it release that text, once, to the operator. Off unless the page was opened with ?test=1.
+async function shareConversation() {
+  $("share-send").disabled = true; $("share-status").textContent = "";
+  try {
+    const r = await talk({ type: "share_preview" });
+    if (r.error) throw new Error(r.error);
+    $("share-text").textContent = r.text; $("share-send").disabled = false; $("share").showModal();
+  } catch (e) { status(`Couldn't prepare it: ${e.message}`); }
+}
+async function shareConfirmed() {
+  $("share-send").disabled = true;
+  try { await channel.send({ type: "share" }); $("share").close(); status("Sent to the builder. Thank you."); }
+  catch (e) { $("share-status").textContent = `Not sent (${e.message}).`; $("share-send").disabled = false; }
+}
+
 // The enclave releases the exact text it showed, once, through the encrypted channel; the page can't change it.
 async function keepTraining() {
   $("ph-send").disabled = true;
@@ -579,8 +600,10 @@ $("input").oninput = grow;
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
 if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (stick) toBottom(); });
 buildChooser(); pickChar(char.id);
-if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
-  $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
+if (TEST) { show("test-banner"); show("share-open"); show("test-note"); }
+$("share-open").onclick = shareConversation;
+$("share-send").onclick = shareConfirmed;
+$("share-cancel").onclick = () => $("share").close();
 $("sum").onclick = sumUp;
 // Start on touch-down, not on release: people start talking the moment their finger lands. Keyboard users get click.
 $("mic").onpointerdown = (e) => { e.preventDefault(); dictate(); };

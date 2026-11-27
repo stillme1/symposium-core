@@ -1,12 +1,11 @@
 """The engine inside a Nitro Enclave. It handles everything that touches a user's data, and nothing
-specific to any character: the pack (self, experience rules) and the character's own experience
-arrive from outside.
+specific to any character: the packs (each character's self, helpers and notebook rules) arrive from outside.
 
 The host can talk to this process only over vsock, in these ops:
-  configure  {api_keys, master_key, packs: {id: pack}, own_experience: {id: own}, default: id}  -> keys, the
-             private packs (one per character) and each character's own experience (re-sent to refresh). The
-             older single {pack, own_experience} form is one character with the id "default". Which models run,
-             and the providers' addresses, are fixed in the image, not set by the host.
+  configure  {api_keys, master_key, packs: {id: pack}}  -> keys and the private packs, one per character (re-sent
+             to refresh). Which models run, and the providers' addresses, are fixed in the image, not set by the
+             host; only a pack may name its tension check's model (engine/session.py), and the pack's fingerprint
+             is in the attestation.
   hello      {nonce}  -> signed attestation document binding our public key, and in its user_data
              {"packs": {id: sha256}}: the fingerprint of every private pack in use (engine/pack.py)
   msg        {sid, n, iv, ct, [pub], [user_id], [stored]}  -> one end-to-end encrypted message.
@@ -14,19 +13,24 @@ The host can talk to this process only over vsock, in these ops:
              is derived in the browser from the name and passphrase (web/crypto.js).
              The reply comes back as encrypted chunks, one per line, numbered k = 0, 1, ...; the
              last has "done": true and may carry, OUTSIDE the encryption, `store` (a sealed blob to
-             save), `delete_user` (erase everything for that user) or `training` (a text the user
-             chose to give for training, exactly as they saw it: the operator reads it).
+             save), `delete_user` (erase everything for that user), `training` (a text the user
+             chose to give for training, exactly as they saw it: the operator reads it) or `shared` (a
+             conversation the user chose to send to the builder, in test mode: the operator reads it).
+             Every encrypted record is padded to a fixed size bucket (channel.pad), so its length tells little.
 Inside an encrypted msg, the browser sends JSON:
-  {"type": "start", "character": id, "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
-             character: which pack runs the dialogue (default: the host's default; unknown ids are refused).
-             A notebook belongs to one character: it is stamped with the character's id when created and opens
-             only for it (an unstamped notebook is the default character's). The page also derives a separate
-             notebook id per character (web/crypto.js), so they are stored apart.
+  {"type": "start", "character": id, "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD",
+   ["test": true]}
+             character: which pack runs the dialogue (unknown ids are refused). A notebook belongs to one
+             character: it is stamped with the character's id when created and opens only for it. The page
+             also derives a separate notebook id per character (web/crypto.js), so they are stored apart.
+             test: the page is in test mode (?test=1), where the person may send the conversation to the builder.
   {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
+  {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
+  {"type": "share"}               test mode only: release that text, exactly as previewed
   {"type": "resume", "blob": "...", ["user_key": b64]}   continue a dialogue after a restart (server/resume.py);
              every reply that changes the dialogue carries "resume": the latest sealed copy, for the browser to keep
-  {"type": "experience_view", "user_key": b64}      (each experience_* op may carry "character", as for start)
+  {"type": "experience_view", "user_key": b64}      (each experience_* op carries "character", as for start)
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
   {"type": "experience_delete_all", "user_key": b64}
@@ -36,7 +40,6 @@ Nothing is logged and nothing is written to disk. Sessions live in memory and ex
   MIDWIFE_DEV=1 python -m server.enclave   (local: TCP 127.0.0.1:5005, dev attestation)
 """
 import base64
-import copy
 import hashlib
 import json
 import os
@@ -59,7 +62,7 @@ MAX_REQUEST = 8 * 1024 * 1024
 KEY = channel.EnclaveKey()
 ATTEST = attestation.DevAttestor() if DEV else attestation.nsm_attestation
 sessions, lock = {}, threading.Lock()
-STATE = {"master": None, "chars": {}, "default": None}    # chars: {id: {"pack", "sha", "own"}}
+STATE = {"master": None, "chars": {}}    # chars: {id: {"pack", "sha"}}
 CHAR_ID = re.compile(r"^[a-z0-9_]{1,32}$")
 MAX_USER_DATA = 512        # the Nitro Security Module's limit on user_data
 engine = None         # imported after configure
@@ -79,38 +82,21 @@ def configure(req):
     if len(master) != 32:
         return {"error": "master_key must be 32 bytes (64 hex characters)"}
     from engine import pack as pack_mod, session as session_mod
-    if "packs" in req:
-        raw, owns = req.get("packs") or {}, req.get("own_experience") or {}
-    else:                                                # the older single-pack form
-        raw, owns = ({"default": req["pack"]} if req.get("pack") else {}), {"default": req.get("own_experience")}
-    if not isinstance(raw, dict) or not isinstance(owns, dict) or not all(CHAR_ID.match(str(c)) for c in raw):
+    raw = req.get("packs") or {}
+    if not isinstance(raw, dict) or not all(CHAR_ID.match(str(c)) for c in raw):
         return {"error": "packs must be {id: pack}, ids of a-z, 0-9 and _"}
     try:
         chars = {c: {"pack": pack_mod.Pack(p)} for c, p in raw.items() if p}
     except pack_mod.PackError as e:
         return {"error": f"bad pack: {e}"}
-    if not chars:
-        chars = {"default": {"pack": pack_mod.fallback()}}
-    for c, v in chars.items():
-        v.update(sha=v["pack"].fingerprint(), own=owns.get(c))
-    default = req.get("default") if req.get("default") in chars else next(iter(chars))
+    for v in chars.values():
+        v["sha"] = v["pack"].fingerprint()
     if len(_user_data({c: v["sha"] for c, v in chars.items()})) > MAX_USER_DATA:
         return {"error": "too many packs for the attestation's user_data"}
     os.environ.update(keys)
-    STATE.update(master=master, chars=chars, default=default)
+    STATE.update(master=master, chars=chars)
     engine = session_mod
-    if DEV and os.getenv("MIDWIFE_FAKE_API") == "1":     # local tests only; impossible in a real enclave
-        from tests.fake_api import scripted              # not in this repo: the test suite puts it on PYTHONPATH
-        fakes = {c: scripted(v["pack"]) for c, v in chars.items()}
-
-        def fake(model, system, messages, max_tokens):    # whichever character's prompt is calling
-            text = system if isinstance(system, str) else system[0]["text"]
-            pick = next((c for c, v in chars.items() if text == v["pack"].self_text()), None) or next(
-                (c for c, v in chars.items() if any(text.startswith(v["pack"].text(n)) for n in v["pack"].prompts)), default)
-            return fakes[pick](model, system, messages, max_tokens)
-        engine.call_full = fake
-    return {"ok": True, "dev": DEV, "default": default,
-            "packs": {c: {"version": v["pack"].version, "sha256": v["sha"]} for c, v in chars.items()}}
+    return {"ok": True, "dev": DEV, "packs": {c: {"version": v["pack"].version, "sha256": v["sha"]} for c, v in chars.items()}}
 
 
 def _user_data(packs):
@@ -118,9 +104,15 @@ def _user_data(packs):
 
 
 def _char(cid):
-    """(id, {"pack", "sha", "own"}) for a character id (None: the default). None if there's no such character."""
-    cid = cid or STATE["default"]
-    return (cid, STATE["chars"][cid]) if isinstance(cid, str) and cid in STATE["chars"] else None
+    """(id, {"pack", "sha"}) for a character id. None if there's no such character. With no pack loaded at all,
+    every valid id gets the fallback, which can only say it's resting."""
+    if not isinstance(cid, str) or not CHAR_ID.match(cid):
+        return None
+    if not STATE["chars"]:
+        from engine import pack as pack_mod
+        fb = pack_mod.fallback()
+        return cid, {"pack": fb, "sha": fb.fingerprint()}
+    return (cid, STATE["chars"][cid]) if cid in STATE["chars"] else None
 
 
 def hello(req):
@@ -170,7 +162,7 @@ def _open_user(m, user_id, stored, cid):
     if not stored:
         raise NoNotebook("no notebook with that name and passphrase")
     data = vault.open_(stored, STATE["master"], user_key, user_id)
-    if data.get("character", STATE["default"]) != cid:
+    if data.get("character") != cid:
         raise NoNotebook("no notebook with that name and passphrase")
     return data, user_key
 
@@ -196,7 +188,7 @@ def _latest_notebook(st, stored):
     this dialogue and not saved yet. None if the notebook was erased meanwhile."""
     if stored:
         data = vault.open_(stored, STATE["master"], st["user_key"], st["user_id"])
-        if data.get("character", STATE["default"]) != (st.get("character") or STATE["default"]):
+        if data.get("character") != st.get("character"):
             raise vault.VaultError("the stored notebook belongs to another character")
         return data
     if st.get("created") is False:              # it existed when the dialogue began, and is gone now
@@ -234,13 +226,19 @@ def _experience_op(m, user_id, stored, side):
 # ---------------------------------------------------------------- the dialogue
 
 def _say(s, text):
-    parts = []
     for chunk in s.respond_stream(text):
-        parts.append(chunk)
         yield {"delta": chunk}
     last = s.log[-1] if s.log else {}
-    yield {"reply": "".join(parts).strip(), "timing_ms": last.get("timing_ms"), "warning": last.get("warning"),
+    # the reply as the person sees it: with the crisis line, if code added it, inside this record (never one of its own)
+    yield {"reply": last.get("sent", ""), "timing_ms": last.get("timing_ms"), "warning": last.get("warning"),
            "closed": last.get("closed", False)}
+
+
+def _shareable(st):
+    """Test mode: the visible conversation, as the person saw it, for them to send to the builder."""
+    s, name = st["session"], st["session"].name
+    return {"character": st["character"], "turns": s.turn,
+            "text": "\n\n".join(f"{'Me' if who == 'User' else name}: {text}" for _, who, text in s.convo)}
 
 
 def handle_inner(st, m, user_id, stored, side):
@@ -275,9 +273,8 @@ def handle_inner(st, m, user_id, stored, side):
             except vault.VaultError as e:
                 return _err(e)
             st["user_id"] = user_id
-        own = copy.deepcopy(char["own"]) if char["own"] else None
-        st["session"], st["character"] = engine.Session(char["pack"], own, user), cid
-        st["today"] = m.get("today")
+        st["session"], st["character"] = engine.Session(char["pack"], user), cid
+        st["today"], st["test"] = m.get("today"), m.get("test") is True
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
                 "speak_model": str(char["pack"].meta.get("voice", "flux-sean-en")), "character": cid}
     if t == "resume":
@@ -292,14 +289,13 @@ def handle_inner(st, m, user_id, stored, side):
             user_key = _b64d(m.get("user_key")) or None
             state = resume.open_(blob, STATE["master"], char["sha"], user_key, user_id if user_key else None,
                                  character=cid)
-            own = copy.deepcopy(char["own"]) if char["own"] else None
-            s = engine.Session.restore(char["pack"], own, state["session"])
+            s = engine.Session.restore(char["pack"], state["session"])
         except resume.ResumeError as e:
             return _err(e)
         except (ValueError, KeyError, TypeError):
             return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
-        st["session"], st["today"], st["character"] = s, state.get("today"), cid
-        st["created"] = state.get("created")          # None in older copies: unknown
+        st["session"], st["today"], st["character"], st["test"] = s, state.get("today"), cid, state.get("test") is True
+        st["created"] = state.get("created")
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
@@ -317,6 +313,16 @@ def handle_inner(st, m, user_id, stored, side):
         return {"error": "not started"}
     if s.closed and t in ("explain", "summary"):        # "say": the session itself answers that it is closed
         return {"error": "this conversation was closed for misuse", "closed": True}
+    if t in ("share_preview", "share"):
+        if not st.get("test"):
+            return {"error": "not in test mode"}
+        if t == "share_preview":
+            st["share"] = _shareable(st)
+            return {"text": st["share"]["text"]}
+        if not st.get("share"):
+            return {"error": "nothing to send"}
+        side["shared"] = st.pop("share")          # exactly what the page showed; the operator reads it
+        return {"ok": True}
     if t == "say":
         text = str(m.get("text", "")).strip()[:4000]
         return _say(s, text) if text else {"error": "empty"}
@@ -360,11 +366,12 @@ def _resume_blob(st):
     if not s:
         return None
     user_key = st.get("user_key") if s.user else None
-    cid = st.get("character") or STATE["default"]
-    if cid not in STATE["chars"]:                 # the character was taken off since this dialogue started
+    ch = _char(st.get("character"))
+    if not ch:                                    # the character was taken off since this dialogue started
         return None
-    return resume.seal({"session": s.snapshot(), "today": st.get("today"), "created": st.get("created")}, STATE["master"],
-                       STATE["chars"][cid]["sha"], user_key, st.get("user_id") if user_key else None, character=cid)
+    return resume.seal({"session": s.snapshot(), "today": st.get("today"), "created": st.get("created"),
+                        "test": st.get("test", False)}, STATE["master"], ch[1]["sha"], user_key,
+                       st.get("user_id") if user_key else None, character=ch[0])
 
 
 def msg(req):
@@ -418,7 +425,7 @@ def msg(req):
         st["n"], st["seen"] = max(st["n"], n), time.time()
 
         def seal(k, obj):
-            iv, ct = channel.seal(st["aead"], sid, "s2c", n, json.dumps(obj, ensure_ascii=False).encode(), k)
+            iv, ct = channel.seal(st["aead"], sid, "s2c", n, channel.pad(json.dumps(obj, ensure_ascii=False).encode()), k)
             return {"k": k, "iv": attestation.b64(iv), "ct": attestation.b64(ct)}
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")

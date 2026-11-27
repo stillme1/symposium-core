@@ -4,8 +4,9 @@ The enclave holds a P-256 key generated inside it at boot; its public half is bo
 attestation document. Each browser session sends an ephemeral P-256 public key; both sides
 derive the same AES-256-GCM key with ECDH + HKDF-SHA256 (salt = session id). Every message
 carries a counter n, and each streamed reply chunk an index k, both bound into the AEAD, so the
-host can't replay, reorder, drop, truncate or redirect them.
-Browser side: web/app.js (WebCrypto, same parameters).
+host can't replay, reorder, drop, truncate or redirect them. Every plaintext is padded with spaces (which JSON
+ignores) to a size bucket before sealing, both ways, so the host sees a record's bucket, not its length.
+Browser side: web/crypto.js (WebCrypto, same parameters).
 """
 import os
 
@@ -27,6 +28,17 @@ class EnclaveKey:
         client = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), client_pub_raw)
         shared = self._key.exchange(ec.ECDH(), client)
         return AESGCM(HKDF(hashes.SHA256(), 32, sid.encode(), INFO).derive(shared))
+
+
+MIN_BUCKET = 512
+
+
+def pad(plaintext):
+    """Pads to the next power of two, at least MIN_BUCKET bytes (web/crypto.js pads the same way)."""
+    size = MIN_BUCKET
+    while size < len(plaintext):
+        size *= 2
+    return plaintext + b" " * (size - len(plaintext))
 
 
 def aad(sid, direction, n, k=0):

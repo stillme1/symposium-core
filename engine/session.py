@@ -1,23 +1,24 @@
-"""One dialogue, run by the engine. Everything specific (the self, the critic, how experience
-is built) comes from the pack; the composer assembles what the model sees; this file is the machinery.
+"""One dialogue, run by the engine. Everything specific (the self, the helpers, how the user's notebook is built)
+comes from the pack; the composer assembles what the model sees; this file is the machinery.
 
 Each turn:
-  1. The persona starts at once, streaming, with what's known so far: the reader's findings from
-     the previous turn, the critic's notes on the previous reply, and its experience.
-  2. The STREAM FILTER hides private lines, releases complete sentences, and drops sentences that
-     promise what no action can keep (the promise ledger). "I'll write that down" without a NOTE
-     gets one: the user's own words, so the promise is true.
-  3. CRISIS BACKSTOP (law in some places): if the user says plainly they want to end their life,
-     the pack's crisis line is in the reply, whatever the model wrote.
-  4. In the background: the READER (claims, focus, thread, tension), the GUARD (misuse) and the CRITIC (who must
-     quote the exact phrase for every issue; issues without a real quote are dropped by code). The reply never
-     waits for them: the next turn takes in what has finished (waiting at most BG_WAIT), and their findings
-     shape the next reply. A misuse warning therefore comes with the reply after the flagged message.
-  5. TENSION CHECK: every 10 exchanges, or earlier when the reader quotes two of the person's own lines
-     that pull apart (both checked verbatim by code; at most once per 5), a strong model reads the whole
-     conversation blind and may suggest a tension to explore. It lands in a later turn's private context.
-At the end, the user's experience (diary, relationship) takes in this dialogue, and a consent
-text for training is written, with no personal information.
+  1. The persona starts at once, streaming, with what's known so far: a tension check's finding, if one has
+     landed, and how often the person pressed "Explain" lately.
+  2. The STREAM FILTER hides private lines, releases complete sentences, and drops sentences that promise
+     what no action can keep (the promise ledger). "I'll write that down" without a NOTE gets one: the user's
+     own words, so the promise is true.
+  3. CRISIS BACKSTOP (law in some places): if the user says plainly they want to end their life, the pack's
+     crisis line is in the reply, whatever the model wrote. It arrives with the finished reply, not as a
+     record of its own.
+  4. In the background: the GUARD (misuse) and the READER (quotes two of the person's own lines that pull
+     apart, if any). The reply never waits for them: the next turn takes in what has finished (waiting at most
+     BG_WAIT). A misuse warning therefore comes with the reply after the flagged message.
+  5. TENSION CHECK: every `every` exchanges (pack.json "tension", default 10), or earlier when the reader's two
+     quotes are both checked verbatim by code (at most once per `gap`), a strong model reads the whole
+     conversation blind and may suggest a tension to explore, with any further lines its prompt asks for. It
+     lands in a later turn's private context.
+At the end, the user's notebook (diary, relationship) takes in this dialogue, and a consent text for training
+is written, with no personal information.
 """
 import copy
 import json
@@ -35,23 +36,24 @@ from . import composer
 from . import experience as X
 
 PERSONA_MODEL = os.getenv("PERSONA_MODEL", "claude-sonnet-5-5")
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-haiku-5-5")
 READER_MODEL = os.getenv("READER_MODEL", "claude-haiku-5-5")
 GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look at every message
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
-TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")    # looks for tension between the person's own premises, blind
-TENSION_EVERY, TENSION_GAP = 10, 5   # a check every 10 exchanges; earlier on a verified reader signal, at most once per 5
+TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")    # default; a pack may name another (tension())
+TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
+MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
 MAX_EXPLAIN = int(os.getenv("MAX_EXPLAIN", "3"))   # "Explain" presses in a row before the person must write
-# The reader, guard and critic run in the background; a turn never waits for its own. The next turn takes in what has
+EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was pressed this often in this many exchanges
+# The reader and guard run in the background; a turn never waits for its own. The next turn takes in what has
 # finished, waiting at most this long (seconds) in all; a check still running then is dropped, as if it had failed.
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
-CAPS = {"persona": 1000, "critic": 600, "reader": 600, "experience": 800,
+CAPS = {"persona": 1000, "reader": 600, "experience": 800,
         "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
-PRIVATE = re.compile(r"^\s*(OVERRULE|NOMINATE|NOTE):\s*(.*)$", re.M)
+PRIVATE = re.compile(r"^\s*(NOTE):\s*(.*)$", re.M)
 OPENING = "(The person has just sat down with you. Give your opening line.)"
 
 # Only exact, clearly intended phrases: ordinary speech ("let me put it differently", "I'll keep asking",
@@ -76,9 +78,8 @@ PROMISE_IMPOSSIBLE = re.compile(
 
 
 def roles():
-    return {"persona": PERSONA_MODEL, "critic": JUDGE_MODEL, "reader": READER_MODEL,
-            "experience": EXPERIENCE_MODEL, "guard": GUARD_MODEL, "review": REVIEW_MODEL,
-            "tension": TENSION_MODEL}
+    return {"persona": PERSONA_MODEL, "reader": READER_MODEL, "experience": EXPERIENCE_MODEL,
+            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL}
 
 
 def check_keys(extra=()):
@@ -86,6 +87,18 @@ def check_keys(extra=()):
     if missing:
         sys.exit("Set " + ", ".join(missing) + " first (models: " +
                  ", ".join(f"{k}={v}" for k, v in roles().items()) + ").")
+
+
+def tension(pack):
+    """The tension check's settings: pack.json {"tension": {"every": 5, "model": "claude-..."}}, each optional.
+    Returns (every, gap, model). The gap between checks on the reader's signal is never longer than `every`."""
+    cfg = pack.meta.get("tension") or {}
+    try:
+        every = max(1, int(cfg.get("every", TENSION_EVERY)))
+    except (TypeError, ValueError):
+        every = TENSION_EVERY
+    model = cfg.get("model")
+    return every, min(TENSION_GAP, every), model if isinstance(model, str) and MODEL_ID.match(model) else TENSION_MODEL
 
 
 def call(model, system, messages, max_tokens):
@@ -119,10 +132,8 @@ def transcript(convo, last=20):
     return "\n".join(f"{who}: {txt}" for _, who, txt in convo[-last:]) or "(none)"
 
 
-def claims_block(claims, focus):
-    rows = [f"- [{'FOCUS' if c['id'] == focus else c['status'].upper()}] {c['text']}"
-            for c in claims if c["status"] in ("open", "parked")]
-    return "CLAIMS:\n" + "\n".join(rows) if rows else ""
+def _json(out):
+    return json.loads(re.search(r"\{.*\}", out, re.S).group(0))
 
 
 # ---------------------------------------------------------------- background checks
@@ -136,7 +147,7 @@ def run_guard(pack, convo, user):
     mine = [t for _, who, t in convo if who == "User"][-5:]
     text = "EARLIER MESSAGES FROM THIS PERSON:\n" + "\n---\n".join(mine or ["(none)"]) + f"\n\nLATEST MESSAGE:\n{user}"
     try:
-        data = json.loads(re.search(r"\{.*\}", ask(GUARD_MODEL, pack.text("guard"), text, CAPS["reader"]), re.S).group(0))
+        data = _json(ask(GUARD_MODEL, pack.text("guard"), text, CAPS["reader"]))
         return {"misuse": data.get("misuse") is True, "kind": str(data.get("kind", "none"))[:20]}
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return {"misuse": False, "kind": "none"}
@@ -157,34 +168,26 @@ def run_review(pack, flagged):
         return False
     text = "FLAGGED MESSAGES:\n" + "\n---\n".join(flagged)
     try:
-        data = json.loads(re.search(r"\{.*\}", ask(REVIEW_MODEL, pack.text("guard_review"), text, CAPS["reader"]), re.S).group(0))
-        return data.get("misuse") is True
+        return _json(ask(REVIEW_MODEL, pack.text("guard_review"), text, CAPS["reader"])).get("misuse") is True
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return False
 
 
-def run_reader(pack, claims, focus, convo, user, principles=""):
-    """One cheap call on each message: track the person's claims; watch the thread (was recent agreement
-    earned or polite; what is settled; what is open next); and quote any tension between their own lines."""
-    keep = {"claims": claims, "focus": focus, "thread": "", "tension": [], "ok": False}
+def run_reader(pack, convo, user):
+    """One cheap call on each message, only to fire the tension check early: two of the person's own lines that
+    pull apart, quoted. Returns the quotes ([] if none, or on any failure); verified_tension checks them."""
     if not pack.has("reader"):
-        return keep
+        return []
     try:
         out = ask(READER_MODEL, _fixed(pack.text("reader")),     # every turn: its fixed prompt is cached
-                  f"CURRENT CLAIMS:\n{json.dumps({'claims': claims, 'focus': focus})}\n\n"
-                  + (f"THE AI'S PRINCIPLES (numbered):\n{principles}\n\n" if principles else "") +
                   f"RECENT DIALOGUE:\n{transcript(convo, 20)}\n\nUSER'S LATEST MESSAGE:\n{user}", CAPS["reader"])
-        data = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
-        new = [{"id": int(c["id"]), "text": str(c["text"]), "status": c["status"]}
-               for c in data.get("claims", [])
-               if c.get("status") in ("open", "parked", "examined", "set_aside")][:8]
-        f = data.get("focus")
-        f = f if any(c["id"] == f and c["status"] == "open" for c in new) else None
-        return {"claims": new, "focus": f,
-                "thread": str(data.get("thread") or "").strip()[:400],
-                "tension": [str(q) for q in (data.get("tension") or []) if isinstance(q, str)][:2], "ok": True}
+        return [str(q) for q in (_json(out).get("tension") or []) if isinstance(q, str)][:2]
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
-        return keep
+        return []
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", s.lower()).strip()
 
 
 def verified_tension(quotes, said):
@@ -199,87 +202,24 @@ def verified_tension(quotes, said):
 
 def run_tension(pack, convo):
     """A strong model reads the whole conversation, blind (it isn't told anything was flagged), and looks for
-    tension between the person's own premises. Returns an avenue for the character to explore, or ""."""
+    tension between the person's own premises. It answers {"tension": bool, "avenue": "...", "lines": [...]}:
+    the avenue (only when there is a tension) becomes a "TENSION:" line, and each of `lines` (any further notes
+    its prompt asks for, e.g. "BIAS: ..." or "ANGLE: ...") follows as it is. Returns that text, or ""."""
     if not pack.has("tension"):
         return ""
     try:
-        out = ask(TENSION_MODEL, pack.text("tension"), "THE CONVERSATION:\n" + transcript(convo, 400), CAPS["tension"])
-        data = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
-        return str(data.get("avenue") or "").strip()[:600] if data.get("tension") is True else ""
+        data = _json(ask(tension(pack)[2], pack.text("tension"), "THE CONVERSATION:\n" + transcript(convo, 400),
+                         CAPS["tension"]))
+        out = []
+        avenue = str(data.get("avenue") or "").strip()
+        if data.get("tension") is True and avenue:
+            out.append("TENSION: " + avenue[:600])
+        lines = data.get("lines") or []
+        out += [" ".join(str(x).split())[:300] for x in (lines if isinstance(lines, list) else [lines])
+                if str(x).strip()][:6]
+        return "\n".join(out)
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return ""
-
-
-def ledger_issues(reply, notes):
-    out = []
-    m = PROMISE_NEEDS_NOTE.search(reply)
-    if m and not notes:
-        out.append(f'LEDGER (HARD): "{m.group(0)}" promises to write something down with no NOTE.')
-    m = PROMISE_IMPOSSIBLE.search(reply)
-    if m:
-        out.append(f'LEDGER (HARD): "{m.group(0)}" promises something no action can keep.')
-    return out
-
-
-def _norm(s):
-    return re.sub(r"\s+", " ", s.lower()).strip()
-
-
-def keep_evidenced(text, reply):
-    """Drops every issue line whose quoted phrase isn't really in the reply. Returns (text, dropped)."""
-    kept, dropped, said = [], 0, _norm(reply)
-    for line in text.splitlines():
-        if re.match(r"\s*\d+[.)]\s", line):
-            quotes = [q for pair in re.findall(r'"([^"]{3,})"|“([^”]{3,})”', line) for q in pair if q]
-            if not quotes or not any(_norm(q) in said for q in quotes):
-                dropped += 1
-                continue
-        kept.append(line)
-    return "\n".join(kept), dropped
-
-
-def run_critic(pack, convo, user, reply, reader, notes, context="", lessons=""):
-    """Reviews a sent reply. Every issue must quote the reply exactly; code drops those that don't."""
-    if not pack.has("critic"):
-        return {"verdict": "SKIPPED", "hard": False, "text": "no critic in pack", "truncated": False}
-    cb = claims_block(reader["claims"], reader["focus"]) or "CLAIMS: (none)"
-    notes_txt = "\n".join(f"NOTE: {n}" for n in notes) or "(none)"
-    try:
-        text, stop = call_full(JUDGE_MODEL, pack.text("critic"), [{"role": "user", "content":
-            f"EARLIER DIALOGUE:\n{transcript(convo, 20)}\n\n"
-            + (f"HIS PRINCIPLES AND LESSONS (the reply should follow them; he doesn't see them):\n{lessons}\n\n" if lessons else "") +
-            f"WHAT HE MAY RECALL (HIS EXPERIENCE):\n{context or '(nothing)'}\n\n"
-            f"{cb}\n\nUSER'S LATEST MESSAGE:\n{user}\n\n"
-            f"NOTE ACTIONS ATTACHED TO THE REPLY:\n{notes_txt}\n\nTHE REPLY:\n{reply}"}], CAPS["critic"])
-        text = text.strip()
-        m = re.match(r"`*\s*VERDICT:\s*(PASS|REVISE)\b", text)
-        verdict = m.group(1) if m else "UNKNOWN"
-        hard = bool(re.search(r"^\s*HARD:\s*yes", text, re.M | re.I))
-        truncated = stop == "max_tokens"
-    except RuntimeError as e:
-        text, verdict, hard, truncated = f"Critic unavailable: {e}", "SKIPPED", False, False
-    dropped = 0
-    if verdict == "REVISE":
-        text, dropped = keep_evidenced(text, reply)
-        if not re.search(r"^\s*\d+[.)]\s", text, re.M):
-            verdict, hard = "PASS", False            # nothing it could point to
-    issues = ledger_issues(reply, notes)
-    if issues:
-        verdict, hard = "REVISE", True
-        text = (text + "\n" if text else "") + "\n".join(issues)
-    return {"verdict": verdict, "hard": hard, "text": text or "(empty)", "truncated": truncated,
-            "dropped_unevidenced": dropped}
-
-
-def _critic_after_reader(f_read, known, pack, convo, user, reply, notes, context, lessons):
-    """The critic on a sent reply, with this turn's reader findings (or the earlier ones, if the reader is late)."""
-    try:
-        reader = f_read.result(timeout=60)
-    except Exception:
-        reader = None
-    if not reader:
-        reader = known
-    return run_critic(pack, convo, user, reply, reader, notes, context, lessons)
 
 
 # ---------------------------------------------------------------- the persona
@@ -342,7 +282,7 @@ class PersonaStream:
                 raise v if isinstance(v, RuntimeError) else RuntimeError(f"persona failed: {v}")
 
 
-PRIVATE_PREFIXES = ("OVERRULE:", "NOMINATE:", "NOTE:")
+PRIVATE_PREFIXES = ("NOTE:",)
 SENTENCE_END = re.compile(r"[.!?…।](?=\s)|\n")
 
 
@@ -410,25 +350,18 @@ class StreamFilter:
 # ---------------------------------------------------------------- the session
 
 class Session:
-    def __init__(self, pack, own_experience=None, user=None):
-        """pack: the self and the experience rules. own_experience: the character's own experience
-        (shared by everyone). user: {"experience": {"diary": .., "relationship": ..}, "settings": {..}},
-        or None when the user keeps no experience (then the character remembers nothing of them)."""
+    def __init__(self, pack, user=None):
+        """pack: the self, the helpers and the notebook rules. user: {"experience": {"diary": .., "relationship": ..},
+        "settings": {..}}, or None when the user keeps no notebook (then the character remembers nothing of them)."""
         self.pack = pack
         self.name = pack.meta.get("name", "AI")
-        self.own = own_experience
         self.user = user
-        self.context = composer.experience_text(pack, own_experience, user)
-        self.lessons = composer.lessons_text(pack, own_experience)   # "" unless kept out of the persona
-        # the character's seed principles, numbered, so the reader can name the one a reply drifts from
-        self.principles = "\n".join(f"{i}. {x['text']}" for i, x in enumerate((own_experience or {}).get("seed", []), 1))
+        self.context = composer.experience_text(pack, user)
         self.history, self.convo, self.turn = [], [], 0
-        self.claims, self.focus, self.thread = [], None, ""
-        self.kept, self.ledger, self.log, self.nominations, self.truncs, self.overrules = [], [], [], [], [], []
-        self.pending_critic, self.next_notes = None, (None, False)
+        self.kept, self.ledger, self.log, self.truncs = [], [], [], []
         self.started = time.time()
         self.explains = 0                 # "Explain" presses in a row
-        self._flock = threading.Lock()   # the critic runs in the background; collecting its result is guarded
+        self.explained = []               # the turn after which each recent "Explain" press came (the EXPLAIN note)
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
         self.pending_bg = None            # the last turn's reader and guard, still running (see _settle)
@@ -461,47 +394,24 @@ class Session:
             self.truncs.append(0)
         return public
 
-    def persona_content(self, user, reader, notes=None, hard=False):
-        return composer.turn(self.pack, user, reader, claims_block, notes, hard)
+    def private_lines(self):
+        """This turn's private notes for the persona (composer.turn), besides a tension check's finding."""
+        self.explained = [t for t in self.explained if t > self.turn - EXPLAIN_WINDOW]
+        n = len(self.explained)
+        return [f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []
 
-    def note_overrule(self, turn, reason, after_notes):
-        self.overrules.append((turn, reason))
-        print(f"[OVERRULE turn {turn}{'' if after_notes else ' (no notes were sent)'}: {reason}]", file=sys.stderr)
-        revs = sum(a["verdict"] == "REVISE" for e in self.log for a in e["attempts"])
-        if revs >= 3 and len(self.overrules) / revs >= 0.5:
-            print(f"[WARNING: {len(self.overrules)} overrules vs {revs} critic revisions: "
-                  "agreeableness may be creeping back]", file=sys.stderr)
-
-    def collect_critic(self, wait=None):
-        """Takes in the background checks of the last turn (reader, guard, critic). wait: seconds at most, for all of
-        them (None: until they finish, as evals want); a check still running after that is dropped."""
-        with self._flock:
-            deadline = None if wait is None else time.monotonic() + wait
-            self._settle(deadline, drop=True)
-            return self._collect_critic(deadline)
+    def settle(self, wait=None):
+        """Takes in the last turn's background checks (reader, guard). wait: seconds at most, for both (None: until
+        they finish, as evals want); a check still running after that is dropped."""
+        self._settle(None if wait is None else time.monotonic() + wait, drop=True)
 
     @staticmethod
     def _left(deadline):
         return None if deadline is None else max(0.0, deadline - time.monotonic())
 
-    def _collect_critic(self, deadline=None):
-        if self.pending_critic:
-            entry, fut = self.pending_critic
-            self.pending_critic = None
-            try:
-                review = fut.result(timeout=self._left(deadline))
-            except FutureTimeout:
-                entry["critic_late"] = True
-                self.next_notes = (None, False)
-                return self.next_notes
-            entry["attempts"] = [{"draft": entry["sent"], "overrule": None, **review}]
-            self.next_notes = (review["text"], review["hard"]) if review["verdict"] == "REVISE" else (None, False)
-        return self.next_notes
-
     def _settle(self, deadline=None, drop=True):
         """Takes in the last turn's reader and guard. Finished ones are applied; one still running at the deadline is
-        dropped if `drop` (a dropped reader keeps the earlier claims; a dropped guard counts as no misuse), else
-        left for later."""
+        dropped if `drop` (a dropped reader fires nothing; a dropped guard counts as no misuse), else left for later."""
         bg = self.pending_bg
         if not bg:
             return
@@ -531,22 +441,14 @@ class Session:
         if guard["misuse"]:
             self.strike(bg["user"], self.carry, reviewed)
 
-    def _apply_reader(self, bg, reader):
-        entry = bg["entry"]
-        if not reader:
-            entry["reader_ok"] = False
+    def _apply_reader(self, bg, quotes):
+        """The reader's two quotes, if both are verified, start a tension check early (at most once per gap)."""
+        if not quotes or not self.pack.has("tension") or self.pending_tension:
             return
-        entry.update(reader_ok=reader["ok"],
-                     focus=next((c["text"] for c in reader["claims"] if c["id"] == reader["focus"]), None))
-        self.claims, self.focus = reader["claims"], reader["focus"]
-        self.thread = reader.get("thread", "")
-        said = [t for _, who, t in self.convo if who == "User"]
-        turn = entry["turn"]
-        gap = turn - self.tension_at
-        if (self.pack.has("tension") and not self.pending_tension and gap >= TENSION_GAP
-                and verified_tension(reader.get("tension", []), said)):
+        turn = bg["entry"]["turn"]
+        if turn - self.tension_at >= tension(self.pack)[1] and verified_tension(quotes, self.user_messages()):
             self.tension_at = turn
-            entry["tension_check"] = "signal"
+            bg["entry"]["tension_check"] = "signal"
             self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
 
     def respond_stream(self, user):
@@ -555,11 +457,9 @@ class Session:
         self.explains = 0
         turn = self.turn + 1
         t0 = time.monotonic()
-        notes, hard = self.collect_critic(BG_WAIT)      # the last turn's checks: never waits long for them
-        self.next_notes = (None, False)
+        self.settle(BG_WAIT)                             # the last turn's checks: never waits long for them
         if self.closed:                                  # the last message was the final strike
-            entry = {"turn": turn, "attempts": [], "outcome": "closed for misuse", "notes_sent": False,
-                     "tension_sent": False, **self.carry}
+            entry = {"turn": turn, "outcome": "closed for misuse", "tension_sent": False, **self.carry}
             entry.setdefault("closed", True)
             entry.setdefault("warning", (self.pack.meta.get("guard") or {}).get(
                 "closed", "This conversation has been closed for misuse."))
@@ -567,23 +467,17 @@ class Session:
             self.log.append(entry)
             return
         convo_before = self.convo[:]
-        f_read = pool.submit(run_reader, self.pack, self.claims, self.focus, convo_before, user,
-                             self.principles)
+        f_read = pool.submit(run_reader, self.pack, convo_before, user) if self.pack.has("tension") else None
         f_guard = pool.submit(run_guard_and_review, self.pack, convo_before, user, list(self.flagged),
                               int((self.pack.meta.get("guard") or {}).get("strikes", 3)))
         if self.pending_tension and self.pending_tension.done():     # never waits: a late check lands a turn later
             self.tension, self.pending_tension = self.pending_tension.result(), None
-        known = {"claims": self.claims, "focus": self.focus, "thread": self.thread,
-                 "tension": self.tension}
-        if self.tension:
-            entry_tension, self.tension = True, ""
-        else:
-            entry_tension = False
-        entry = {"turn": turn, "attempts": [], "outcome": "", "notes_sent": bool(notes), "tension_sent": entry_tension}
+        found, self.tension = self.tension, ""
+        entry = {"turn": turn, "outcome": "", "tension_sent": bool(found)}
         carry = self.carry
         timing = entry["timing_ms"] = {}
         stream = PersonaStream(self.system(), _cached(self.history, [
-            {"role": "user", "content": self.persona_content(user, known, notes, hard)}]))
+            {"role": "user", "content": composer.turn(user, ([found] if found else []) + self.private_lines())}]))
         filt = StreamFilter()
 
         def first(chunks):
@@ -595,8 +489,7 @@ class Session:
                 yield from first(filt.feed(delta))
             yield from first(filt.finish())
         except RuntimeError:
-            if entry_tension:
-                self.tension = known["tension"]
+            self.tension = found
             raise
         raw, public, tr = stream.raw, filt.visible.strip(), stream.stop == "max_tokens"
         if not public:
@@ -604,15 +497,14 @@ class Session:
             yield public
         if filt.dropped:
             entry["ledger_dropped"] = filt.dropped
-        if PROMISE_NEEDS_NOTE.search(public) and not any(k == "NOTE" for k, _ in PRIVATE.findall(raw)):
+        if PROMISE_NEEDS_NOTE.search(public) and not PRIVATE.search(raw):
             raw += "\nNOTE: " + " ".join(user.split())     # one line: a NOTE ends at the line's end
             entry["ledger_auto_note"] = True
         patterns, line = self.pack.crisis()
         if line and any(p.search(user) for p in patterns) and line not in public:
-            public += "\n\n" + line
+            public += "\n\n" + line                      # in the finished reply (entry["sent"]), never streamed alone
             raw += "\n\n" + line
             entry["outcome"] = "crisis line added by code"
-            yield "\n\n" + line
         timing["done"] = int((time.monotonic() - t0) * 1000)
 
         entry.update(carry)                             # a warning found after the last reply comes with this one
@@ -620,66 +512,50 @@ class Session:
         self.turn = turn
         if tr:
             self.truncs.append(turn)
-        for kind, val in PRIVATE.findall(raw):
-            if kind == "NOTE":
-                self.kept.append(val)
-                self.ledger.append((turn, "NOTE", val))
-            elif kind == "NOMINATE":
-                self.nominations.append(val)
-            elif kind == "OVERRULE":
-                entry["overrule"] = val
-                self.note_overrule(turn, val, bool(notes))
+        for _, val in PRIVATE.findall(raw):
+            self.kept.append(val)
+            self.ledger.append((turn, "NOTE", val))
         self.history += [{"role": "user", "content": user}, {"role": "assistant", "content": raw}]
         self.convo += [(turn, "User", user), (turn, self.name, public)]
         entry["sent"] = public
         self.log.append(entry)
-        notes_now = [v for k, v in PRIVATE.findall(raw) if k == "NOTE"]
         self.pending_bg = {"entry": entry, "user": user, "reader": f_read, "guard": f_guard}
-        self.pending_critic = (entry, pool.submit(_critic_after_reader, f_read, known, self.pack, convo_before, user,
-                                                  public, notes_now, self.context, self.lessons))
-        if self.pack.has("tension") and not self.pending_tension and turn - self.tension_at >= TENSION_EVERY:
+        if self.pack.has("tension") and not self.pending_tension and turn - self.tension_at >= tension(self.pack)[0]:
             self.tension_at = turn                     # on the reader's signal, earlier: see _apply_reader
             entry["tension_check"] = "scheduled"
             self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
 
     # ------------------------------------------------------------ snapshot, to survive a restart
-    # Everything a dialogue needs to continue, as plain JSON. The pack and the character's own experience are not
-    # in it: they are the server's, and the caller checks the pack is the same one (server/resume.py).
+    # Everything a dialogue needs to continue, as plain JSON. The pack is not in it: it is the server's, and the
+    # caller checks the pack is the same one (server/resume.py).
     SNAPSHOT_VERSION = 1
-    _FIELDS = ("history", "convo", "turn", "claims", "focus", "thread", "kept", "ledger", "log",
-               "nominations", "truncs", "overrules", "next_notes", "started", "explains", "flagged", "closed",
-               "tension_at", "tension", "user", "carry")
+    _FIELDS = ("history", "convo", "turn", "kept", "ledger", "log", "truncs", "started", "explains", "explained",
+               "flagged", "closed", "tension_at", "tension", "user", "carry")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
-        would. An unfinished critic is left out (after a restart, one turn goes without its notes); an unfinished
-        tension check is rescheduled for the next turn."""
-        with self._flock:
-            self._settle(drop=False)                   # finished reader and guard only; never waits
-            if self.pending_critic and self.pending_critic[1].done():
-                self._collect_critic()
-            state = {k: getattr(self, k) for k in self._FIELDS}
-            if self.pending_tension:
-                if self.pending_tension.done():
-                    state["tension"] = self.pending_tension.result() or self.tension
-                else:
-                    state["tension_at"] = self.turn - TENSION_EVERY
-            state["summed_at"] = getattr(self, "summed_at", None)
-            return json.loads(json.dumps({"v": self.SNAPSHOT_VERSION, **state}, ensure_ascii=False))
+        would; an unfinished tension check is rescheduled for the next turn."""
+        self._settle(drop=False)                       # finished reader and guard only; never waits
+        state = {k: getattr(self, k) for k in self._FIELDS}
+        if self.pending_tension:
+            if self.pending_tension.done():
+                state["tension"] = self.pending_tension.result() or self.tension
+            else:
+                state["tension_at"] = self.turn - tension(self.pack)[0]
+        state["summed_at"] = getattr(self, "summed_at", None)
+        return json.loads(json.dumps({"v": self.SNAPSHOT_VERSION, **state}, ensure_ascii=False))
 
     @classmethod
-    def restore(cls, pack, own_experience, state):
+    def restore(cls, pack, state):
         """The session a snapshot describes. ValueError if the snapshot isn't one this version understands."""
         if not isinstance(state, dict) or state.get("v") != cls.SNAPSHOT_VERSION:
             raise ValueError("unknown snapshot version")
-        s = cls(pack, own_experience, state.get("user"))
+        s = cls(pack, state.get("user"))
         for k in cls._FIELDS:
             if k != "user" and k in state:
                 setattr(s, k, state[k])
         s.convo = [tuple(x) for x in s.convo]
         s.ledger = [tuple(x) for x in s.ledger]
-        s.overrules = [tuple(x) for x in s.overrules]
-        s.next_notes = tuple(s.next_notes or (None, False))
         if state.get("summed_at") is not None:
             s.summed_at = state["summed_at"]
         return s
@@ -700,7 +576,10 @@ class Session:
             self.flagged = []
 
     def respond(self, user):
-        return "".join(self.respond_stream(user)).strip()
+        """One turn, whole: the reply as the person sees it (with the crisis line, if added). "" if closed."""
+        for _ in self.respond_stream(user):
+            pass
+        return self.log[-1].get("sent", "")
 
     def summary(self):
         """Sums up so far. Once per exchange: pressed again before the person writes, returns None."""
@@ -717,13 +596,15 @@ class Session:
     def explain(self):
         """Says the last reply again, differently, one level deeper with each press in a row, when the
         character has an "explain_request" prompt. Kept in the history, so the next reply knows what was said.
-        At most MAX_EXPLAIN presses in a row; the count resets when the person writes."""
+        At most MAX_EXPLAIN presses in a row; the count resets when the person writes. Each press is also
+        counted for the EXPLAIN note (private_lines)."""
         if not self.pack.has("explain_request") or len(self.history) < 2 or self.explains >= MAX_EXPLAIN:
             return None
         self.explains += 1
         req = {"role": "user", "content": self.pack.text("explain_request") + f"\n(Pressed {self.explains} time(s) in a row.)"}
         raw, public, _ = self._ask_persona([req])
         self.history += [req, {"role": "assistant", "content": raw}]
+        self.explained.append(self.turn)
         return public
 
     def can_explain(self):
@@ -733,7 +614,7 @@ class Session:
         return [t for _, w, t in self.convo if w == "User"]
 
     def exchanges(self):
-        """This session's exchanges, as experience material (one unit each)."""
+        """This session's exchanges, as notebook material (one unit each)."""
         users = {t: txt for t, w, txt in self.convo if w == "User"}
         return [(f"User: {users[t]}\n{self.name}: {txt}", 1) for t, w, txt in self.convo if w == self.name and t in users]
 
@@ -747,7 +628,7 @@ class Session:
         return None if text == "NOTHING" else text
 
     def updated_user(self, today=None):
-        """The user's experience with this dialogue added. None if they keep none. All or nothing: if a model call
+        """The user's notebook with this dialogue added. None if they keep none. All or nothing: if a model call
         fails (RuntimeError), self.user is left exactly as it was, so the update can be tried again."""
         if not self.user:
             return None
@@ -770,18 +651,12 @@ class Session:
         self.user = user
         return user
 
-    def harness_log(self):
-        return "\n".join(
-            f"turn {e['turn']}: critic={[a['verdict'] + (' HARD' if a['hard'] else '') for a in e['attempts']]}, "
-            f"overrule={e.get('overrule') or '-'}, outcome={e['outcome'] or '-'}" for e in self.log)
-
     def placeholder(self):
         """Lessons for training, no personal information; the user sees this exact text and decides.
         Returns {"text", "exchanges"} or None. Code drops lines copying 5+ of the user's words."""
         if self.turn < 2 or not self.pack.has("placeholder"):
             return None
-        self.collect_critic()
-        msg = f"DIALOGUE:\n{transcript(self.convo, 200)}\n\nHARNESS LOG:\n{self.harness_log()}"
+        msg = f"DIALOGUE:\n{transcript(self.convo, 200)}"
         text = ask(PERSONA_MODEL, self.pack.text("placeholder"), msg, CAPS["placeholder"]).strip()
         if leaks(text, self.user_messages()):
             text = ask(PERSONA_MODEL, self.pack.text("placeholder"),

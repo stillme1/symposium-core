@@ -2,7 +2,7 @@
 
 Sessions live only in the enclave's memory. After every exchange the enclave seals the whole session state
 (engine/session.py snapshot: the conversation, and the private items the person never sees, such as the
-reader's notes on claims and tension) and sends the sealed copy to the browser inside the encrypted channel.
+tension check's finding still to come) and sends the sealed copy to the browser inside the encrypted channel.
 The browser keeps it and can neither read nor change it. If the enclave restarts, the page attests the new
 enclave, opens a new channel and sends the copy back; the enclave opens it and the dialogue continues.
 
@@ -48,13 +48,12 @@ def _key(master, user_key, salt):
     return AESGCM(HKDF(hashes.SHA256(), 32, salt, INFO).derive(master + (user_key or b"")))
 
 
-def _aad(created, pack_sha256, user_id, salt, character=None):
-    # a copy with no character (sealed before there were several) keeps its original form
-    return (f"{VERSION}|{created}|{pack_sha256}|{user_id or ''}|" + (f"c={character}|" if character else "")).encode() + salt
+def _aad(created, pack_sha256, user_id, salt, character):
+    return f"{VERSION}|{created}|{pack_sha256}|{user_id or ''}|c={character}|".encode() + salt
 
 
 def character(blob):
-    """The character a copy says it belongs to (None: the default). Only a hint for finding the pack: open_
+    """The character a copy says it belongs to (None if it names none). Only a hint for finding the pack: open_
     checks it, since it is sealed into the copy."""
     try:
         c = json.loads(blob).get("character")
@@ -63,19 +62,18 @@ def character(blob):
         return None
 
 
-def seal(state, master, pack_sha256, user_key=None, user_id=None, now=None, character=None):
+def seal(state, master, pack_sha256, user_key=None, user_id=None, now=None, *, character):
     created, salt, iv = int(now or time.time()), os.urandom(16), os.urandom(12)
     pt = zlib.compress(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode(), 9)
     ct = _key(master, user_key, salt).encrypt(iv, pt, _aad(created, pack_sha256, user_id, salt, character))
-    return json.dumps({"midwife_resume": VERSION, "created": created, "pack": pack_sha256,
-                       **({"character": character} if character else {}),
+    return json.dumps({"midwife_resume": VERSION, "created": created, "pack": pack_sha256, "character": character,
                        "salt": base64.b64encode(salt).decode(), "iv": base64.b64encode(iv).decode(),
                        "ct": base64.b64encode(ct).decode()}, separators=(",", ":"))
 
 
-def open_(blob, master, pack_sha256, user_key=None, user_id=None, now=None, character=None):
+def open_(blob, master, pack_sha256, user_key=None, user_id=None, now=None, *, character):
     """Returns the state. ResumeError (with a code the page can act on) if it can't be resumed. character: the
-    one the caller is resuming; the copy must be bound to it (a copy with none counts as the caller's)."""
+    one the caller is resuming; the copy must be bound to it."""
     try:
         f = json.loads(blob)
         version, created, pack = f.get("midwife_resume"), int(f["created"]), str(f["pack"])
@@ -88,7 +86,7 @@ def open_(blob, master, pack_sha256, user_key=None, user_id=None, now=None, char
     age = (now or time.time()) - created
     if age > MAX_AGE or age < -SKEW:
         raise ResumeError("the saved conversation is too old", "resume_expired")
-    if bound is not None and bound != character:
+    if bound != character:
         raise ResumeError("the saved conversation is with another character", "resume_bad")
     if pack != pack_sha256:
         raise ResumeError("the character's instructions have changed since", "resume_pack")

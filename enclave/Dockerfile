@@ -1,7 +1,8 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The enclave image. Its hash (PCR0) is what users' browsers check, so every input is pinned:
-# the base image by digest, the wheels by hash, the code by git commit, and every timestamp by
-# SOURCE_DATE_EPOCH. Build it only with enclave/build.sh, which also pins BuildKit and nitro-cli.
+# the Dockerfile frontend (the line above) and the base image by digest, the wheels by hash, the code by
+# git commit, and every timestamp by SOURCE_DATE_EPOCH. Build it only with enclave/build.sh, which also
+# pins BuildKit and nitro-cli.
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONHASHSEED=0
 WORKDIR /app

@@ -6,7 +6,8 @@
 #   - buildx and BuildKit (the builder that turns the Dockerfile into an image);
 #   - every timestamp, to SOURCE_DATE_EPOCH=0 (file times inside the image, and its metadata);
 #   - nitro-cli and its kernel blobs, through the Amazon Linux image digest: that image is locked to
-#     one Amazon Linux release, so dnf installs the same nitro-cli version every time.
+#     one Amazon Linux release, so dnf installs the same nitro-cli version every time. Each package's
+#     header hash and each blob's hash go into out/nitro-cli.version, published with the PCR0.
 # --image-only stops after the Docker image and prints its ID (for checking that step alone).
 # Env: PIP_CERT=<CA bundle> behind a TLS-intercepting proxy (never enters the image);
 #      BUILDX_CREATE_ARGS=<extra arguments to "docker buildx create"> (e.g. a proxy; never needed in CI).
@@ -47,7 +48,10 @@ echo "IMAGE $IMAGE_ID"
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$OUT":/out "$NITRO" bash -euc "
   dnf install -y -q aws-nitro-enclaves-cli aws-nitro-enclaves-cli-devel docker >/dev/null
   export NITRO_CLI_ARTIFACTS=/tmp/nitro HOME=/root; mkdir -p /tmp/nitro
-  rpm -q aws-nitro-enclaves-cli aws-nitro-enclaves-cli-devel > /out/nitro-cli.version
+  # What built the EIF, recorded: each package's exact version and signed header hash, and the kernel blobs' hashes.
+  rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} sha256header=%{SHA256HEADER}\n' \
+    aws-nitro-enclaves-cli aws-nitro-enclaves-cli-devel > /out/nitro-cli.version
+  sha256sum /usr/share/nitro_enclaves/blobs/* >> /out/nitro-cli.version || echo blobs: not found >> /out/nitro-cli.version
   nitro-cli build-enclave --docker-uri $TAG --output-file /out/enclave.eif > /out/eif.json"
 PCR0=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['Measurements']['PCR0'])" "$OUT/eif.json")
 echo "$PCR0" > "$OUT/pcr0.txt"

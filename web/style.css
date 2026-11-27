@@ -141,7 +141,7 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 #log .speak { display: grid; place-items: center; padding: 4px 10px; font: 600 .72rem var(--sans); color: var(--gold); background: rgba(246,197,107,.08); border: 1px solid rgba(246,197,107,.3); box-shadow: none; }
 #log .speak.on { background: rgba(246,197,107,.25); }
 #send { width: 44px; height: 44px; padding: 0; font-size: 1.2rem; flex: none; }
-.actions { display: flex; justify-content: space-between; align-items: center; margin: 10px 4px 0; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: 10px 4px 0; gap: 0 10px; }
 body.thinking .mark { animation-duration: 1.2s; box-shadow: 0 0 30px rgba(255,122,156,.9); }
 body.thinking .a1, body.thinking .a2 { opacity: .6; transition: opacity 1s; }
 
@@ -182,3 +182,9 @@ dl { font: .76rem var(--sans); word-break: break-all; } dt { color: var(--muted)
 ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 0; }
 
 #newmsg { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock-h, 138px) + 2px); z-index: 5; padding: 8px 14px; border-radius: 999px; font: 600 .82rem var(--sans); }
+
+.job { font-size: clamp(1.25rem, 4.2vw, 1.6rem); line-height: 1.3; margin: 22px auto 8px; max-width: 22em; }
+.test-banner { margin: 0; padding: 8px 16px; text-align: center; font: 600 .8rem/1.4 var(--sans); color: #1b1222; background: var(--warn); }
+#share { width: min(680px, 100vw - 32px); max-height: 85vh; overflow: auto; color: var(--ink); margin: auto; }
+#share::backdrop { background: rgba(7,6,15,.7); }
+#share pre { max-height: 50vh; overflow: auto; font-size: .9rem; }

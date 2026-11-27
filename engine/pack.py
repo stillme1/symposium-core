@@ -9,11 +9,13 @@ pack.json:
     "version": "...",
     "mode": {"channel": "by text", "length": "two to five sentences...", "max_words": 100},
     "self": ["identity", "character", ...],        prompt names that make up the SELF (who the character is)
-    "experience": {kind: {rules, see experience.py}},   how each kind of EXPERIENCE is built
-    "crisis": {"patterns": [regex, ...], "line": "..."}
+    "experience": {"diary" | "relationship": {rules, see experience.py}},   how the user's notebook is built
+    "crisis": {"patterns": [regex, ...], "line": "..."},
+    "tension": {"every": 10, "model": "claude-..."}   optional: the tension check (engine/session.py)
   }
-Prompt files may use {{channel}}, {{length}}, {{max_words}} and {{name}} for any other prompt (one
-level deep), e.g. a critic prompt that embeds {{character}}.
+Helper prompts the engine uses when present: guard, guard_review, reader, tension, explain_request,
+summary_request, takeaway, placeholder. Prompt files may use {{channel}}, {{length}}, {{max_words}} and
+{{name}} for any other prompt (one level deep), e.g. a helper prompt that embeds {{character}}.
 """
 import hashlib
 import json

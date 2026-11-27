@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-J0GazseXcV4mtGcj5KYtXsF480jhlY6Dw2fKr27xC1NssoiLpDSiKf0DnmubuGQ6" rel="stylesheet">
+<link href="style.css" integrity="sha384-kcj2Phji1+/cNIIVpcpDqkfGqfYJzKbmEF7RlfpnVaTbHscsdRobF++tM4Hoofqb" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -14,6 +14,7 @@
   <div class="stars s1"></div><div class="stars s2"></div><div class="grain"></div>
 </div>
 
+<p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
 <header>
   <div class="brand"><span class="mark" aria-hidden="true"></span><h1 id="title">Midwife</h1></div>
   <button id="badge" class="badge pending" aria-live="polite"><span class="dot"></span><span id="badge-text">Checking the server…</span></button>
@@ -24,13 +25,15 @@
   <p id="proof-text"></p>
   <dl id="proof-details"></dl>
   <ul class="small">
-    <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly the published build (the build fingerprint above), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
-    <li id="page-source"><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public.</li>
-    <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof, and Anthropic, whose AI reads your messages to answer them.</li>
+    <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly a published build (the build fingerprint above, built from the commit shown), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
+    <li><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public. It accepts only builds that GitHub's public build reproduced from that code.</li>
+    <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you use voice; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
     <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you use it, your browser sends your audio, and the replies read aloud, straight to Deepgram, which also sees your IP address. We opt out of Deepgram's model-improvement program.</li>
+    <li><strong>What the operators do see:</strong> your IP address, when you connect, roughly how large your messages are (they're padded to fixed sizes), and which IP opens which notebook id. The id doesn't reveal your name; but if you use your notebook, they can tell the same notebook comes back, and from where.</li>
+    <li id="test-note" hidden><strong>Test mode is on</strong> (this page's address ends in ?test=1). A "Send this conversation" button lets you send this conversation to the person building this service. It shows you the exact text first and sends nothing unless you confirm; once sent, the operators can read it. Without ?test=1 the button doesn't exist.</li>
   </ul>
   <p class="small"><a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">How to check this yourself</a>.</p>
   <button id="retry" hidden>Try again</button>
@@ -40,7 +43,8 @@
 <main>
   <section id="hero" class="hero">
     <div class="orb" aria-hidden="true"><div class="orb-core"></div><div class="orb-ring r1"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div></div>
-    <p id="blurb" class="sub">Talk through something on your mind. Midwife asks questions to help you see what you think, and why.</p>
+    <p class="job">Bring a decision or a belief you want tested.</p>
+    <p id="blurb" class="sub">Midwife asks questions to help you see what you think, and why.</p>
   </section>
 
   <section id="setup" class="panel glass" hidden>
@@ -79,7 +83,7 @@
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="end" class="link">End the dialogue</button></div>
+    <div class="actions"><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End the dialogue</button></div>
     </div>
   </section>
 
@@ -101,11 +105,18 @@
     <button id="again" class="big">Talk again</button>
   </section>
 </main>
+<dialog id="share" class="panel glass">
+  <h2>Send this conversation to the builder?</h2>
+  <p class="small">This is exactly what would be sent. The people running this service will read it. Nothing is sent unless you press Send.</p>
+  <pre id="share-text"></pre>
+  <button id="share-send">Send</button> <button id="share-cancel" class="link">Cancel</button>
+  <p id="share-status" class="small"></p>
+</dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-8Nzi6RsaV5FHufPTUS/bJ8FY3GrGd4OMBLL3TWXXWYPcr42CuFxgiMoruxyOvvfe"></script>
+<script src="config.js" integrity="sha384-gAfrws3oF70ZqgVFEhp/nQHnnj0ELKpvsusMc/ewGorE58Q9SHMO899XvXMayXO5"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-YauwgxfbhE7E5oxfo21T4geAI1YCc0mxoWdHBBvynpWd/kMZmZ2ly2RfqEfDyvwm"></script>
-<script src="app.js" integrity="sha384-Uj88nWGPp3H5ugHIYKHDvf/0Mxl4N2zIlF9OyPpOGRu7Gv27kPIaoK0I2rH9n9uy"></script>
+<script src="crypto.js" integrity="sha384-d1zf7T6A4G5vSdbJAFGvu/pTMj1OV7+L00h3/HevCCb63a17oPzjrD4m3C5IpP6D"></script>
+<script src="app.js" integrity="sha384-EYHHR7iCOLxFIROHxd7a4ettBOze3TNS1Z2Rmn6RxJ85A1W+0vqSsqVMkQC8H2AX"></script>
 </body>
 </html>

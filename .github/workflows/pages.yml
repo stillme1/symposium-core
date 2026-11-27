@@ -1,16 +1,19 @@
 # Publishes web/ to GitHub Pages (https://stillme1.github.io/symposium-core/) on every push to main.
-# The page is the public copy of web/ at that commit; the server only relays. Fails if the committed
-# Subresource Integrity hashes are stale, so the published page always runs exactly the committed scripts.
+# The page is the public copy of web/ at that commit; the server only relays (and redirects here). Fails if the
+# committed Subresource Integrity hashes are stale, so the published page always runs exactly the committed scripts,
+# and fails unless every build web/config.js accepts was reproduced and attested by the public enclave build
+# (.github/workflows/enclave.yml) from the commit listed beside it (tools/verify_builds.py).
 name: Publish the page
 on:
   push:
     branches: [main]
-    paths: ["web/**", "tools/hash_web.py", ".github/workflows/pages.yml"]
+    paths: ["web/**", "tools/hash_web.py", "tools/verify_builds.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
+  attestations: read
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -26,6 +29,10 @@ jobs:
         run: |
           python3 tools/hash_web.py --write | tee -a "$GITHUB_STEP_SUMMARY"
           git diff --exit-code web/ || { echo "Run python3 tools/hash_web.py --write and commit." >&2; exit 1; }
+      - name: Every accepted build was reproduced by the public CI from its commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: set -o pipefail; python3 tools/verify_builds.py "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web

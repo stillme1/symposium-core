@@ -1,20 +1,17 @@
-"""The COMPOSER: assembles what the model sees, from the SELF (who the character is), its EXPERIENCE
-(what it has learned: its own notebook, topped by its seed; the user's notebook; the history of their
-conversations) and the dialogue.
+"""The COMPOSER: assembles what the model sees, from the SELF (who the character is), the user's notebook
+(who they are; the history of their conversations) and the dialogue.
 
 Each part's meaning and order are explicit here:
   system block 1: the self (long-lived; cached)
-  system block 2: experience, each kind under its own heading, highest layers first (the character's own
-                  experience can instead go only to the helpers that check the persona: "in_persona": false)
+  system block 2: the user's notebook, each kind under its own heading
   messages:       the dialogue so far; the end of it is a cache breakpoint (session._cached), so each turn
                   reads the earlier turns from the cache
-  last message:   [PRIVATE CONTEXT] (claims, thread, tension, critic notes) + the user's message. It
+  last message:   [PRIVATE CONTEXT] (a tension check's finding, the EXPLAIN note) + the user's message. It
                   changes every turn and is never kept in the history, so it sits after the breakpoint.
 """
 from . import experience as X
 
 HEADINGS = {
-    "own": "### YOUR EXPERIENCE",
     "diary": "### THEIR NOTEBOOK (who they are, in their own words; shared with you by them)",
     "relationship": "### YOUR CONVERSATIONS WITH THEM",
 }
@@ -22,16 +19,11 @@ EMPTY = {"diary": "(nothing yet)", "relationship": "(nothing yet: you're just ge
 NO_MEMORY = "### THEM\nYou remember nothing of this person from before."
 
 
-def experience_text(pack, own, user):
-    """Block 2: the experience the character may draw on, and nothing else."""
-    kinds, parts = pack.experience_kinds(), []
-    if own and "own" in kinds and pack.rules("own").get("in_persona", True):
-        r = X.render(own, pack.rules("own"))
-        if r:
-            parts.append(f"{HEADINGS['own']}\n{r}")
+def experience_text(pack, user):
+    """Block 2: what the character may know of this person, and nothing else."""
     if user is None:
-        parts.append(NO_MEMORY)
-        return "\n\n".join(parts)
+        return NO_MEMORY
+    kinds, parts = pack.experience_kinds(), []
     exp, settings = user.get("experience", {}), user.get("settings", {})
     for kind in ("diary", "relationship"):
         if kind not in kinds or kind not in exp:
@@ -42,14 +34,6 @@ def experience_text(pack, own, user):
     return "\n\n".join(parts)
 
 
-def lessons_text(pack, own):
-    """The character's own experience (its seed and lessons), for the helpers that check the persona,
-    when the pack keeps it out of the persona's prompt ("in_persona": false). Else ""."""
-    if not own or "own" not in pack.experience_kinds() or pack.rules("own").get("in_persona", True):
-        return ""
-    return X.render(own, pack.rules("own")) or ""
-
-
 def system(pack, experience):
     blocks = [{"type": "text", "text": pack.self_text(), "cache_control": {"type": "ephemeral"}}]
     if experience:
@@ -57,18 +41,7 @@ def system(pack, experience):
     return blocks
 
 
-def turn(pack, user_message, reader, claims_block, notes=None, hard=False):
-    """The last message: private context, then what the user said."""
-    ctx = []
-    shown = set(pack.meta.get("private_context", ["claims", "thread", "tension", "notes"]))   # which the persona sees
-    cb = claims_block(reader["claims"], reader["focus"]) if "claims" in shown else ""
-    if cb:
-        ctx.append(cb)
-    if reader.get("thread") and "thread" in shown:
-        ctx.append(f"THREAD: {reader['thread']}")
-    if reader.get("tension") and "tension" in shown:
-        ctx.append(f"TENSION: {reader['tension']}")
-    if notes and "notes" in shown:
-        ctx.append(f"CRITIC NOTES ON YOUR PREVIOUS REPLY{' (HARD)' if hard else ''}:\n{notes}")
-    msg = ("[PRIVATE CONTEXT]\n" + "\n\n".join(ctx) + "\n[/PRIVATE CONTEXT]\n\n" if ctx else "") + user_message
-    return msg
+def turn(user_message, private=()):
+    """The last message: the private notes (one or more lines each), then what the user said."""
+    ctx = [p for p in private if p]
+    return ("[PRIVATE CONTEXT]\n" + "\n\n".join(ctx) + "\n[/PRIVATE CONTEXT]\n\n" if ctx else "") + user_message

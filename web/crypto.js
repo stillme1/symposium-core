@@ -5,6 +5,12 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (b) => btoa(String.fromCharCode(...b));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+// Every record is padded with spaces (JSON ignores them) to the next power of two, at least 512 bytes, so the host
+// sees a message's size bucket, not its length (server/channel.py pads the replies the same way).
+function pad(bytes) {
+  let size = 512; while (size < bytes.length) size *= 2;
+  const out = new Uint8Array(size).fill(32); out.set(bytes); return out;
+}
 
 async function openChannel(enclaveSpki, apiBase, userId = null) {
   const enclaveKey = await crypto.subtle.importKey("spki", enclaveSpki, { name: "ECDH", namedCurve: "P-256" }, false, []);
@@ -23,7 +29,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
     async send(obj, onDelta = () => {}, onStatus = null) {
       const m = n++, iv = rand(12);
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(`${sid}|c2s|${m}|0`) },
-        key, enc.encode(JSON.stringify(obj))));
+        key, pad(enc.encode(JSON.stringify(obj)))));
       const body = { sid, n: m, iv: b64(iv), ct: b64(ct) };
       if (m === 0) body.pub = b64(pub);
       if (userId) body.user_id = userId;           // lets the host fetch the user's sealed experience
@@ -80,11 +86,9 @@ async function identity(name, pass) {
   return { userId: Attest.hex(await part("symposium-notebook-id-v1")), key: await part("symposium-notebook-key-v1") };
 }
 
-// Each character other than the default keeps a separate notebook, stored under its own id (the enclave also checks
-// that a notebook belongs to the character it is opened for). The default character's id is unchanged:
-//   id_c = hex(SHA-256("symposium-notebook-character-v1|" + c + "|" + id))
-async function characterId(userId, character, isDefault) {
-  if (isDefault) return userId;
+// Each character keeps a separate notebook, stored under its own id (the enclave also checks that a notebook belongs
+// to the character it is opened for):   id_c = hex(SHA-256("symposium-notebook-character-v1|" + c + "|" + id))
+async function characterId(userId, character) {
   return Attest.hex(new Uint8Array(await crypto.subtle.digest("SHA-256",
     enc.encode(`symposium-notebook-character-v1|${character}|${userId}`))));
 }
