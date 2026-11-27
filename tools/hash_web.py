@@ -30,8 +30,10 @@ def main(web=WEB, write="--write" in sys.argv):
             return f'<{tag} {attr}="{name}" integrity="{sri(os.path.join(web, name))}"{rest}>'
         html = re.sub(r'<(script|link) (src|href)="([\w.-]+\.(?:js|css))"([^>]*)>', pin, html)
         open(idx, "w", encoding="utf-8").write(html)
+    # Every file, by its path under web/ ("fonts/x.woff2"); a page with no folders hashes as it always did.
+    files = sorted(os.path.relpath(os.path.join(d, f), web).replace(os.sep, "/") for d, _, fs in os.walk(web) for f in fs)
     h = hashlib.sha256()
-    for name in sorted(os.listdir(web)):
+    for name in files:
         h.update(name.encode() + b"\0" + hashlib.sha256(open(os.path.join(web, name), "rb").read()).digest())
     print(f"web manifest sha256: {h.hexdigest()}")
 
