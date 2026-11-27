@@ -139,6 +139,7 @@ body.thinking .a1, body.thinking .a2 { opacity: .6; transition: opacity 1s; }
 /* ---------- end, notebook, misc ---------- */
 pre { white-space: pre-wrap; background: rgba(0,0,0,.25); border: 1px solid var(--line); padding: 14px 16px; border-radius: 12px; font: 1rem/1.6 var(--serif); }
 .small, #status { font: .78rem/1.5 var(--sans); color: var(--muted); }
+ul.small { padding-left: 1.1em; margin: 10px 0; } ul.small li { margin: 6px 0; }
 #status { text-align: center; padding-bottom: 20px; min-height: 1.5em; }
 .error { color: var(--bad); font: .88rem var(--sans); }
 dl { font: .76rem var(--sans); word-break: break-all; } dt { color: var(--muted); margin-top: 8px; }

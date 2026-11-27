@@ -150,7 +150,8 @@ async function verifyAttestation(docBytes, { expectedPcr0, nonce, rootSha256 = A
   if (!expectedPcr0.map((x) => x.toLowerCase()).includes(pcr0)) fail(`PCR0 ${pcr0.slice(0, 16)}… is not a published build`);
   if (!p.get("nonce") || !eq(Array.from(p.get("nonce")), Array.from(nonce))) fail("nonce mismatch (replayed?)");
   if (!p.get("public_key")) fail("no public key in the document");
-  return { pcr0, moduleId: p.get("module_id"), publicKey: p.get("public_key"), timestamp: p.get("timestamp") };
+  return { pcr0, moduleId: p.get("module_id"), publicKey: p.get("public_key"), timestamp: p.get("timestamp"),
+           userData: p.get("user_data") || null };
 }
 
 window.Attest = { verifyAttestation, AWS_ROOT_SHA256, hex };

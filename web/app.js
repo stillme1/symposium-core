@@ -1,5 +1,5 @@
-// Midwife web chat. Flow: verify the enclave -> open or create the user's experience (name + passphrase)
-// -> encrypted chat -> end: today's page; experience saved sealed; training text kept only if the user says yes.
+// Midwife web chat. Flow: verify the enclave -> open or create the user's notebook (name + passphrase)
+// -> encrypted chat -> end: today's page; notebook saved sealed; training text kept only if the user says yes.
 "use strict";
 
 const C = window.MIDWIFE_CONFIG;
@@ -10,9 +10,10 @@ const NAME = C.name || "Midwife";            // the character's display name
 const mood = (m) => { document.body.classList.toggle("thinking", m === "thinking"); };
 
 let enclaveKey = null, channel = null;
-// The user's experience (diary + relationship) is sealed: only the enclave can open it, with a key derived here from
-// their passphrase. The host stores it by an id derived from the name they pick.
+// The user's notebook (diary + relationship) is sealed: only the enclave can open it, with a key derived here from
+// their name and passphrase. The host stores it under an id derived, separately, from the same two.
 let me = null;            // { userId, key, create }
+let unfound = null;       // the same, for a name + passphrase with no notebook, until the user chooses to create it
 let nbMode = null;        // "new" | "open"
 let pageText = null, training = null;
 let explainOn = false;    // whether this character offers "Explain"
@@ -39,7 +40,8 @@ async function verify() {
       ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
       : "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave.";
     $("proof-details").innerHTML = "";
-    for (const [k, v] of [["Build hash (PCR0)", out.pcr0], ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
+    for (const [k, v] of [["Build fingerprint (PCR0)", out.pcr0], ["Instructions fingerprint", packFingerprint(out.userData)],
+                          ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
       const dt = document.createElement("dt"); dt.textContent = k;
       const dd = document.createElement("dd"); dd.textContent = v;
       $("proof-details").append(dt, dd);
@@ -53,12 +55,18 @@ async function verify() {
   }
 }
 
-// ---------------------------------------------------------------- 2. experience
+// The enclave puts the SHA-256 of the private instructions (the character pack) it runs into the signed document.
+function packFingerprint(userData) {
+  try { return JSON.parse(new TextDecoder().decode(userData)).pack_sha256 || "none loaded"; }
+  catch (e) { return "not reported"; }
+}
+
+// ---------------------------------------------------------------- 2. the notebook
 function openForm(mode) {
   nbMode = mode;
   $("exp-pass").autocomplete = mode === "new" ? "new-password" : "current-password";
   $("exp-go").textContent = mode === "new" ? "Create" : "Open";
-  $("exp-error").textContent = "";
+  $("exp-error").textContent = ""; show("exp-create-instead", false);
   show("exp-form");
 }
 
@@ -67,22 +75,35 @@ async function expCall(msg) {             // one-off request about their experie
   return ch.send({ ...msg, user_key: MCrypto.b64(me.key) });
 }
 
+// The id comes from the name AND the passphrase, so a wrong passphrase finds nothing, exactly like a new name.
 async function expGo() {
   const name = $("exp-name").value.trim(), pass = $("exp-pass").value;
-  $("exp-error").textContent = "";
+  $("exp-error").textContent = ""; show("exp-create-instead", false);
   if (!name) { $("exp-error").textContent = "Pick a name you'll remember."; return; }
   if (pass.length < 12) { $("exp-error").textContent = "Use at least 12 characters. There's no way to recover it."; return; }
   try {
-    status("Preparing…");
-    const id = await MCrypto.identity(name);
-    me = { userId: id.userId, key: await MCrypto.userKey(pass, id.salt), create: nbMode === "new" };
-    if (nbMode === "open") {               // checks the name and passphrase, and that nothing was altered
+    status("Preparing… this takes a few seconds, on purpose: it makes guessing your passphrase slow.");
+    me = { ...(await MCrypto.identity(name, pass)), create: false };
+    try {                                  // opening it checks the name, the passphrase, and that nothing was altered
       const v = await expCall({ type: "experience_view" });
       $("exp-share").checked = v.settings.share_diary !== false;
+      status(nbMode === "new" ? "You already have a notebook with that name and passphrase, so it's open." : "");
+    } catch (e) {
+      if (e.code !== "no_notebook") throw e;
+      status("");
+      if (nbMode === "open") {
+        $("exp-error").textContent = "No notebook with that name and passphrase. Create a new one? (A typo in either looks the same, so check them first.)";
+        unfound = { ...me, create: true }; me = null; show("exp-create-instead"); return;
+      }
+      me.create = true;
     }
-    show("exp-form", false); show("exp-ready"); show("exp-entries", false); status("");
-    show("exp-view", nbMode === "open"); show("exp-delete-all", nbMode === "open");
+    notebookReady();
   } catch (e) { $("exp-error").textContent = e.message; me = null; status(""); }
+}
+
+function notebookReady() {
+  show("exp-form", false); show("exp-create-instead", false); show("exp-ready"); show("exp-entries", false);
+  show("exp-view", !me.create); show("exp-delete-all", !me.create);
 }
 
 async function viewExperience() {
@@ -344,12 +365,11 @@ async function end() {
   $("ph-status").textContent = "";
 }
 
+// The enclave releases the exact text it showed, once, through the encrypted channel; the page can't change it.
 async function keepTraining() {
   $("ph-send").disabled = true;
   try {
-    const r = await fetch(C.apiBase + "/api/training", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: $("placeholder").textContent, exchanges: training.exchanges }) });
-    if (!r.ok) throw new Error(r.status);
+    await channel.send({ type: "keep_training" });
     $("ph-status").textContent = "Kept. Thank you.";
   } catch (e) { $("ph-status").textContent = `Not kept (${e.message}).`; $("ph-send").disabled = false; }
 }
@@ -367,6 +387,7 @@ $("no-memory").onclick = () => start(false);
 $("new-exp").onclick = () => openForm("new");
 $("open-exp").onclick = () => openForm("open");
 $("exp-go").onclick = expGo;
+$("exp-create-instead").onclick = () => { me = unfound; unfound = null; $("exp-error").textContent = ""; notebookReady(); };
 $("exp-view").onclick = viewExperience;
 $("exp-share").onchange = setShare;
 $("exp-delete-all").onclick = deleteAll;
@@ -376,6 +397,8 @@ $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preven
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
 $("input").oninput = grow;
 document.title = NAME; $("title").textContent = NAME;
+if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
+  $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
 $("sum").onclick = sumUp;
 $("mic").onclick = dictate;
 $("end").onclick = end;

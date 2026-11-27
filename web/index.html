@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07060f">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-drUFkPGr/svXOAS8/+A2dRje81HK8lPXAMrSjHgiqSwEhIsTn+eHJXeTQnbE+Yzm" rel="stylesheet">
+<link href="style.css" integrity="sha384-zSPeqjrrSQk0kI6lmOY4VlEEQF01WGWNWu6GWG6dReIyLAPEnboaGism837T/Wt1" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -23,7 +23,15 @@
   <h2>Can the people running this read my chat?</h2>
   <p id="proof-text"></p>
   <dl id="proof-details"></dl>
-  <p class="small">In the private version this page checks a document signed by AWS's hardware, proving the server runs exactly the published code, inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it. Dialogues are still processed by the AI model provider (Anthropic). <a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">How to check this yourself</a>.</p>
+  <ul class="small">
+    <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly the published build (the build fingerprint above), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
+    <li id="page-source"><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public.</li>
+    <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof, and Anthropic, whose AI reads your messages to answer them.</li>
+    <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions it runs (above), so they can't change without the fingerprint changing.</li>
+    <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
+    <li><strong>Voice:</strong> if you use it, your browser sends your audio, and the replies read aloud, straight to Deepgram, which also sees your IP address. We opt out of Deepgram's model-improvement program.</li>
+  </ul>
+  <p class="small"><a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">How to check this yourself</a>.</p>
   <button data-close="proof" class="ghost">Close</button>
 </section>
 
@@ -37,7 +45,7 @@
 
   <section id="setup" class="panel glass" hidden>
     <h2>Before we start</h2>
-    <p>You can be remembered through your <strong>notebook</strong>: who you are and what you've examined together, in your own words. It's sealed with your passphrase, so the people running this can't read it. You can read it, delete any entry, or delete everything; nobody can edit or add to it by hand. Lose the passphrase, and it's gone.</p>
+    <p>You can be remembered through your <strong>notebook</strong>: who you are and what you've examined together, in your own words. It's sealed with your name and passphrase, so the people running this can't read it unless they guess both: use a long passphrase you don't use anywhere else. You can read it, delete any entry, or delete everything; nobody can edit or add to it by hand. Lose the passphrase, and it's gone.</p>
     <div class="choices">
       <button id="no-memory" class="ghost">Talk without being remembered</button>
       <button id="new-exp">Create my notebook</button>
@@ -48,6 +56,7 @@
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
       <button id="exp-go">Continue</button>
       <p id="exp-error" class="error"></p>
+      <button id="exp-create-instead" class="ghost" hidden>Create a new one</button>
     </div>
     <div id="exp-ready" class="form" hidden>
       <div class="row">
@@ -80,7 +89,7 @@
     <p id="exp-saved" hidden>Your notebook now includes today's dialogue, sealed.</p>
     <div id="ph-box" hidden>
       <h3>Help train Midwife?</h3>
-      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of Midwife</strong>. Personal information has been removed; if you see any, don't send it.</p>
+      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of Midwife</strong>. Personal information has been removed; if you see any, don't send it. The people running Midwife will read it.</p>
       <pre id="placeholder"></pre>
       <button id="ph-send">Keep this for training</button> <button id="ph-skip" class="link">Don't keep it</button>
       <p id="ph-status"></p>
@@ -89,9 +98,10 @@
   </section>
 </main>
 <p id="status" class="small" aria-live="polite"></p>
-<script src="config.js" integrity="sha384-wouknA61Xr8EZFOqJr2usMxRyLbq0sh42HJrLto2hn+NkXxtsxXCj3X47cu5x3xZ"></script>
-<script src="attest.js" integrity="sha384-eRD6CTNJD7i/ti9mYS6o7RuJ8E9PdoQH97xfCeQfLgaUNRW5vq9U+IDSMF07dwAK"></script>
-<script src="crypto.js" integrity="sha384-rJ8PV5EKQkd4V8+rTPwJA48/bGsixb0z9N9rHzKG63g8UIrqTKIgx3h47FEv4XRC"></script>
-<script src="app.js" integrity="sha384-/i8ho6ZQExIYGhLxZq5PkheWu6KXvivR2yC/FuW4ABXlMnucIemWdB1iZum3yXGF"></script>
+<script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
+<script src="config.js" integrity="sha384-TEt64mGDND49xG0IVvdnq0ODo8SWkkAXvDP6YKJybuf6r2bTMzR80BbunJQ2CKv4"></script>
+<script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
+<script src="crypto.js" integrity="sha384-qVMi+khskzQovedWexNYOb6YXGtOUWS9KfMfk9NJhR7rusfSXXgJS6oekHCoOBEJ"></script>
+<script src="app.js" integrity="sha384-49BajOS4MppGbKkA/+2zyew0QeUwiNIFBgKKJlq1C98rG94jRxnb3lkER8vJ+ETR"></script>
 </body>
 </html>

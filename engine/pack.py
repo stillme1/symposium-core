@@ -15,6 +15,7 @@ pack.json:
 Prompt files may use {{channel}}, {{length}}, {{max_words}} and {{name}} for any other prompt (one
 level deep), e.g. a critic prompt that embeds {{character}}.
 """
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,12 @@ class Pack:
 
     def to_dict(self):
         return {"meta": self.meta, "prompts": self.prompts}
+
+    def fingerprint(self):
+        """SHA-256 (hex) of the pack's canonical form: its wire JSON with sorted keys, no spaces, UTF-8.
+        The enclave binds it into its attestation, so whoever holds the pack can check that it is the one in use."""
+        canon = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
     @property
     def version(self):

@@ -46,7 +46,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           const res = await handle(line);
-          if (res.done) { if (res.error) throw new Error(res.error); return res; }
+          if (res.done) { if (res.error) throw Object.assign(new Error(res.error), { code: res.code }); return res; }
           if (res.delta) onDelta(res.delta);
           else if (res.status && onStatus) onStatus(res.status);
         }
@@ -56,19 +56,24 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
   };
 }
 
-// The user's half of the sealing key: derived from their passphrase, here. The enclave combines it
-// with its own master key, so neither the user nor the operator can open it alone.
-const KDF_ITER = 600000;
-async function userKey(pass, salt) {
-  const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: KDF_ITER }, base, 256));
-}
-// A name the user picks -> a stable id the host stores their sealed experience under, and the salt
-// for their passphrase. The same name + passphrase works on any device.
-async function identity(name) {
-  const h = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t)));
-  const userId = Attest.hex(await h("midwife-user|" + name.trim().toLowerCase()));
-  return { userId, salt: (await h("midwife-salt|" + userId)).slice(0, 16) };
+// A notebook's id and the user's half of its sealing key, both from the name AND the passphrase, here in the browser.
+// The host stores the sealed notebook under the id, so without the passphrase nobody can tell whether a name has a
+// notebook; the key goes to the enclave only inside the encrypted channel, where it is combined with the enclave's
+// master key. Spec (tests/ in the private repo check it against an independent implementation):
+//   n    = NFC(lowercase(trim(name)));  salt = SHA-256("symposium-notebook-salt-v1|" + n)[0:16]
+//   root = Argon2id(NFC(passphrase), salt, t=3, m=64 MiB, p=1, 32 bytes)
+//   id   = hex(HKDF-SHA256(root, salt="", info="symposium-notebook-id-v1", 32 bytes))
+//   key  = HKDF-SHA256(root, salt="", info="symposium-notebook-key-v1", 32 bytes)
+// Argon2id is slow and memory-hard on purpose: each guess at a passphrase costs an attacker the same.
+const KDF = { iterations: 3, memorySize: 65536, parallelism: 1 };     // memorySize in KiB
+async function identity(name, pass) {
+  const n = name.trim().toLowerCase().normalize("NFC");
+  const salt = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("symposium-notebook-salt-v1|" + n))).slice(0, 16);
+  const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
+  const hk = await crypto.subtle.importKey("raw", root, "HKDF", false, ["deriveBits"]);
+  const part = async (info) => new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode(info) }, hk, 256));
+  return { userId: Attest.hex(await part("symposium-notebook-id-v1")), key: await part("symposium-notebook-key-v1") };
 }
 
-window.MCrypto = { openChannel, userKey, identity, b64, unb64, rand };
+window.MCrypto = { openChannel, identity, b64, unb64, rand };

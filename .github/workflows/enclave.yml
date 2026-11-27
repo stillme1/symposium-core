@@ -1,0 +1,48 @@
+# Builds the enclave image (EIF) twice, on two separate runners, with the same pinned process the server
+# uses (enclave/build.sh), and publishes each PCR0. The two must match (a reproducible build); each is
+# also compared with the PCR0s the page accepts (web/config.js). Anyone can read the logs and rerun it.
+name: Enclave build (PCR0)
+on:
+  push:
+    branches: [main]
+    paths: ["enclave/**", "engine/**", "server/**", "llm.py", ".github/workflows/enclave.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        run: [first, second]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build (pinned BuildKit, base image, wheels, timestamps and nitro-cli)
+        run: enclave/build.sh out
+      - name: Publish the PCR0
+        run: |
+          { echo "### Build ${{ matrix.run }}"; echo '```'; echo "PCR0 $(cat out/pcr0.txt)"
+            echo "image $(cat out/image.id)"; cat out/nitro-cli.version; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pcr0-${{ matrix.run }}
+          path: |
+            out/pcr0.txt
+            out/image.id
+            out/eif.json
+            out/nitro-cli.version
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: builds
+      - name: Same PCR0 from both builds? Accepted by the page?
+        run: |
+          A=$(cat builds/pcr0-first/pcr0.txt); B=$(cat builds/pcr0-second/pcr0.txt)
+          if [ "$A" = "$B" ]; then echo "Reproducible: both builds gave PCR0 $A" | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "NOT reproducible: $A vs $B" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
+          if grep -qi "$A" web/config.js; then echo "web/config.js accepts this PCR0." | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "web/config.js does NOT list this PCR0 yet: the page won't verify a server running this build." | tee -a "$GITHUB_STEP_SUMMARY"; fi

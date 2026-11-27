@@ -7,13 +7,17 @@
 - **A sealed room.** Your conversation runs inside a sealed part of an Amazon server, called an *enclave*. Once it starts, nobody can look inside: not us, not the engineers who manage the server, not anyone with the passwords. There is no screen, no login and no way to copy what's inside.
 - **Locked before it leaves your device.** Your messages are locked on your own phone or computer with a key that exists only inside that sealed room. Our server only carries locked boxes it cannot open.
 - **Your browser checks the room.** When the page opens, the sealed room shows your browser a certificate signed by Amazon's hardware, stating exactly which program is running inside. Your browser checks the signature and compares the program's fingerprint with the published one. If anything doesn't match, the badge turns red and tells you not to talk.
-- **Your notebook is yours.** If you choose to be remembered, your notebook is sealed with your passphrase. We store a locked file we cannot open. Lose the passphrase and it's gone; delete it and it's gone.
+- **The page comes from GitHub Pages,** published from this repository, not from our server. We can still change it, but only in public: every change is in this repository's history. The fingerprints it accepts are in `web/config.js`, and a public build (`.github/workflows/enclave.yml`) shows which fingerprint this code produces.
+- **Your notebook is yours, and your passphrase is its lock.** If you choose to be remembered, your notebook is sealed with a key made on your device from your name and passphrase. We store a locked file we cannot open, under a label also made from both, so we can't even tell whether a name has a notebook. We could, though, try to guess your passphrase offline, by trying passphrases against the locked file. The 12-character minimum and a deliberately slow derivation (Argon2id, 64 MiB of memory per guess) make every guess expensive: a long passphrase you use nowhere else keeps it shut; a common one doesn't. Lose the passphrase and it's gone; delete it and it's gone.
+- **The AI's instructions are private, but fingerprinted.** The instructions that make the character (its "pack") aren't published. The sealed room computes a fingerprint (SHA-256) of the exact instructions it runs and puts it in the certificate Amazon's hardware signs; the page shows it. The instructions can't change without the fingerprint changing, and whoever is shown them can check they are the ones that ran.
 
-**What it does not hide:**
-- To answer you, the sealed room sends your words to the company that makes the AI model (Anthropic), over an encrypted connection.
-- If you use voice, your browser talks to a speech company (Deepgram) directly: it receives your spoken audio, and the AI's replies whenever they are read aloud. Because your browser connects to it directly, Deepgram also sees your IP address.
+**What you still trust, and what it does not hide:**
+- **AWS:** its hardware signs the proof. If AWS's hardware or signing key were compromised, the proof would mean nothing.
+- **Anthropic:** to answer you, the sealed room sends your words to the company that makes the AI model, over an encrypted connection. Anthropic reads your messages.
+- **Deepgram, if you use voice:** your browser talks to it directly. It receives your spoken audio, and the AI's replies whenever they are read aloud, and sees your IP address. We opt out of Deepgram's model-improvement program on every request (`mip_opt_out=true` in `web/app.js`).
 - Anthropic and Deepgram are separate companies with their own data policies.
 - The people running the service can't read your messages, but they can see metadata: your IP address, when you connect, and how large your messages are.
+- If you choose to give a dialogue's lessons for training, we read that text: you see it, word for word, before you agree.
 
 ## Check it yourself with an AI
 
@@ -25,7 +29,7 @@ I want to know: can the people who run this service read my chat messages or my 
 Look at least at web/attest.js and web/crypto.js (what my browser checks and how it encrypts), server/enclave.py
 (what runs inside the sealed enclave), enclave/Dockerfile (what goes into the enclave), deploy/vsock-proxy.yaml
 (where the enclave can send data), web/app.js (what the browser sends to the voice company directly), and llm.py
-(which outside companies receive my words). The operator's relay server is not published: assume it is hostile.
+(which outside companies receive my words). The operator's relay server is not published: assume it can't be trusted.
 Explain in plain language: what the operators can and cannot see, what third parties receive, and what I would
 still have to trust. Be honest about any weaknesses you find.
 ```
@@ -35,12 +39,14 @@ still have to trust. Be honest about any weaknesses you find.
 This repository holds only what the privacy claim rests on: the code that runs inside the enclave, the page that
 checks it, and the tools to verify both. Everything else (the operator's relay, storage, deployment scripts, the
 local runner and the tests) is private, and the claim doesn't depend on it: the relay only ever handles ciphertext,
-sealed files it can't open, and texts a user explicitly chose to send (they see them first).
+sealed files it can't open, and training texts a user explicitly chose to give (they see them first; the enclave
+releases exactly that text).
 
 ## What's here
 - `engine/`: `composer.py` (assembles self + experience + the dialogue), `experience.py` (layered experience: nominations every N exchanges, a cache, pages, layers, and an archive of every nomination with its outcome), `pack.py`, and the dialogue (streaming; critic after sending, which must quote its evidence; stream filter and promise ledger; crisis backstop).
 - `server/`: the enclave service (`enclave.py`): attestation, end-to-end encryption (`channel.py`), sealing users' experience with two keys (`vault.py`), the only network routes out (`netutil.py`: Anthropic and Deepgram), voice tokens (`voice.py`).
 - `llm.py`: the Anthropic API, plain HTTPS. Each role names a Claude model id. A `.env` next to it is read if present.
 - `enclave/`: the reproducible enclave image. `deploy/`: what it proves, how to build it reproducibly and how to verify it; the vsock proxy allowlist.
-- `web/`: the chat page. It verifies the attestation in the browser, has no third-party scripts, and its files are hash-pinned (`tools/hash_web.py`).
+- `web/`: the chat page, published to GitHub Pages (`.github/workflows/pages.yml`). It verifies the attestation in the browser and its files are hash-pinned (`tools/hash_web.py`). Its one third-party file is `argon2.js`, hash-wasm 4.12.0 vendored unmodified (its header says how to check it); compiling its WebAssembly is why the page's CSP allows `'wasm-unsafe-eval'`.
+- `.github/workflows/enclave.yml`: builds the enclave image twice, on separate machines, with `enclave/build.sh`, and publishes both PCR0s.
 - `tools/verify_attestation.py`: check a running server against a published PCR0.

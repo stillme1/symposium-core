@@ -6,15 +6,19 @@ The host can talk to this process only over vsock, in these ops:
   configure  {api_keys, master_key, pack, own_experience}  -> keys, the private pack and the
              character's own experience (re-sent to refresh). Which models run, and the providers' addresses,
              are fixed in the image, not set by the host.
-  hello      {nonce}  -> signed attestation document binding our public key
+  hello      {nonce}  -> signed attestation document binding our public key, and in its user_data
+             {"pack_sha256": ...}: the fingerprint of the private pack in use (engine/pack.py)
   msg        {sid, n, iv, ct, [pub], [user_id], [stored]}  -> one end-to-end encrypted message.
-             The host attaches `stored`: the user's sealed experience, which it can't open.
+             The host attaches `stored`: the user's sealed notebook, which it can't open. `user_id`
+             is derived in the browser from the name and passphrase (web/crypto.js).
              The reply comes back as encrypted chunks, one per line, numbered k = 0, 1, ...; the
              last has "done": true and may carry, OUTSIDE the encryption, `store` (a sealed blob to
-             save) or `delete_user` (erase everything for that user).
+             save), `delete_user` (erase everything for that user) or `training` (a text the user
+             chose to give for training, exactly as they saw it: the operator reads it).
 Inside an encrypted msg, the browser sends JSON:
   {"type": "start", "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
   {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
+  {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "experience_view", "user_key": b64}
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
@@ -46,7 +50,7 @@ MAX_REQUEST = 8 * 1024 * 1024
 KEY = channel.EnclaveKey()
 ATTEST = attestation.DevAttestor() if DEV else attestation.nsm_attestation
 sessions, lock = {}, threading.Lock()
-STATE = {"master": None, "pack": None, "own": None}
+STATE = {"master": None, "pack": None, "pack_sha256": None, "own": None}
 engine = None         # imported after configure
 
 
@@ -69,19 +73,20 @@ def configure(req):
     except pack_mod.PackError as e:
         return {"error": f"bad pack: {e}"}
     os.environ.update(keys)
-    STATE.update(master=master, pack=pack, own=req.get("own_experience"))
+    STATE.update(master=master, pack=pack, pack_sha256=pack.fingerprint(), own=req.get("own_experience"))
     engine = session_mod
     if DEV and os.getenv("MIDWIFE_FAKE_API") == "1":     # local tests only; impossible in a real enclave
         from tests.fake_api import scripted              # not in this repo: the test suite puts it on PYTHONPATH
         engine.call_full = scripted(pack)
-    return {"ok": True, "dev": DEV, "pack": pack.version}
+    return {"ok": True, "dev": DEV, "pack": pack.version, "pack_sha256": STATE["pack_sha256"]}
 
 
 def hello(req):
     nonce = _b64d(req.get("nonce", ""))
     if not 16 <= len(nonce) <= 64:
         return {"error": "nonce must be 16-64 bytes"}
-    out = {"attestation": attestation.b64(ATTEST(public_key=KEY.public_spki, nonce=nonce)), "dev": DEV}
+    user_data = json.dumps({"pack_sha256": STATE["pack_sha256"]}, separators=(",", ":")).encode()
+    out = {"attestation": attestation.b64(ATTEST(public_key=KEY.public_spki, nonce=nonce, user_data=user_data)), "dev": DEV}
     if DEV:
         out["dev_root_sha256"] = hashlib.sha256(ATTEST.root_der).hexdigest()
         out["dev_pcr0"] = attestation.DEV_PCR0.hex()
@@ -95,25 +100,29 @@ def _expire():
             del sessions[sid]
 
 
-# ---------------------------------------------------------------- the user's sealed experience
+# ---------------------------------------------------------------- the user's sealed notebook
 
-def _salt(user_id):
-    return hashlib.sha256(f"midwife-salt|{user_id}".encode()).digest()[:16]
+class NoNotebook(vault.VaultError):
+    code = "no_notebook"
 
 
 def _open_user(m, user_id, stored):
-    """Returns (user_data, user_key). Raises vault.VaultError."""
+    """Returns (user_data, user_key). Raises vault.VaultError. The id comes from the name and passphrase,
+    so a wrong passphrase finds nothing: it looks exactly like a name with no notebook."""
     if not user_id or len(user_id) != 64:
         raise vault.VaultError("missing user id")
     user_key = _b64d(m.get("user_key"))
     if not stored:
-        raise vault.VaultError("nothing is kept under that name")
-    data, _ = vault.open_(stored, STATE["master"], user_key)
-    return data, user_key
+        raise NoNotebook("no notebook with that name and passphrase")
+    return vault.open_(stored, STATE["master"], user_key, user_id), user_key
+
+
+def _err(e):
+    return {"error": str(e), **({"code": e.code} if getattr(e, "code", None) else {})}
 
 
 def _seal(user_id, user_key, data):
-    return {"user_id": user_id, "blob": vault.seal(data, STATE["master"], user_key, _salt(user_id))}
+    return {"user_id": user_id, "blob": vault.seal(data, STATE["master"], user_key, user_id)}
 
 
 def _new_user():
@@ -162,7 +171,7 @@ def handle_inner(st, m, user_id, stored, side):
         try:
             return _experience_op(m, user_id, stored, side)
         except vault.VaultError as e:
-            return {"error": str(e)}
+            return _err(e)
     if t == "start":
         if st.get("session"):
             return {"error": "already started"}
@@ -171,7 +180,8 @@ def handle_inner(st, m, user_id, stored, side):
             try:
                 if m.get("create"):
                     if stored:
-                        return {"error": "that name is taken"}
+                        return {"error": "a notebook with that name and passphrase already exists: open it instead",
+                                "code": "exists"}
                     if not user_id or len(user_id) != 64:
                         return {"error": "missing user id"}
                     user, st["user_key"] = _new_user(), _b64d(m.get("user_key"))
@@ -179,13 +189,19 @@ def handle_inner(st, m, user_id, stored, side):
                 else:
                     user, st["user_key"] = _open_user(m, user_id, stored)
             except vault.VaultError as e:
-                return {"error": str(e)}
+                return _err(e)
             st["user_id"] = user_id
         own = copy.deepcopy(STATE["own"]) if STATE["own"] else None
         st["session"] = engine.Session(STATE["pack"], own, user)
         st["today"] = m.get("today")
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
                 "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en"))}
+    if t == "keep_training":
+        text = st.pop("training", None)
+        if not text:
+            return {"error": "nothing to keep"}
+        side["training"] = text              # exactly what the page showed; the operator reads it
+        return {"ok": True}
     s = st.get("session")
     if not s:
         return {"error": "not started"}
@@ -215,7 +231,7 @@ def handle_inner(st, m, user_id, stored, side):
                 out["saved"] = True
             except RuntimeError as e:
                 out["experience_error"] = str(e)
-        st["session"] = None
+        st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
 
