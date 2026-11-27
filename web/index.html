@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-kcj2Phji1+/cNIIVpcpDqkfGqfYJzKbmEF7RlfpnVaTbHscsdRobF++tM4Hoofqb" rel="stylesheet">
+<link href="style.css" integrity="sha384-fQUYt5FMbyUcTNz/kcXjbaqoyyI+7l6O3vcMUsCv45QPwW+n+Kqz7vkcM0d1viVM" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -27,11 +27,11 @@
   <ul class="small">
     <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly a published build (the build fingerprint above, built from the commit shown), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
     <li><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public. It accepts only builds that GitHub's public build reproduced from that code.</li>
-    <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you use voice; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
+    <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you speak instead of typing; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
     <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
-    <li><strong>Voice:</strong> if you use it, your browser sends your audio, and the replies read aloud, straight to Deepgram, which also sees your IP address. We opt out of Deepgram's model-improvement program.</li>
+    <li><strong>Voice:</strong> if you speak instead of typing, your browser sends your audio straight to Deepgram, which also sees your IP address; we opt out of Deepgram's model-improvement program. Replies read aloud are made by Amazon Polly, from inside AWS: the enclave sends the reply's text to Polly and the audio comes back to you encrypted, so no other company hears them.</li>
     <li><strong>What the operators do see:</strong> your IP address, when you connect, roughly how large your messages are (they're padded to fixed sizes), and which IP opens which notebook id. The id doesn't reveal your name; but if you use your notebook, they can tell the same notebook comes back, and from where.</li>
     <li id="test-note" hidden><strong>Test mode is on</strong> (this page's address ends in ?test=1). A "Send this conversation" button lets you send this conversation to the person building this service. It shows you the exact text first and sends nothing unless you confirm; once sent, the operators can read it. Without ?test=1 the button doesn't exist.</li>
   </ul>
@@ -78,12 +78,13 @@
     <ol id="log" aria-live="polite"></ol>
     <button id="newmsg" type="button" hidden>New message ↓</button>
     <div class="dock">
+    <p id="talk-bar" class="talk-bar small" hidden><span id="talk-state" aria-live="polite"></span> <span>Keep the screen on: a locked phone stops the microphone.</span></p>
     <form id="say" class="composer glass">
       <textarea id="input" rows="1" placeholder="Say what you think…" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End the dialogue</button></div>
+    <div class="actions"><button id="talk" class="link" hidden>Talk</button><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End the dialogue</button></div>
     </div>
   </section>
 
@@ -116,7 +117,7 @@
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
 <script src="config.js" integrity="sha384-gAfrws3oF70ZqgVFEhp/nQHnnj0ELKpvsusMc/ewGorE58Q9SHMO899XvXMayXO5"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-d1zf7T6A4G5vSdbJAFGvu/pTMj1OV7+L00h3/HevCCb63a17oPzjrD4m3C5IpP6D"></script>
-<script src="app.js" integrity="sha384-EYHHR7iCOLxFIROHxd7a4ettBOze3TNS1Z2Rmn6RxJ85A1W+0vqSsqVMkQC8H2AX"></script>
+<script src="crypto.js" integrity="sha384-2k2nzvDne4ZGFTDLvbDnatj5E1BTvUXRL7E2C4RQ1MKuwB1uBHHRU/xV0+wv2DZL"></script>
+<script src="app.js" integrity="sha384-i6P3Q3CYSgMfbWHw++1G8LFdNfntftlHfCI3mMmZoa+X7zblFOnE8b5E5phOc7p8"></script>
 </body>
 </html>

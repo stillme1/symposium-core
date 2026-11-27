@@ -1,6 +1,7 @@
 """Networking inside the enclave, which has no network card: only a vsock to the host.
 
-Outbound calls go to two providers only, Anthropic (the model) and Deepgram (voice):
+Outbound calls go to three providers only: Anthropic (the model), Deepgram (tokens for listening to the user's voice)
+and Amazon Polly (the replies read aloud, server/tts.py):
 python -> 127.0.0.N:443 (this forwarder) -> vsock port -> host's vsock-proxy for that one provider
 -> internet. Each provider has its own loopback address and vsock port, all fixed here, in the image.
 TLS runs end to end from inside the enclave, verified against the CA bundle in the image, so the
@@ -16,6 +17,7 @@ PARENT_CID = 3
 PROVIDERS = {
     "api.anthropic.com": ("127.0.0.1", 8000),
     "api.deepgram.com": ("127.0.0.4", 8003),
+    "polly.ap-southeast-2.amazonaws.com": ("127.0.0.5", 8004),
 }
 
 

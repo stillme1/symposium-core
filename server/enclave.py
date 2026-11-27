@@ -2,8 +2,9 @@
 specific to any character: the packs (each character's self, helpers and notebook rules) arrive from outside.
 
 The host can talk to this process only over vsock, in these ops:
-  configure  {api_keys, master_key, packs: {id: pack}}  -> keys and the private packs, one per character (re-sent
-             to refresh). Which models run, and the providers' addresses, are fixed in the image, not set by the
+  configure  {api_keys, master_key, packs: {id: pack}, [aws_credentials]}  -> keys and the private packs, one per
+             character (re-sent to refresh). aws_credentials: the server's temporary AWS credentials, for Polly
+             (server/tts.py); sent alone, they only replace the expiring ones. Which models run, and the providers' addresses, are fixed in the image, not set by the
              host; only a pack may name its tension check's model (engine/session.py), and the pack's fingerprint
              is in the attestation.
   hello      {nonce}  -> signed attestation document binding our public key, and in its user_data
@@ -24,7 +25,10 @@ Inside an encrypted msg, the browser sends JSON:
              character: it is stamped with the character's id when created and opens only for it. The page
              also derives a separate notebook id per character (web/crypto.js), so they are stored apart.
              test: the page is in test mode (?test=1), where the person may send the conversation to the builder.
-  {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
+  {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
+             stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
+  {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
+  {"type": "summary"}   {"type": "explain"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
   {"type": "share"}               test mode only: release that text, exactly as previewed
@@ -50,7 +54,7 @@ import threading
 import time
 from datetime import date
 
-from . import attestation, channel, netutil, resume, vault, voice
+from . import attestation, channel, netutil, resume, tts, vault, voice
 
 DEV = os.getenv("MIDWIFE_DEV") == "1"
 PORT = int(os.getenv("ENCLAVE_PORT", "5005"))
@@ -74,6 +78,13 @@ def _b64d(s):
 
 def configure(req):
     global engine
+    if req.get("aws_credentials"):          # the server's temporary AWS credentials, for Polly (server/tts.py)
+        try:
+            tts.set_credentials(req["aws_credentials"])
+        except ValueError as e:
+            return {"error": str(e)}
+        if not req.get("api_keys"):         # a refresh, before they expire: nothing else changes
+            return {"ok": True, "speak": tts.available()}
     keys = {k: v for k, v in (req.get("api_keys") or {}).items()
             if k in ("ANTHROPIC_API_KEY", "DEEPGRAM_API_KEY") and v}
     if not keys:
@@ -96,7 +107,7 @@ def configure(req):
     os.environ.update(keys)
     STATE.update(master=master, chars=chars)
     engine = session_mod
-    return {"ok": True, "dev": DEV, "packs": {c: {"version": v["pack"].version, "sha256": v["sha"]} for c, v in chars.items()}}
+    return {"ok": True, "dev": DEV, "speak": tts.available(), "packs": {c: {"version": v["pack"].version, "sha256": v["sha"]} for c, v in chars.items()}}
 
 
 def _user_data(packs):
@@ -276,7 +287,7 @@ def handle_inner(st, m, user_id, stored, side):
         st["session"], st["character"] = engine.Session(char["pack"], user), cid
         st["today"], st["test"] = m.get("today"), m.get("test") is True
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
-                "speak_model": str(char["pack"].meta.get("voice", "flux-sean-en")), "character": cid}
+                "speak": tts.available(), "character": cid}
     if t == "resume":
         if st.get("session"):
             return {"error": "already started"}
@@ -300,7 +311,7 @@ def handle_inner(st, m, user_id, stored, side):
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
         return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "voice": voice.available(),
-                "speak_model": str(char["pack"].meta.get("voice", "flux-sean-en")), "character": cid,
+                "speak": tts.available(), "character": cid,
                 "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
     if t == "keep_training":
         text = st.pop("training", None)
@@ -325,13 +336,22 @@ def handle_inner(st, m, user_id, stored, side):
         return {"ok": True}
     if t == "say":
         text = str(m.get("text", "")).strip()[:4000]
-        return _say(s, text) if text else {"error": "empty"}
+        if not text:
+            return {"error": "empty"}
+        if m.get("speak") is True and tts.available():       # Talk mode: the reply comes with its audio
+            return tts.speak_stream(_say(s, text), lambda final: final.get("reply") or "", _voice(st), _budget(st))
+        return _say(s, text)
     if t == "voice_token":
         return voice.token()
+    if t == "speak":
+        return _speak(st, s, str(m.get("text", "")))
     if t == "summary":
-        return {"reply": s.summary(), "explain": s.can_explain()}
+        text = s.summary()
+        st.setdefault("said", set()).add(text)
+        return {"reply": text, "explain": s.can_explain()}
     if t == "explain":
         text = s.explain()
+        st.setdefault("said", set()).add(text)
         return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing more to explain; say which step you don't follow"}
     if t == "end":
         out = {"page": None, "placeholder": None, "saved": False}
@@ -355,6 +375,31 @@ def handle_inner(st, m, user_id, stored, side):
         st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
+
+
+def _voice(st):
+    ch = _char(st.get("character"))
+    return tts.voice_of(ch[1]["pack"].meta if ch else {})
+
+
+def _budget(st):
+    return st.setdefault("budget", tts.Budget())
+
+
+def _speak(st, s, text):
+    """A reply read aloud, whole: only something the character said in this dialogue, so the voice can't be used to
+    read anything else. The audio comes as records (server/tts.py), then {"ok"}."""
+    if not tts.available():
+        return {"error": "spoken replies are off"}
+    said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
+    if not text.strip() or text not in said:
+        return {"error": "only the character's own replies can be read aloud"}
+    try:
+        _budget(st).take(text)
+        audio = tts.synthesize(text, _voice(st))
+    except RuntimeError as e:
+        return {"error": str(e), "code": "speak"}
+    return iter([*tts.records(0, audio), {"ok": True}])
 
 
 RESUMABLE = ("start", "resume", "say", "explain", "summary")

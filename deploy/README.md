@@ -10,9 +10,9 @@ EC2 parent instance: TLS + host relay (operator's, not published)   ← sees onl
    │ vsock
    ▼
 Nitro Enclave: server/enclave.py + engine/   ← no disk, no network card, no operator access
-   │ vsock → vsock-proxy (allowlist: api.anthropic.com, api.deepgram.com), TLS from inside the enclave
+   │ vsock → vsock-proxy (allowlist: api.anthropic.com, api.deepgram.com, polly.ap-southeast-2.amazonaws.com), TLS from inside the enclave
    ▼
-Claude API (and Deepgram, for voice tokens)
+Claude API (Deepgram, for dictation tokens; Amazon Polly, for replies read aloud)
 ```
 
 ## What it proves, and what it doesn't
@@ -20,13 +20,13 @@ Claude API (and Deepgram, for voice tokens)
 Proves:
 - The server runs the image with the published hash (PCR0), in production mode (no debug console). AWS hardware signs this.
 - Messages are encrypted in the browser to a key generated inside that enclave. The host relays ciphertext only.
-- The enclave reaches nothing but the Anthropic and Deepgram APIs (`server/netutil.py`, `deploy/vsock-proxy.yaml`), over TLS it verifies itself.
+- The enclave reaches nothing but the Anthropic, Deepgram and Amazon Polly APIs (`server/netutil.py`, `deploy/vsock-proxy.yaml`), over TLS it verifies itself.
 - A user's sealed notebook needs two keys to open: one derived in their browser from their name and passphrase (Argon2id, then HKDF; `web/crypto.js`), and the master key the host hands to the enclave (`server/vault.py`). The operator stores the sealed file and holds the master key, but never gets the user's key. The file is stored under an id derived separately from the same name and passphrase, so the operator can't tell whether a name has a notebook.
 - Which private instructions (the pack) the enclave runs: their SHA-256 is in the signed document's `user_data` (`{"packs": {character id: sha256}}`, one per character; `Pack.fingerprint()` in `engine/pack.py`), shown by the page and by `tools/verify_attestation.py`.
 
 Doesn't prove:
 - **Anthropic processes the dialogues.** Zero data retention is pending (below); until it is arranged, Anthropic's standard retention applies.
-- **Voice goes to Deepgram directly from the browser**: the user's audio, the AI's replies when read aloud, and the user's IP address.
+- **Dictation goes to Deepgram directly from the browser**: the user's audio and IP address. Replies read aloud don't: the enclave sends their text to Amazon Polly (`server/tts.py`), signed with the server's temporary AWS credentials, which the host passes in (so AWS, already trusted, processes them), and returns the audio encrypted. It reads aloud only the character's own replies, at most 20,000 characters per conversation.
 - **Metadata is visible to the operator**: IP addresses, connection times, message size buckets (every record is padded to the next power of two, at least 512 bytes, both ways: `server/channel.py`, `web/crypto.js`), and which IP opens which notebook id.
 - **GitHub is honest.** It serves the page and runs the public build whose signed attestations the page's publishing workflow checks.
 - **Which builds are listed.** The operator chooses which reproduced builds `web/config.js` accepts.

@@ -24,9 +24,10 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
   let n = 0;
   return {
     sid,
-    // Sends one message; calls onDelta(text) as the reply streams in; resolves with the final chunk.
+    // Sends one message; calls onDelta(text) as the reply streams in, and onRecord(record) for any other record before
+    // the last (a spoken reply's audio); resolves with the final chunk.
     // Chunks are numbered inside the encryption, so the host can't reorder, drop or cut them.
-    async send(obj, onDelta = () => {}, onStatus = null) {
+    async send(obj, onDelta = () => {}, onRecord = null) {
       const m = n++, iv = rand(12);
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(`${sid}|c2s|${m}|0`) },
         key, pad(enc.encode(JSON.stringify(obj)))));
@@ -58,7 +59,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
           const res = await handle(line);
           if (res.done) { if (res.error) throw Object.assign(new Error(res.error), { code: res.code }); return res; }
           if (res.delta) onDelta(res.delta);
-          else if (res.status && onStatus) onStatus(res.status);
+          else if (onRecord) onRecord(res);
         }
         if (done) throw new Error("the reply was cut off");
       }
