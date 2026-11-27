@@ -9,15 +9,17 @@ Each turn:
      gets one: the user's own words, so the promise is true.
   3. CRISIS BACKSTOP (law in some places): if the user says plainly they want to end their life,
      the pack's crisis line is in the reply, whatever the model wrote.
-  4. In the background: the READER (claims, focus, thread, tension) and the CRITIC (who must quote the
-     exact phrase for every issue; issues without a real quote are dropped by code). Their
-     findings shape the next reply.
+  4. In the background: the READER (claims, focus, thread, tension), the GUARD (misuse) and the CRITIC (who must
+     quote the exact phrase for every issue; issues without a real quote are dropped by code). The reply never
+     waits for them: the next turn takes in what has finished (waiting at most BG_WAIT), and their findings
+     shape the next reply. A misuse warning therefore comes with the reply after the flagged message.
   5. TENSION CHECK: every 10 exchanges, or earlier when the reader quotes two of the person's own lines
      that pull apart (both checked verbatim by code; at most once per 5), a strong model reads the whole
      conversation blind and may suggest a tension to explore. It lands in a later turn's private context.
 At the end, the user's experience (diary, relationship) takes in this dialogue, and a consent
 text for training is written, with no personal information.
 """
+import copy
 import json
 import os
 import queue
@@ -25,7 +27,7 @@ import re
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date
 
 import llm
@@ -40,6 +42,9 @@ REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the 
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")    # looks for tension between the person's own premises, blind
 TENSION_EVERY, TENSION_GAP = 10, 5   # a check every 10 exchanges; earlier on a verified reader signal, at most once per 5
 MAX_EXPLAIN = int(os.getenv("MAX_EXPLAIN", "3"))   # "Explain" presses in a row before the person must write
+# The reader, guard and critic run in the background; a turn never waits for its own. The next turn takes in what has
+# finished, waiting at most this long (seconds) in all; a check still running then is dropped, as if it had failed.
+BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 CAPS = {"persona": 1000, "critic": 600, "reader": 600, "experience": 800,
         "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
@@ -49,12 +54,24 @@ pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
 PRIVATE = re.compile(r"^\s*(OVERRULE|NOMINATE|NOTE):\s*(.*)$", re.M)
 OPENING = "(The person has just sat down with you. Give your opening line.)"
 
+# Only exact, clearly intended phrases: ordinary speech ("let me put it differently", "I'll keep asking",
+# "I'll come back to that", "I will call that your first premise") must never match.
 PROMISE_NEEDS_NOTE = re.compile(
-    r"\b(I'?ll|I will|let me|I'?m going to)\s+(write|note|jot|keep|save|record|put)\b|"
-    r"likh\s*(lunga|lungi|leta|leti|dunga|dungi|deta|deti)", re.I)
+    r"\b(I'?ll|I will|let me|I'?m going to)\s+("
+    r"(write|jot|note|put)\s+((that|this|it|those|these)(\s+\w+){0,2}\s+)?down"
+    r"|(make|take)\s+a\s+note"
+    r"|(keep|save|put|add|record)\s+(that|this|it|those|these)(\s+\w+){0,2}\s+(in|to|into)\s+"
+    r"(the|your|my|our)\s+(notebook|diary|notes)"
+    r")\b|likh\s*(lunga|lungi|leta|leti|dunga|dungi|deta|deti)", re.I)
 PROMISE_IMPOSSIBLE = re.compile(
-    r"\b(I'?ll|I will|I'?m going to)\s+(always\s+)?(remember|check (on|in)|call|sit with|"
-    r"stay with you|come back|remind|visit|pray|be (here|there) (for you|tomorrow|later|whenever|always))\b",
+    r"\b(I'?ll|I will|I'?m going to)\s+("
+    r"always\s+remember|remember\s+you\b|never\s+forget"
+    r"|check\s+(on|in\s+on|in\s+with|back\s+in\s+with|back\s+with)\s+you"
+    r"|(call|text|visit|phone)\s+you|pray\s+for\s+you"
+    r"|(sit|stay)\s+with\s+you\s+(tonight|tomorrow|later|always|whenever|every)"
+    r"|come\s+back\s+to\s+you\s+(tomorrow|later|soon|next)"
+    r"|remind\s+you\s+(tomorrow|next\s+(time|week)|in\s+the\s+morning)"
+    r"|be\s+(here|there)\s+(for\s+you|tomorrow|later|whenever|always))\b",
     re.I)
 
 
@@ -123,6 +140,15 @@ def run_guard(pack, convo, user):
         return {"misuse": data.get("misuse") is True, "kind": str(data.get("kind", "none"))[:20]}
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return {"misuse": False, "kind": "none"}
+
+
+def run_guard_and_review(pack, convo, user, flagged, strikes):
+    """The guard, and, when this message would be the last strike, the review too, so that neither is waited for.
+    flagged: the messages flagged so far."""
+    guard = run_guard(pack, convo, user)
+    if guard and guard["misuse"] and len(flagged) + 1 >= strikes:
+        guard["reviewed"] = run_review(pack, flagged + [user])
+    return guard
 
 
 def run_review(pack, flagged):
@@ -243,6 +269,17 @@ def run_critic(pack, convo, user, reply, reader, notes, context="", lessons=""):
         text = (text + "\n" if text else "") + "\n".join(issues)
     return {"verdict": verdict, "hard": hard, "text": text or "(empty)", "truncated": truncated,
             "dropped_unevidenced": dropped}
+
+
+def _critic_after_reader(f_read, known, pack, convo, user, reply, notes, context, lessons):
+    """The critic on a sent reply, with this turn's reader findings (or the earlier ones, if the reader is late)."""
+    try:
+        reader = f_read.result(timeout=60)
+    except Exception:
+        reader = None
+    if not reader:
+        reader = known
+    return run_critic(pack, convo, user, reply, reader, notes, context, lessons)
 
 
 # ---------------------------------------------------------------- the persona
@@ -394,6 +431,8 @@ class Session:
         self._flock = threading.Lock()   # the critic runs in the background; collecting its result is guarded
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
+        self.pending_bg = None            # the last turn's reader and guard, still running (see _settle)
+        self.carry = {}                   # what a late check found, for the next reply (a misuse warning)
 
     def system(self):
         return composer.system(self.pack, self.context)
@@ -433,18 +472,82 @@ class Session:
             print(f"[WARNING: {len(self.overrules)} overrules vs {revs} critic revisions: "
                   "agreeableness may be creeping back]", file=sys.stderr)
 
-    def collect_critic(self):
+    def collect_critic(self, wait=None):
+        """Takes in the background checks of the last turn (reader, guard, critic). wait: seconds at most, for all of
+        them (None: until they finish, as evals want); a check still running after that is dropped."""
         with self._flock:
-            return self._collect_critic()
+            deadline = None if wait is None else time.monotonic() + wait
+            self._settle(deadline, drop=True)
+            return self._collect_critic(deadline)
 
-    def _collect_critic(self):
+    @staticmethod
+    def _left(deadline):
+        return None if deadline is None else max(0.0, deadline - time.monotonic())
+
+    def _collect_critic(self, deadline=None):
         if self.pending_critic:
             entry, fut = self.pending_critic
             self.pending_critic = None
-            review = fut.result()
+            try:
+                review = fut.result(timeout=self._left(deadline))
+            except FutureTimeout:
+                entry["critic_late"] = True
+                self.next_notes = (None, False)
+                return self.next_notes
             entry["attempts"] = [{"draft": entry["sent"], "overrule": None, **review}]
             self.next_notes = (review["text"], review["hard"]) if review["verdict"] == "REVISE" else (None, False)
         return self.next_notes
+
+    def _settle(self, deadline=None, drop=True):
+        """Takes in the last turn's reader and guard. Finished ones are applied; one still running at the deadline is
+        dropped if `drop` (a dropped reader keeps the earlier claims; a dropped guard counts as no misuse), else
+        left for later."""
+        bg = self.pending_bg
+        if not bg:
+            return
+        for key in ("guard", "reader"):
+            f = bg.get(key)
+            if f is None:
+                continue
+            try:
+                res = f.result(timeout=self._left(deadline) if drop else 0)
+            except FutureTimeout:
+                if drop:
+                    bg[key] = None
+                    bg["entry"][key + "_late"] = True
+                continue
+            except Exception:
+                res = None
+            bg[key] = None
+            (self._apply_guard if key == "guard" else self._apply_reader)(bg, res)
+        if bg.get("guard") is None and bg.get("reader") is None:
+            self.pending_bg = None
+
+    def _apply_guard(self, bg, guard):
+        if not guard:
+            return
+        reviewed = guard.pop("reviewed", None)
+        bg["entry"]["guard"] = guard                  # yes/no and kind only; the text stays in this session
+        if guard["misuse"]:
+            self.strike(bg["user"], self.carry, reviewed)
+
+    def _apply_reader(self, bg, reader):
+        entry = bg["entry"]
+        if not reader:
+            entry["reader_ok"] = False
+            return
+        entry.update(reader_ok=reader["ok"],
+                     focus=next((c["text"] for c in reader["claims"] if c["id"] == reader["focus"]), None))
+        self.claims, self.focus = reader["claims"], reader["focus"]
+        self.thread = reader.get("thread", "")
+        said = [t for _, who, t in self.convo if who == "User"]
+        turn = entry["turn"]
+        gap = turn - self.tension_at
+        if (self.pack.has("tension") and not self.pending_tension and gap >= TENSION_GAP
+                and verified_tension(reader.get("tension", []), said)):
+            self.tension_at = turn
+            entry["tension_check"] = "signal"
+            self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
 
     def respond_stream(self, user):
         """One turn, streamed. If the persona can't be reached, raises RuntimeError and nothing changes."""
@@ -452,12 +555,22 @@ class Session:
         self.explains = 0
         turn = self.turn + 1
         t0 = time.monotonic()
+        notes, hard = self.collect_critic(BG_WAIT)      # the last turn's checks: never waits long for them
+        self.next_notes = (None, False)
+        if self.closed:                                  # the last message was the final strike
+            entry = {"turn": turn, "attempts": [], "outcome": "closed for misuse", "notes_sent": False,
+                     "tension_sent": False, **self.carry}
+            entry.setdefault("closed", True)
+            entry.setdefault("warning", (self.pack.meta.get("guard") or {}).get(
+                "closed", "This conversation has been closed for misuse."))
+            self.carry = {}
+            self.log.append(entry)
+            return
         convo_before = self.convo[:]
         f_read = pool.submit(run_reader, self.pack, self.claims, self.focus, convo_before, user,
                              self.principles)
-        f_guard = pool.submit(run_guard, self.pack, convo_before, user)
-        notes, hard = self.collect_critic()
-        self.next_notes = (None, False)
+        f_guard = pool.submit(run_guard_and_review, self.pack, convo_before, user, list(self.flagged),
+                              int((self.pack.meta.get("guard") or {}).get("strikes", 3)))
         if self.pending_tension and self.pending_tension.done():     # never waits: a late check lands a turn later
             self.tension, self.pending_tension = self.pending_tension.result(), None
         known = {"claims": self.claims, "focus": self.focus, "thread": self.thread,
@@ -467,6 +580,7 @@ class Session:
         else:
             entry_tension = False
         entry = {"turn": turn, "attempts": [], "outcome": "", "notes_sent": bool(notes), "tension_sent": entry_tension}
+        carry = self.carry
         timing = entry["timing_ms"] = {}
         stream = PersonaStream(self.system(), _cached(self.history, [
             {"role": "user", "content": self.persona_content(user, known, notes, hard)}]))
@@ -491,7 +605,7 @@ class Session:
         if filt.dropped:
             entry["ledger_dropped"] = filt.dropped
         if PROMISE_NEEDS_NOTE.search(public) and not any(k == "NOTE" for k, _ in PRIVATE.findall(raw)):
-            raw += f"\nNOTE: {user}"
+            raw += "\nNOTE: " + " ".join(user.split())     # one line: a NOTE ends at the line's end
             entry["ledger_auto_note"] = True
         patterns, line = self.pack.crisis()
         if line and any(p.search(user) for p in patterns) and line not in public:
@@ -501,14 +615,8 @@ class Session:
             yield "\n\n" + line
         timing["done"] = int((time.monotonic() - t0) * 1000)
 
-        guard = f_guard.result()
-        if guard:
-            entry["guard"] = guard                        # yes/no and kind only; the text stays in this session
-            if guard["misuse"]:
-                self.strike(user, entry)
-        reader = f_read.result()
-        entry.update(reader_ok=reader["ok"],
-                     focus=next((c["text"] for c in reader["claims"] if c["id"] == reader["focus"]), None))
+        entry.update(carry)                             # a warning found after the last reply comes with this one
+        self.carry = {}
         self.turn = turn
         if tr:
             self.truncs.append(turn)
@@ -521,22 +629,17 @@ class Session:
             elif kind == "OVERRULE":
                 entry["overrule"] = val
                 self.note_overrule(turn, val, bool(notes))
-        self.claims, self.focus = reader["claims"], reader["focus"]
-        self.thread = reader.get("thread", "")
         self.history += [{"role": "user", "content": user}, {"role": "assistant", "content": raw}]
         self.convo += [(turn, "User", user), (turn, self.name, public)]
         entry["sent"] = public
         self.log.append(entry)
         notes_now = [v for k, v in PRIVATE.findall(raw) if k == "NOTE"]
-        self.pending_critic = (entry, pool.submit(run_critic, self.pack, convo_before, user, public, reader,
-                                                  notes_now, self.context, self.lessons))
-        said = [t for _, who, t in self.convo if who == "User"]
-        signal = verified_tension(reader.get("tension", []), said)
-        gap = turn - self.tension_at
-        if self.pack.has("tension") and not self.pending_tension and (
-                gap >= TENSION_EVERY or (signal and gap >= TENSION_GAP)):
-            self.tension_at = turn
-            entry["tension_check"] = "signal" if signal and gap < TENSION_EVERY else "scheduled"
+        self.pending_bg = {"entry": entry, "user": user, "reader": f_read, "guard": f_guard}
+        self.pending_critic = (entry, pool.submit(_critic_after_reader, f_read, known, self.pack, convo_before, user,
+                                                  public, notes_now, self.context, self.lessons))
+        if self.pack.has("tension") and not self.pending_tension and turn - self.tension_at >= TENSION_EVERY:
+            self.tension_at = turn                     # on the reader's signal, earlier: see _apply_reader
+            entry["tension_check"] = "scheduled"
             self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
 
     # ------------------------------------------------------------ snapshot, to survive a restart
@@ -545,13 +648,14 @@ class Session:
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "claims", "focus", "thread", "kept", "ledger", "log",
                "nominations", "truncs", "overrules", "next_notes", "started", "explains", "flagged", "closed",
-               "tension_at", "tension", "user")
+               "tension_at", "tension", "user", "carry")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
         would. An unfinished critic is left out (after a restart, one turn goes without its notes); an unfinished
         tension check is rescheduled for the next turn."""
         with self._flock:
+            self._settle(drop=False)                   # finished reader and guard only; never waits
             if self.pending_critic and self.pending_critic[1].done():
                 self._collect_critic()
             state = {k: getattr(self, k) for k in self._FIELDS}
@@ -580,15 +684,16 @@ class Session:
             s.summed_at = state["summed_at"]
         return s
 
-    def strike(self, user, entry):
+    def strike(self, user, entry, reviewed=None):
         """A flagged message: a warning each time; at the last strike a stronger model reviews them all.
-        If it agrees, the conversation is closed; if not, the strikes are cleared."""
+        If it agrees, the conversation is closed; if not, the strikes are cleared. reviewed: the review's verdict,
+        if it already ran in the background (None: run it now)."""
         cfg = self.pack.meta.get("guard") or {}
         self.flagged.append(user)
         n, limit = len(self.flagged), int(cfg.get("strikes", 3))
         if n < limit:
             entry["warning"] = cfg.get("warning", "This looks like misuse of the service.") + f" ({n} of {limit})"
-        elif run_review(self.pack, self.flagged):
+        elif reviewed if reviewed is not None else run_review(self.pack, self.flagged):
             self.closed = True
             entry["warning"], entry["closed"] = cfg.get("closed", "This conversation has been closed for misuse."), True
         else:
@@ -602,8 +707,11 @@ class Session:
         if getattr(self, "summed_at", None) == self.turn:
             return None
         self.summed_at = self.turn
-        req = self.pack.text("summary_request") if self.pack.has("summary_request") else "(Sum up so far, briefly.)"
-        _, public, _ = self._ask_persona([{"role": "user", "content": req}])
+        req = {"role": "user", "content": self.pack.text("summary_request") if self.pack.has("summary_request")
+               else "(Sum up so far, briefly.)"}
+        raw, public, _ = self._ask_persona([req])
+        self.history += [req, {"role": "assistant", "content": raw}]   # so "Explain" explains the summary
+        self.explains = 0
         return public
 
     def explain(self):
@@ -639,14 +747,16 @@ class Session:
         return None if text == "NOTHING" else text
 
     def updated_user(self, today=None):
-        """The user's experience with this dialogue added. None if they keep none."""
+        """The user's experience with this dialogue added. None if they keep none. All or nothing: if a model call
+        fails (RuntimeError), self.user is left exactly as it was, so the update can be tried again."""
         if not self.user:
             return None
         today = (today or date.today()).isoformat()
 
         def asker(system, text):
             return ask(EXPERIENCE_MODEL, system, text, CAPS["experience"])
-        exp = self.user.setdefault("experience", {})
+        user = copy.deepcopy(self.user)
+        exp = user.setdefault("experience", {})
         material = self.exchanges()
         for kind in ("diary", "relationship"):
             if kind not in self.pack.experience_kinds():
@@ -657,7 +767,8 @@ class Session:
                 X.add_direct(rec, self.kept, rules, asker, today)   # what they asked to keep
             X.add_material(rec, material, rules, asker, today)
             exp[kind] = rec
-        return self.user
+        self.user = user
+        return user
 
     def harness_log(self):
         return "\n".join(

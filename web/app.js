@@ -130,9 +130,9 @@ function buildChooser() {
 }
 
 // ---------------------------------------------------------------- 2. the notebook
-async function expCall(msg) {             // one-off request about their experience, on its own channel
+async function expCall(msg) {             // one-off request about their experience, on its own channel, closed after it
   const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
-  return ch.send({ ...msg, character: char.id, user_key: MCrypto.b64(me.key) });
+  return ch.send({ ...msg, character: char.id, user_key: MCrypto.b64(me.key), close: true });
 }
 
 // The id comes from the name AND the passphrase, so a wrong passphrase finds nothing, exactly like a new name.
@@ -397,7 +397,7 @@ function keep(res) {
 }
 function forget() { saved = null; try { sessionStorage.removeItem(SAVED); } catch (e) { /* nothing kept */ } }
 const RESTARTED = /unknown session|decrypt failed|cut off|not_configured|no response|enclave unreachable|not started/;
-const restarted = (e) => !e.code && (e instanceof TypeError || e.name === "TimeoutError" || RESTARTED.test(e.message));
+const restarted = (e) => !e.code && (e.name === "TimeoutError" || RESTARTED.test(e.message));   // network failures: crypto.js names them
 
 async function resumeOn(ch, blob) {
   const msg = { type: "resume", blob };      // the copy names its character; the enclave checks it
@@ -474,6 +474,7 @@ async function start(memory) {
   } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); }
 }
 
+let unsent = null;                         // { text, me, li }: the last message whose reply was interrupted
 async function say(ev) {
   ev.preventDefault();
   const voiced = spokeLast; spokeLast = false;
@@ -482,7 +483,10 @@ async function say(ev) {
   const text = $("input").value.trim();
   if (!text) return;
   $("input").value = ""; grow(); $("send").disabled = true;
-  addLine(text, "me");
+  if (unsent && unsent.text === text) { unsent.li.remove(); }   // sent again: its bubble is already there
+  else addLine(text, "me");
+  const mine = unsent && unsent.text === text ? unsent.me : $("log").lastElementChild;
+  unsent = null;
   const li = addLine("…", "socrates thinking");
   let shown = "";
   try {
@@ -492,21 +496,28 @@ async function say(ev) {
       if (!shown) { li.className = "socrates"; li.textContent = ""; }
       shown += delta; li.textContent = shown; toBottom();
     });
-    keep(res); settle(li, res.reply);
+    keep(res);
+    if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
     if (voiced && voiceOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic   // voice in, voice out; the text is already there
     else prefetch(res.reply);
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; return; }
     const t = res.timing_ms;
     if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
-  } catch (e) { settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking"); $("input").value = text; }
+  } catch (e) {
+    settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking");
+    $("input").value = text; unsent = { text, me: mine, li };
+  }
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
 
 async function sumUp() {
   $("sum").disabled = true;                 // once per exchange; writing again re-enables it
   const wait = addLine("…", "socrates thinking");
-  try { const r = await talk({ type: "summary" }); keep(r); if (r.reply) settle(wait, r.reply); else wait.remove(); }
+  try {
+    const r = await talk({ type: "summary" }); keep(r);
+    if (r.reply) { explainMore = r.explain === true; settle(wait, r.reply); } else { wait.remove(); mood(null); }   // "Explain" explains the summary
+  }
   catch (e) { settle(wait, e.message, "socrates thinking"); }
 }
 
@@ -515,7 +526,13 @@ async function end() {
   show("chat", false); show("ended"); document.body.classList.remove("talking"); status("Writing up today's page…"); mood("thinking");
   let res;
   try { res = await talk({ type: "end" }); } catch (e) { mood(null); status(`Couldn't finish: ${e.message}`); return; }
-  forget(); mood(null);
+  mood(null);
+  if (res.retry) {                         // the notebook couldn't be updated: the dialogue stays open, to end again
+    show("ended", false); show("chat"); document.body.classList.add("talking"); status("");
+    notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End the dialogue" again in a moment.`);
+    return;
+  }
+  forget();
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
   show("page-box", !!res.page); $("page").textContent = res.page || "";
@@ -553,6 +570,10 @@ $("exp-delete-all").onclick = deleteAll;
 $("start").onclick = () => start(true);
 $("say").onsubmit = say;
 $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("say").requestSubmit(); } };
+// The chat leaves room under the last message for the dock, whatever its height (dictation, wrapped links, keyboard).
+if (window.ResizeObserver) new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--dock-h", document.querySelector(".dock").offsetHeight + "px");
+}).observe(document.querySelector(".dock"));
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
 $("input").oninput = grow;
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).

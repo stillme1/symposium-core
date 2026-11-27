@@ -110,7 +110,7 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 #chat #log { flex: 1; }
 /* The input and its links stay pinned to the bottom of the screen (keyboard open or not). */
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px max(16px, calc((100% - 760px) / 2)) calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(7,6,15,0), #07060f 30%); }
-#chat { padding-bottom: 150px; }
+#chat { padding-bottom: calc(var(--dock-h, 138px) + 12px); }   /* --dock-h: the dock's height, kept by app.js */
 #log { list-style: none; padding: 0; margin: 18px 0 12px; display: flex; flex-direction: column; gap: 18px; }
 #log li { white-space: pre-wrap; animation: msg .5s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes msg { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
@@ -181,4 +181,4 @@ dl { font: .76rem var(--sans); word-break: break-all; } dt { color: var(--muted)
 
 ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 0; }
 
-#newmsg { position: fixed; left: 50%; transform: translateX(-50%); bottom: 140px; z-index: 5; padding: 8px 14px; border-radius: 999px; font: 600 .82rem var(--sans); }
+#newmsg { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock-h, 138px) + 2px); z-index: 5; padding: 8px 14px; border-radius: 999px; font: 600 .82rem var(--sans); }

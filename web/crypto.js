@@ -27,8 +27,12 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
       const body = { sid, n: m, iv: b64(iv), ct: b64(ct) };
       if (m === 0) body.pub = b64(pub);
       if (userId) body.user_id = userId;           // lets the host fetch the user's sealed experience
-      const r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      // A network failure is named here, so the page never mistakes a bug (any other TypeError) for a restart.
+      let r;
+      try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+      catch (e) { if (e instanceof TypeError) throw new Error("no response from the server"); throw e; }
       const reader = r.body.getReader();
+      const read = () => reader.read().catch((e) => { if (e instanceof TypeError) throw new Error("the reply was cut off"); throw e; });
       let buf = "", expect = 0;
       const handle = async (line) => {
         const c = JSON.parse(line);
@@ -39,7 +43,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
         return JSON.parse(dec.decode(pt));
       };
       for (;;) {
-        const { value, done } = await reader.read();
+        const { value, done } = await read();
         if (value) buf += dec.decode(value, { stream: true });
         let i;
         while ((i = buf.indexOf("\n")) >= 0) {

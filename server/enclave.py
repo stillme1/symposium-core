@@ -52,6 +52,7 @@ from . import attestation, channel, netutil, resume, vault, voice
 DEV = os.getenv("MIDWIFE_DEV") == "1"
 PORT = int(os.getenv("ENCLAVE_PORT", "5005"))
 IDLE_SECONDS = 2 * 3600
+IDLE_NO_DIALOGUE = 15 * 60      # a slot with no dialogue running (not started, ended, or a one-off request)
 MAX_SESSIONS = int(os.getenv("MAX_SESSIONS", "500"))
 MAX_REQUEST = 8 * 1024 * 1024
 
@@ -137,8 +138,20 @@ def hello(req):
 def _expire():
     now = time.time()
     with lock:
-        for sid in [s for s, v in sessions.items() if now - v["seen"] > IDLE_SECONDS]:
+        for sid in [s for s, v in sessions.items()
+                    if now - v["seen"] > (IDLE_SECONDS if v.get("session") else IDLE_NO_DIALOGUE)]:
             del sessions[sid]
+
+
+def _make_room():
+    """Called with `lock` held when the slots are full: frees the least recently used slot with no dialogue running
+    (not started, ended, or a one-off request), so that cheap new channels can never lock out a dialogue. False if
+    every slot holds a dialogue."""
+    idle = [(v["seen"], sid) for sid, v in sessions.items() if not v.get("session") and not v["lock"].locked()]
+    if not idle:
+        return False
+    del sessions[min(idle)[1]]
+    return True
 
 
 # ---------------------------------------------------------------- the user's sealed notebook
@@ -175,6 +188,20 @@ def _new_user(cid):
 
 
 UNKNOWN = {"error": "no such character", "code": "unknown_character"}
+
+
+def _latest_notebook(st, stored):
+    """The user's notebook as stored now, so that what they deleted or changed during the dialogue (on another
+    channel) stays so when the dialogue is added. The copy loaded at start is used only for a notebook created in
+    this dialogue and not saved yet. None if the notebook was erased meanwhile."""
+    if stored:
+        data = vault.open_(stored, STATE["master"], st["user_key"], st["user_id"])
+        if data.get("character", STATE["default"]) != (st.get("character") or STATE["default"]):
+            raise vault.VaultError("the stored notebook belongs to another character")
+        return data
+    if st.get("created") is False:              # it existed when the dialogue began, and is gone now
+        return None
+    return st["session"].user
 
 
 def _experience_op(m, user_id, stored, side):
@@ -241,8 +268,10 @@ def handle_inner(st, m, user_id, stored, side):
                         return {"error": "missing user id"}
                     user, st["user_key"] = _new_user(cid), _b64d(m.get("user_key"))
                     user["settings"]["share_diary"] = bool(m.get("share_diary", True))
+                    st["created"] = True
                 else:
                     user, st["user_key"] = _open_user(m, user_id, stored, cid)
+                    st["created"] = False
             except vault.VaultError as e:
                 return _err(e)
             st["user_id"] = user_id
@@ -270,6 +299,7 @@ def handle_inner(st, m, user_id, stored, side):
         except (ValueError, KeyError, TypeError):
             return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
         st["session"], st["today"], st["character"] = s, state.get("today"), cid
+        st["created"] = state.get("created")          # None in older copies: unknown
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
@@ -285,7 +315,7 @@ def handle_inner(st, m, user_id, stored, side):
     s = st.get("session")
     if not s:
         return {"error": "not started"}
-    if s.closed and t in ("say", "explain", "summary"):
+    if s.closed and t in ("explain", "summary"):        # "say": the session itself answers that it is closed
         return {"error": "this conversation was closed for misuse", "closed": True}
     if t == "say":
         text = str(m.get("text", "")).strip()[:4000]
@@ -293,7 +323,7 @@ def handle_inner(st, m, user_id, stored, side):
     if t == "voice_token":
         return voice.token()
     if t == "summary":
-        return {"reply": s.summary()}
+        return {"reply": s.summary(), "explain": s.can_explain()}
     if t == "explain":
         text = s.explain()
         return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing more to explain; say which step you don't follow"}
@@ -307,10 +337,15 @@ def handle_inner(st, m, user_id, stored, side):
                 out[k + "_error"] = str(e)
         if s.user:
             try:
-                side["store"] = _seal(st["user_id"], st["user_key"], s.updated_user(today))
-                out["saved"] = True
-            except RuntimeError as e:
+                latest = _latest_notebook(st, stored)
+                if latest is not None:          # None: the notebook was erased meanwhile; nothing to bring back
+                    s.user = latest
+                    side["store"] = _seal(st["user_id"], st["user_key"], s.updated_user(today))
+                    out["saved"] = True
+            except (RuntimeError, vault.VaultError) as e:
                 out["experience_error"] = str(e)
+                out["retry"] = True             # the dialogue stays open: "end" can be sent again
+                return out
         st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
@@ -328,7 +363,7 @@ def _resume_blob(st):
     cid = st.get("character") or STATE["default"]
     if cid not in STATE["chars"]:                 # the character was taken off since this dialogue started
         return None
-    return resume.seal({"session": s.snapshot(), "today": st.get("today")}, STATE["master"],
+    return resume.seal({"session": s.snapshot(), "today": st.get("today"), "created": st.get("created")}, STATE["master"],
                        STATE["chars"][cid]["sha"], user_key, st.get("user_id") if user_key else None, character=cid)
 
 
@@ -344,27 +379,41 @@ def msg(req):
     _expire()
     with lock:
         st = sessions.get(sid)
-        if st is None:
-            if not req.get("pub"):
-                yield {"error": "unknown session"}
+    if st is None:
+        # A new channel gets a slot only once its first message decrypts: junk requests never hold one.
+        if not req.get("pub"):
+            yield {"error": "unknown session"}
+            return
+        try:
+            aead = KEY.session_key(_b64d(req["pub"]), sid)
+            inner = json.loads(channel.open_(aead, sid, "c2s", n, _b64d(req["iv"]), _b64d(req["ct"])))
+        except Exception:
+            yield {"error": "decrypt failed"}
+            return
+        with lock:
+            if sid in sessions:
+                yield {"error": "session id in use"}
                 return
-            if len(sessions) >= MAX_SESSIONS:
+            if len(sessions) >= MAX_SESSIONS and not _make_room():
                 yield {"error": "busy"}
                 return
-            st = sessions[sid] = {"aead": KEY.session_key(_b64d(req["pub"]), sid), "n": -1, "used": set(),
-                                  "seen": time.time(), "lock": threading.Lock()}
-    st["lock"].acquire()
+            st = sessions[sid] = {"aead": aead, "n": -1, "used": set(), "seen": time.time(), "lock": threading.Lock()}
+            st["lock"].acquire()
+    else:
+        st["lock"].acquire()
+        inner = None
     try:
         # Replay window: each number is accepted once, in any order within the last 64 (the page may send
         # a few messages at once, e.g. fetching a voice token while a reply streams).
         if n in st["used"] or n <= st["n"] - 64:
             yield {"error": "replay"}
             return
-        try:
-            inner = json.loads(channel.open_(st["aead"], sid, "c2s", n, _b64d(req["iv"]), _b64d(req["ct"])))
-        except Exception:
-            yield {"error": "decrypt failed"}
-            return
+        if inner is None:
+            try:
+                inner = json.loads(channel.open_(st["aead"], sid, "c2s", n, _b64d(req["iv"]), _b64d(req["ct"])))
+            except Exception:
+                yield {"error": "decrypt failed"}
+                return
         st["used"] = {u for u in st["used"] if u > max(st["n"], n) - 64} | {n}
         st["n"], st["seen"] = max(st["n"], n), time.time()
 
@@ -387,7 +436,12 @@ def msg(req):
         if inner.get("type") in RESUMABLE and "error" not in final:
             final["resume"] = _resume_blob(st)
         st["seen"] = time.time()
-        yield {**seal(k, {**final, "done": True}), **side}
+        last = {**seal(k, {**final, "done": True}), **side}
+        if inner.get("close") and not st.get("session"):     # a one-off request: its channel ends with it
+            with lock:
+                if sessions.get(sid) is st:
+                    del sessions[sid]
+        yield last
     finally:
         st["lock"].release()
 

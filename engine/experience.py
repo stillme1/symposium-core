@@ -102,8 +102,8 @@ def add_material(nb, items, rules, ask, today):
 
 def _nominate(nb, rules, ask, today):
     material = "\n\n".join(nb["pending"])
-    nb["pending"] = []
     text = (ask(rules["prompts"]["nominate"], material) or "").strip()
+    nb["pending"] = []                    # only once the model has answered: a failed call loses nothing
     if not text or text.upper().startswith("NOTHING"):
         _archive(nb, {"id": _id(), "stage": "nomination", "text": "", "outcome": "empty", "made": today})
         return
