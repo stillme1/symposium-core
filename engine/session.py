@@ -144,7 +144,7 @@ def run_reader(pack, claims, focus, convo, user, principles=""):
     if not pack.has("reader"):
         return keep
     try:
-        out = ask(READER_MODEL, pack.text("reader"),
+        out = ask(READER_MODEL, _fixed(pack.text("reader")),     # every turn: its fixed prompt is cached
                   f"CURRENT CLAIMS:\n{json.dumps({'claims': claims, 'focus': focus})}\n\n"
                   + (f"THE AI'S PRINCIPLES (numbered):\n{principles}\n\n" if principles else "") +
                   f"RECENT DIALOGUE:\n{transcript(convo, 20)}\n\nUSER'S LATEST MESSAGE:\n{user}", CAPS["reader"])
@@ -247,19 +247,38 @@ def run_critic(pack, convo, user, reply, reader, notes, context="", lessons=""):
 
 # ---------------------------------------------------------------- the persona
 
-def _cached(messages):
-    msgs = [dict(m) for m in messages]
-    msgs[-1] = {"role": msgs[-1]["role"], "content": [
-        {"type": "text", "text": msgs[-1]["content"], "cache_control": {"type": "ephemeral"}}]}
-    return msgs
+CACHE = {"type": "ephemeral"}
+
+
+def _fixed(text):
+    """A helper's fixed system prompt, as a cached block. Only where the prompt is above the model's
+    minimum cacheable length (512 tokens on the current models) and the call repeats within minutes."""
+    return [{"type": "text", "text": text, "cache_control": CACHE}]
+
+
+def _block(m, mark=False):
+    content = m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]
+    content = [{k: v for k, v in b.items() if k != "cache_control"} for b in content]
+    if mark:
+        content[-1]["cache_control"] = CACHE
+    return {"role": m["role"], "content": content}
+
+
+def _cached(history, extra=()):
+    """The persona's messages: every one as text blocks, so each request repeats the earlier ones byte for byte.
+    The cache breakpoint is on the last message of the kept history: the next request resends it unchanged and
+    reads everything up to it from the cache. What is sent only this once (this turn's private context with the
+    user's message, a summary request) comes after it. With the self's block, two of the four breakpoints."""
+    return [_block(m, i == len(history) - 1) for i, m in enumerate(history)] + [_block(m) for m in extra]
 
 
 class PersonaStream:
-    """The persona call in its own thread. Iterate for text deltas; cancel() abandons it."""
+    """The persona call in its own thread. Iterate for text deltas; cancel() abandons it.
+    messages: already built by _cached."""
 
     def __init__(self, system, messages):
         self.q, self.cancelled, self.raw, self.stop = queue.Queue(), threading.Event(), "", None
-        threading.Thread(target=self._run, args=(system, _cached(messages)), daemon=True).start()
+        threading.Thread(target=self._run, args=(system, messages), daemon=True).start()
 
     def _run(self, system, msgs):
         holder = {}
@@ -388,14 +407,15 @@ class Session:
             self.convo += [(i, "User", u), (i, self.name, s)]
         self.turn = len(exchanges)
 
-    def _ask_persona(self, messages):
-        raw, stop = call_full(PERSONA_MODEL, self.system(), _cached(messages), CAPS["persona"])
+    def _ask_persona(self, extra=()):
+        """The persona on the kept history plus what is sent only this once (see _cached)."""
+        raw, stop = call_full(PERSONA_MODEL, self.system(), _cached(self.history, extra), CAPS["persona"])
         public = PRIVATE.sub("", raw).strip() or "(No reply came. Say that again?)"
         return raw, public, stop == "max_tokens"
 
     def open(self):
         self.history.append({"role": "user", "content": OPENING})
-        raw, public, tr = self._ask_persona(self.history)
+        raw, public, tr = self._ask_persona()
         self.history.append({"role": "assistant", "content": raw})
         self.convo.append((0, self.name, public))
         if tr:
@@ -448,8 +468,8 @@ class Session:
             entry_tension = False
         entry = {"turn": turn, "attempts": [], "outcome": "", "notes_sent": bool(notes), "tension_sent": entry_tension}
         timing = entry["timing_ms"] = {}
-        stream = PersonaStream(self.system(), self.history + [
-            {"role": "user", "content": self.persona_content(user, known, notes, hard)}])
+        stream = PersonaStream(self.system(), _cached(self.history, [
+            {"role": "user", "content": self.persona_content(user, known, notes, hard)}]))
         filt = StreamFilter()
 
         def first(chunks):
@@ -583,7 +603,7 @@ class Session:
             return None
         self.summed_at = self.turn
         req = self.pack.text("summary_request") if self.pack.has("summary_request") else "(Sum up so far, briefly.)"
-        _, public, _ = self._ask_persona(self.history + [{"role": "user", "content": req}])
+        _, public, _ = self._ask_persona([{"role": "user", "content": req}])
         return public
 
     def explain(self):
@@ -594,7 +614,7 @@ class Session:
             return None
         self.explains += 1
         req = {"role": "user", "content": self.pack.text("explain_request") + f"\n(Pressed {self.explains} time(s) in a row.)"}
-        raw, public, _ = self._ask_persona(self.history + [req])
+        raw, public, _ = self._ask_persona([req])
         self.history += [req, {"role": "assistant", "content": raw}]
         return public
 

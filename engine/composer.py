@@ -6,7 +6,10 @@ Each part's meaning and order are explicit here:
   system block 1: the self (long-lived; cached)
   system block 2: experience, each kind under its own heading, highest layers first (the character's own
                   experience can instead go only to the helpers that check the persona: "in_persona": false)
-  last message:   [PRIVATE CONTEXT] (pain, claims, thread, tension, critic notes) + the user's message
+  messages:       the dialogue so far; the end of it is a cache breakpoint (session._cached), so each turn
+                  reads the earlier turns from the cache
+  last message:   [PRIVATE CONTEXT] (pain, claims, thread, tension, critic notes) + the user's message. It
+                  changes every turn and is never kept in the history, so it sits after the breakpoint.
 """
 from . import experience as X
 
