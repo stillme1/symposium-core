@@ -226,8 +226,14 @@ def _experience_op(m, user_id, stored, side):
 # ---------------------------------------------------------------- the dialogue
 
 def _say(s, text):
+    t0, first = time.monotonic(), None
     for chunk in s.respond_stream(text):
+        if first is None and chunk.strip():
+            first = time.monotonic() - t0
         yield {"delta": chunk}
+    if os.getenv("MIDWIFE_TIMING") == "1":      # local diagnosis only: times, never content
+        print(f"[timing] TURN: first words {first if first is None else round(first, 2)}s after the message, "
+              f"done {time.monotonic() - t0:.2f}s", file=sys.stderr, flush=True)
     last = s.log[-1] if s.log else {}
     # the reply as the person sees it: with the crisis line, if code added it, inside this record (never one of its own)
     yield {"reply": last.get("sent", ""), "timing_ms": last.get("timing_ms"), "warning": last.get("warning"),

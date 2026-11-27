@@ -114,12 +114,25 @@ def missing_keys(specs):
     return [KEY_NAME] if specs and not os.getenv(KEY_NAME) else []
 
 
+TIMING = os.getenv("MIDWIFE_TIMING") == "1"    # local diagnosis only: times and token counts, never content
+
+
+def _timing(model, t0, first, u, stop):
+    if TIMING:
+        print(f"[timing] {model}: first text {first if first is None else round(first, 2)}s, total "
+              f"{time.monotonic() - t0:.2f}s, input {u.get('input_tokens', 0)} uncached / "
+              f"{u.get('cache_read_input_tokens', 0)} cached / {u.get('cache_creation_input_tokens', 0)} written, "
+              f"output {u.get('output_tokens', 0)}, stop {stop}", file=sys.stderr, flush=True)
+
+
 def complete(spec, system, messages, max_tokens):
     """Returns (text, stop_reason)."""
     model = parse(spec)
+    t0 = time.monotonic()
     with _open(_request(model, system, messages, max_tokens, False)) as r:
         data = json.load(r)
     add_cost(model, data.get("usage", {}))
+    _timing(model, t0, None, data.get("usage", {}), data.get("stop_reason"))
     return "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text"), data.get("stop_reason")
 
 
@@ -127,6 +140,7 @@ def stream(spec, system, messages, max_tokens, holder=None, cancelled=None):
     """Yields text deltas; holder["stop_reason"] is set at the end. Stops early if cancelled is set."""
     holder = {} if holder is None else holder
     model = parse(spec)
+    t0, first = time.monotonic(), None
     r = _open(_request(model, system, messages, max_tokens, True))
     usage = {}
     try:
@@ -142,6 +156,8 @@ def stream(spec, system, messages, max_tokens, holder=None, cancelled=None):
                 if t == "message_start":
                     usage.update(ev["message"].get("usage", {}))
                 elif t == "content_block_delta" and ev["delta"].get("type") == "text_delta":
+                    if first is None:
+                        first = time.monotonic() - t0
                     yield ev["delta"]["text"]
                 elif t == "message_delta":
                     usage.update(ev.get("usage", {}))
@@ -152,3 +168,4 @@ def stream(spec, system, messages, max_tokens, holder=None, cancelled=None):
         raise RuntimeError(f"stream broken: {e}")
     finally:
         add_cost(model, usage)
+        _timing(model, t0, first, usage, holder.get("stop_reason"))
