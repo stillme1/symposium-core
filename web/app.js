@@ -500,6 +500,8 @@ $("say").onsubmit = say;
 $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("say").requestSubmit(); } };
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
 $("input").oninput = grow;
+// The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
+if (window.visualViewport) visualViewport.addEventListener("resize", () => toBottom());
 document.title = NAME; $("title").textContent = NAME;
 if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
   $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';

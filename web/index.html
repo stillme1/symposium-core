@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-kw5FA+tdLaL7jFRNvZ0DOm0o6oaofOI2zcvXEEBUDxzxWjyvqAbSsa8Of6O/S06c" rel="stylesheet">
+<link href="style.css" integrity="sha384-O1uzUQ1YSwPwL56pf+3IUWKaFx09oGM9152m0RZL+RvoJ6bnECkfDualPwIVRTsn" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -74,12 +74,14 @@
 
   <section id="chat" hidden>
     <ol id="log" aria-live="polite"></ol>
+    <div class="dock">
     <form id="say" class="composer glass">
       <textarea id="input" rows="1" placeholder="Say what you think…" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
     <div class="actions"><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="end" class="link">End the dialogue</button></div>
+    </div>
   </section>
 
   <section id="ended" class="panel glass" hidden>
@@ -105,6 +107,6 @@
 <script src="config.js" integrity="sha384-4JnQGCOsL9so8+SoKiXVi7BTsVzqvqusC/riWKGA15bD7Paf1eV61MHBNx752VOK"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-qVMi+khskzQovedWexNYOb6YXGtOUWS9KfMfk9NJhR7rusfSXXgJS6oekHCoOBEJ"></script>
-<script src="app.js" integrity="sha384-bUbKD47AAa22Gry4YVk7XvKCOssEDKdO28SDZZOb9+S+knPTduGJ0HhsPZAxzvu1"></script>
+<script src="app.js" integrity="sha384-bNxAwYCyWxqyPRvjC+I0Zilgky8zCxqqU9Z2PKr/Iuo9Rf+fm7jbV6+CGl6R8d0p"></script>
 </body>
 </html>
