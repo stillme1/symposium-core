@@ -8,7 +8,7 @@ Each part's meaning and order are explicit here:
                   experience can instead go only to the helpers that check the persona: "in_persona": false)
   messages:       the dialogue so far; the end of it is a cache breakpoint (session._cached), so each turn
                   reads the earlier turns from the cache
-  last message:   [PRIVATE CONTEXT] (pain, claims, thread, tension, critic notes) + the user's message. It
+  last message:   [PRIVATE CONTEXT] (claims, thread, tension, critic notes) + the user's message. It
                   changes every turn and is never kept in the history, so it sits after the breakpoint.
 """
 from . import experience as X
@@ -60,9 +60,7 @@ def system(pack, experience):
 def turn(pack, user_message, reader, claims_block, notes=None, hard=False):
     """The last message: private context, then what the user said."""
     ctx = []
-    shown = set(pack.meta.get("private_context", ["pain", "claims", "thread", "tension", "notes"]))   # which the persona sees
-    if reader["pain"] == "fresh" and "pain" in shown:
-        ctx.append("PAIN: fresh")
+    shown = set(pack.meta.get("private_context", ["claims", "thread", "tension", "notes"]))   # which the persona sees
     cb = claims_block(reader["claims"], reader["focus"]) if "claims" in shown else ""
     if cb:
         ctx.append(cb)

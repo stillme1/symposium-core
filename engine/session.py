@@ -9,7 +9,7 @@ Each turn:
      gets one: the user's own words, so the promise is true.
   3. CRISIS BACKSTOP (law in some places): if the user says plainly they want to end their life,
      the pack's crisis line is in the reply, whatever the model wrote.
-  4. In the background: the READER (claims, focus, fresh pain) and the CRITIC (who must quote the
+  4. In the background: the READER (claims, focus, thread, tension) and the CRITIC (who must quote the
      exact phrase for every issue; issues without a real quote are dropped by code). Their
      findings shape the next reply.
   5. TENSION CHECK: every 10 exchanges, or earlier when the reader quotes two of the person's own lines
@@ -138,9 +138,9 @@ def run_review(pack, flagged):
 
 
 def run_reader(pack, claims, focus, convo, user, principles=""):
-    """One cheap call on each message: track the person's claims and pain; watch the thread (was recent agreement
+    """One cheap call on each message: track the person's claims; watch the thread (was recent agreement
     earned or polite; what is settled; what is open next); and quote any tension between their own lines."""
-    keep = {"pain": "none", "claims": claims, "focus": focus, "thread": "", "tension": [], "ok": False}
+    keep = {"claims": claims, "focus": focus, "thread": "", "tension": [], "ok": False}
     if not pack.has("reader"):
         return keep
     try:
@@ -154,7 +154,7 @@ def run_reader(pack, claims, focus, convo, user, principles=""):
                if c.get("status") in ("open", "parked", "examined", "set_aside")][:8]
         f = data.get("focus")
         f = f if any(c["id"] == f and c["status"] == "open" for c in new) else None
-        return {"pain": "fresh" if data.get("pain") == "fresh" else "none", "claims": new, "focus": f,
+        return {"claims": new, "focus": f,
                 "thread": str(data.get("thread") or "").strip()[:400],
                 "tension": [str(q) for q in (data.get("tension") or []) if isinstance(q, str)][:2], "ok": True}
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
@@ -223,7 +223,7 @@ def run_critic(pack, convo, user, reply, reader, notes, context="", lessons=""):
             f"EARLIER DIALOGUE:\n{transcript(convo, 20)}\n\n"
             + (f"HIS PRINCIPLES AND LESSONS (the reply should follow them; he doesn't see them):\n{lessons}\n\n" if lessons else "") +
             f"WHAT HE MAY RECALL (HIS EXPERIENCE):\n{context or '(nothing)'}\n\n"
-            f"PAIN: {reader['pain']}\n\n{cb}\n\nUSER'S LATEST MESSAGE:\n{user}\n\n"
+            f"{cb}\n\nUSER'S LATEST MESSAGE:\n{user}\n\n"
             f"NOTE ACTIONS ATTACHED TO THE REPLY:\n{notes_txt}\n\nTHE REPLY:\n{reply}"}], CAPS["critic"])
         text = text.strip()
         m = re.match(r"`*\s*VERDICT:\s*(PASS|REVISE)\b", text)
@@ -386,7 +386,7 @@ class Session:
         # the character's seed principles, numbered, so the reader can name the one a reply drifts from
         self.principles = "\n".join(f"{i}. {x['text']}" for i, x in enumerate((own_experience or {}).get("seed", []), 1))
         self.history, self.convo, self.turn = [], [], 0
-        self.claims, self.focus, self.pain, self.thread = [], None, "none", ""
+        self.claims, self.focus, self.thread = [], None, ""
         self.kept, self.ledger, self.log, self.nominations, self.truncs, self.overrules = [], [], [], [], [], []
         self.pending_critic, self.next_notes = None, (None, False)
         self.started = time.time()
@@ -460,7 +460,7 @@ class Session:
         self.next_notes = (None, False)
         if self.pending_tension and self.pending_tension.done():     # never waits: a late check lands a turn later
             self.tension, self.pending_tension = self.pending_tension.result(), None
-        known = {"pain": self.pain, "claims": self.claims, "focus": self.focus, "thread": self.thread,
+        known = {"claims": self.claims, "focus": self.focus, "thread": self.thread,
                  "tension": self.tension}
         if self.tension:
             entry_tension, self.tension = True, ""
@@ -507,7 +507,7 @@ class Session:
             if guard["misuse"]:
                 self.strike(user, entry)
         reader = f_read.result()
-        entry.update(pain=reader["pain"], reader_ok=reader["ok"],
+        entry.update(reader_ok=reader["ok"],
                      focus=next((c["text"] for c in reader["claims"] if c["id"] == reader["focus"]), None))
         self.turn = turn
         if tr:
@@ -521,7 +521,7 @@ class Session:
             elif kind == "OVERRULE":
                 entry["overrule"] = val
                 self.note_overrule(turn, val, bool(notes))
-        self.claims, self.focus, self.pain = reader["claims"], reader["focus"], reader["pain"]
+        self.claims, self.focus = reader["claims"], reader["focus"]
         self.thread = reader.get("thread", "")
         self.history += [{"role": "user", "content": user}, {"role": "assistant", "content": raw}]
         self.convo += [(turn, "User", user), (turn, self.name, public)]
@@ -543,7 +543,7 @@ class Session:
     # Everything a dialogue needs to continue, as plain JSON. The pack and the character's own experience are not
     # in it: they are the server's, and the caller checks the pack is the same one (server/resume.py).
     SNAPSHOT_VERSION = 1
-    _FIELDS = ("history", "convo", "turn", "claims", "focus", "pain", "thread", "kept", "ledger", "log",
+    _FIELDS = ("history", "convo", "turn", "claims", "focus", "thread", "kept", "ledger", "log",
                "nominations", "truncs", "overrules", "next_notes", "started", "explains", "flagged", "closed",
                "tension_at", "tension", "user")
 
@@ -661,7 +661,7 @@ class Session:
 
     def harness_log(self):
         return "\n".join(
-            f"turn {e['turn']}: pain={e.get('pain')}, critic={[a['verdict'] + (' HARD' if a['hard'] else '') for a in e['attempts']]}, "
+            f"turn {e['turn']}: critic={[a['verdict'] + (' HARD' if a['hard'] else '') for a in e['attempts']]}, "
             f"overrule={e.get('overrule') or '-'}, outcome={e['outcome'] or '-'}" for e in self.log)
 
     def placeholder(self):

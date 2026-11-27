@@ -2,7 +2,7 @@
 
 Sessions live only in the enclave's memory. After every exchange the enclave seals the whole session state
 (engine/session.py snapshot: the conversation, and the private items the person never sees, such as the
-reader's notes on pain and tension) and sends the sealed copy to the browser inside the encrypted channel.
+reader's notes on claims and tension) and sends the sealed copy to the browser inside the encrypted channel.
 The browser keeps it and can neither read nor change it. If the enclave restarts, the page attests the new
 enclave, opens a new channel and sends the copy back; the enclave opens it and the dialogue continues.
 
