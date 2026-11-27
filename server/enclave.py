@@ -3,11 +3,12 @@ specific to any character: the pack (self, experience rules) and the character's
 arrive from outside.
 
 The host can talk to this process only over vsock, in these ops:
-  configure  {api_keys, master_key, pack, own_experience}  -> keys, the private pack and the
-             character's own experience (re-sent to refresh). Which models run, and the providers' addresses,
-             are fixed in the image, not set by the host.
+  configure  {api_keys, master_key, packs: {id: pack}, own_experience: {id: own}, default: id}  -> keys, the
+             private packs (one per character) and each character's own experience (re-sent to refresh). The
+             older single {pack, own_experience} form is one character with the id "default". Which models run,
+             and the providers' addresses, are fixed in the image, not set by the host.
   hello      {nonce}  -> signed attestation document binding our public key, and in its user_data
-             {"pack_sha256": ...}: the fingerprint of the private pack in use (engine/pack.py)
+             {"packs": {id: sha256}}: the fingerprint of every private pack in use (engine/pack.py)
   msg        {sid, n, iv, ct, [pub], [user_id], [stored]}  -> one end-to-end encrypted message.
              The host attaches `stored`: the user's sealed notebook, which it can't open. `user_id`
              is derived in the browser from the name and passphrase (web/crypto.js).
@@ -16,12 +17,16 @@ The host can talk to this process only over vsock, in these ops:
              save), `delete_user` (erase everything for that user) or `training` (a text the user
              chose to give for training, exactly as they saw it: the operator reads it).
 Inside an encrypted msg, the browser sends JSON:
-  {"type": "start", "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
+  {"type": "start", "character": id, "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
+             character: which pack runs the dialogue (default: the host's default; unknown ids are refused).
+             A notebook belongs to one character: it is stamped with the character's id when created and opens
+             only for it (an unstamped notebook is the default character's). The page also derives a separate
+             notebook id per character (web/crypto.js), so they are stored apart.
   {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "resume", "blob": "...", ["user_key": b64]}   continue a dialogue after a restart (server/resume.py);
              every reply that changes the dialogue carries "resume": the latest sealed copy, for the browser to keep
-  {"type": "experience_view", "user_key": b64}
+  {"type": "experience_view", "user_key": b64}      (each experience_* op may carry "character", as for start)
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
   {"type": "experience_delete_all", "user_key": b64}
@@ -35,6 +40,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -52,7 +58,9 @@ MAX_REQUEST = 8 * 1024 * 1024
 KEY = channel.EnclaveKey()
 ATTEST = attestation.DevAttestor() if DEV else attestation.nsm_attestation
 sessions, lock = {}, threading.Lock()
-STATE = {"master": None, "pack": None, "pack_sha256": None, "own": None}
+STATE = {"master": None, "chars": {}, "default": None}    # chars: {id: {"pack", "sha", "own"}}
+CHAR_ID = re.compile(r"^[a-z0-9_]{1,32}$")
+MAX_USER_DATA = 512        # the Nitro Security Module's limit on user_data
 engine = None         # imported after configure
 
 
@@ -70,24 +78,55 @@ def configure(req):
     if len(master) != 32:
         return {"error": "master_key must be 32 bytes (64 hex characters)"}
     from engine import pack as pack_mod, session as session_mod
+    if "packs" in req:
+        raw, owns = req.get("packs") or {}, req.get("own_experience") or {}
+    else:                                                # the older single-pack form
+        raw, owns = ({"default": req["pack"]} if req.get("pack") else {}), {"default": req.get("own_experience")}
+    if not isinstance(raw, dict) or not isinstance(owns, dict) or not all(CHAR_ID.match(str(c)) for c in raw):
+        return {"error": "packs must be {id: pack}, ids of a-z, 0-9 and _"}
     try:
-        pack = pack_mod.Pack(req["pack"]) if req.get("pack") else pack_mod.fallback()
+        chars = {c: {"pack": pack_mod.Pack(p)} for c, p in raw.items() if p}
     except pack_mod.PackError as e:
         return {"error": f"bad pack: {e}"}
+    if not chars:
+        chars = {"default": {"pack": pack_mod.fallback()}}
+    for c, v in chars.items():
+        v.update(sha=v["pack"].fingerprint(), own=owns.get(c))
+    default = req.get("default") if req.get("default") in chars else next(iter(chars))
+    if len(_user_data({c: v["sha"] for c, v in chars.items()})) > MAX_USER_DATA:
+        return {"error": "too many packs for the attestation's user_data"}
     os.environ.update(keys)
-    STATE.update(master=master, pack=pack, pack_sha256=pack.fingerprint(), own=req.get("own_experience"))
+    STATE.update(master=master, chars=chars, default=default)
     engine = session_mod
     if DEV and os.getenv("MIDWIFE_FAKE_API") == "1":     # local tests only; impossible in a real enclave
         from tests.fake_api import scripted              # not in this repo: the test suite puts it on PYTHONPATH
-        engine.call_full = scripted(pack)
-    return {"ok": True, "dev": DEV, "pack": pack.version, "pack_sha256": STATE["pack_sha256"]}
+        fakes = {c: scripted(v["pack"]) for c, v in chars.items()}
+
+        def fake(model, system, messages, max_tokens):    # whichever character's prompt is calling
+            text = system if isinstance(system, str) else system[0]["text"]
+            pick = next((c for c, v in chars.items() if text == v["pack"].self_text()), None) or next(
+                (c for c, v in chars.items() if any(text.startswith(v["pack"].text(n)) for n in v["pack"].prompts)), default)
+            return fakes[pick](model, system, messages, max_tokens)
+        engine.call_full = fake
+    return {"ok": True, "dev": DEV, "default": default,
+            "packs": {c: {"version": v["pack"].version, "sha256": v["sha"]} for c, v in chars.items()}}
+
+
+def _user_data(packs):
+    return json.dumps({"packs": packs}, separators=(",", ":"), sort_keys=True).encode()
+
+
+def _char(cid):
+    """(id, {"pack", "sha", "own"}) for a character id (None: the default). None if there's no such character."""
+    cid = cid or STATE["default"]
+    return (cid, STATE["chars"][cid]) if isinstance(cid, str) and cid in STATE["chars"] else None
 
 
 def hello(req):
     nonce = _b64d(req.get("nonce", ""))
     if not 16 <= len(nonce) <= 64:
         return {"error": "nonce must be 16-64 bytes"}
-    user_data = json.dumps({"pack_sha256": STATE["pack_sha256"]}, separators=(",", ":")).encode()
+    user_data = _user_data({c: v["sha"] for c, v in STATE["chars"].items()})
     out = {"attestation": attestation.b64(ATTEST(public_key=KEY.public_spki, nonce=nonce, user_data=user_data)), "dev": DEV}
     if DEV:
         out["dev_root_sha256"] = hashlib.sha256(ATTEST.root_der).hexdigest()
@@ -108,15 +147,19 @@ class NoNotebook(vault.VaultError):
     code = "no_notebook"
 
 
-def _open_user(m, user_id, stored):
+def _open_user(m, user_id, stored, cid):
     """Returns (user_data, user_key). Raises vault.VaultError. The id comes from the name and passphrase,
-    so a wrong passphrase finds nothing: it looks exactly like a name with no notebook."""
+    so a wrong passphrase finds nothing: it looks exactly like a name with no notebook. Another character's
+    notebook looks the same way."""
     if not user_id or len(user_id) != 64:
         raise vault.VaultError("missing user id")
     user_key = _b64d(m.get("user_key"))
     if not stored:
         raise NoNotebook("no notebook with that name and passphrase")
-    return vault.open_(stored, STATE["master"], user_key, user_id), user_key
+    data = vault.open_(stored, STATE["master"], user_key, user_id)
+    if data.get("character", STATE["default"]) != cid:
+        raise NoNotebook("no notebook with that name and passphrase")
+    return data, user_key
 
 
 def _err(e):
@@ -127,14 +170,20 @@ def _seal(user_id, user_key, data):
     return {"user_id": user_id, "blob": vault.seal(data, STATE["master"], user_key, user_id)}
 
 
-def _new_user():
-    return {"version": 1, "experience": {}, "settings": {"share_diary": True}}
+def _new_user(cid):
+    return {"version": 1, "character": cid, "experience": {}, "settings": {"share_diary": True}}
+
+
+UNKNOWN = {"error": "no such character", "code": "unknown_character"}
 
 
 def _experience_op(m, user_id, stored, side):
     from engine import experience as X
     t = m.get("type")
-    data, user_key = _open_user(m, user_id, stored)
+    ch = _char(m.get("character"))
+    if not ch:
+        return UNKNOWN
+    data, user_key = _open_user(m, user_id, stored, ch[0])
     exp = data.setdefault("experience", {})
     if t == "experience_view":
         return {"experience": {k: X.view(X.validate(rec, k)) for k, rec in exp.items()},
@@ -177,6 +226,10 @@ def handle_inner(st, m, user_id, stored, side):
     if t == "start":
         if st.get("session"):
             return {"error": "already started"}
+        ch = _char(m.get("character"))
+        if not ch:
+            return UNKNOWN
+        cid, char = ch
         user = None
         if m.get("memory"):
             try:
@@ -186,37 +239,42 @@ def handle_inner(st, m, user_id, stored, side):
                                 "code": "exists"}
                     if not user_id or len(user_id) != 64:
                         return {"error": "missing user id"}
-                    user, st["user_key"] = _new_user(), _b64d(m.get("user_key"))
+                    user, st["user_key"] = _new_user(cid), _b64d(m.get("user_key"))
                     user["settings"]["share_diary"] = bool(m.get("share_diary", True))
                 else:
-                    user, st["user_key"] = _open_user(m, user_id, stored)
+                    user, st["user_key"] = _open_user(m, user_id, stored, cid)
             except vault.VaultError as e:
                 return _err(e)
             st["user_id"] = user_id
-        own = copy.deepcopy(STATE["own"]) if STATE["own"] else None
-        st["session"] = engine.Session(STATE["pack"], own, user)
+        own = copy.deepcopy(char["own"]) if char["own"] else None
+        st["session"], st["character"] = engine.Session(char["pack"], own, user), cid
         st["today"] = m.get("today")
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
-                "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en"))}
+                "speak_model": str(char["pack"].meta.get("voice", "flux-sean-en")), "character": cid}
     if t == "resume":
         if st.get("session"):
             return {"error": "already started"}
         try:
+            blob = str(m.get("blob") or "")
+            ch = _char(resume.character(blob))           # the copy names its character; sealed into it (resume.py)
+            if not ch or (m.get("character") and m.get("character") != ch[0]):
+                raise resume.ResumeError("the saved conversation is with another character", "resume_bad")
+            cid, char = ch
             user_key = _b64d(m.get("user_key")) or None
-            state = resume.open_(str(m.get("blob") or ""), STATE["master"], STATE["pack_sha256"], user_key,
-                                 user_id if user_key else None)
-            own = copy.deepcopy(STATE["own"]) if STATE["own"] else None
-            s = engine.Session.restore(STATE["pack"], own, state["session"])
+            state = resume.open_(blob, STATE["master"], char["sha"], user_key, user_id if user_key else None,
+                                 character=cid)
+            own = copy.deepcopy(char["own"]) if char["own"] else None
+            s = engine.Session.restore(char["pack"], own, state["session"])
         except resume.ResumeError as e:
             return _err(e)
         except (ValueError, KeyError, TypeError):
             return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
-        st["session"], st["today"] = s, state.get("today")
+        st["session"], st["today"], st["character"] = s, state.get("today"), cid
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
         return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "voice": voice.available(),
-                "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en")),
+                "speak_model": str(char["pack"].meta.get("voice", "flux-sean-en")), "character": cid,
                 "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
     if t == "keep_training":
         text = st.pop("training", None)
@@ -267,8 +325,11 @@ def _resume_blob(st):
     if not s:
         return None
     user_key = st.get("user_key") if s.user else None
-    return resume.seal({"session": s.snapshot(), "today": st.get("today")}, STATE["master"], STATE["pack_sha256"],
-                       user_key, st.get("user_id") if user_key else None)
+    cid = st.get("character") or STATE["default"]
+    if cid not in STATE["chars"]:                 # the character was taken off since this dialogue started
+        return None
+    return resume.seal({"session": s.snapshot(), "today": st.get("today")}, STATE["master"],
+                       STATE["chars"][cid]["sha"], user_key, st.get("user_id") if user_key else None, character=cid)
 
 
 def msg(req):

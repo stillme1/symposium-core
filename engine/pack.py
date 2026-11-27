@@ -10,7 +10,10 @@ pack.json:
     "mode": {"channel": "by text", "length": "two to five sentences...", "max_words": 100},
     "self": ["identity", "character", ...],        prompt names that make up the SELF (who the character is)
     "experience": {kind: {rules, see experience.py}},   how each kind of EXPERIENCE is built
-    "crisis": {"patterns": [regex, ...], "line": "..."}
+    "crisis": {"patterns": [regex, ...], "line": "..."},
+    "router": {"premises": "experience/premises.json", ...}   optional, see router.py; on disk the premises are a
+                                                              file, read into meta here, so they travel with the
+                                                              pack and are in its fingerprint
   }
 Prompt files may use {{channel}}, {{length}}, {{max_words}} and {{name}} for any other prompt (one
 level deep), e.g. a critic prompt that embeds {{character}}.
@@ -38,17 +41,30 @@ class Pack:
 
     @classmethod
     def from_dir(cls, path):
+        files = {}
+        for root, _, names in os.walk(path):
+            for name in names:
+                if name.endswith((".md", ".json")):
+                    full = os.path.join(root, name)
+                    with open(full, encoding="utf-8") as f:
+                        files[os.path.relpath(full, path).replace(os.sep, "/")] = f.read()
+        return cls.from_files(files, path)
+
+    @classmethod
+    def from_files(cls, files, where="pack"):
+        """A pack from its files, {relative path: text}: pack.json, the .md prompts (named by their file name,
+        wherever they sit) and any JSON file pack.json names (the router's premises)."""
         try:
-            with open(os.path.join(path, "pack.json"), encoding="utf-8") as f:
-                meta = json.load(f)
-        except (OSError, ValueError) as e:
-            raise PackError(f"can't read {path}/pack.json: {e}")
-        prompts = {}
-        for root, _, files in os.walk(path):
-            for name in files:
-                if name.endswith(".md"):
-                    with open(os.path.join(root, name), encoding="utf-8") as f:
-                        prompts[name[:-3]] = f.read().strip()
+            meta = json.loads(files["pack.json"])
+        except (KeyError, ValueError) as e:
+            raise PackError(f"can't read {where}/pack.json: {e}")
+        prompts = {os.path.basename(k)[:-3]: v.strip() for k, v in files.items() if k.endswith(".md")}
+        router = meta.get("router")
+        if isinstance(router, dict) and isinstance(router.get("premises"), str):
+            try:
+                meta["router"] = {**router, "premises": json.loads(files[router["premises"]])}
+            except (KeyError, ValueError) as e:
+                raise PackError(f"can't read {where}/{router['premises']}: {e}")
         return cls({"meta": meta, "prompts": prompts})
 
     def to_dict(self):

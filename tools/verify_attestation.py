@@ -33,13 +33,14 @@ def main():
     except A.VerifyError as e:
         sys.exit(f"NOT VERIFIED: {e}")
     try:
-        pack = json.loads(p.get("user_data") or b"{}").get("pack_sha256") or "none loaded"
-    except ValueError:
-        pack = "not reported"
+        packs = json.loads(p.get("user_data") or b"{}").get("packs") or {}
+        pack = "".join(f"\n    {c}: {sha}" for c, sha in packs.items()) or " none loaded"
+    except (ValueError, AttributeError):
+        pack = " not reported"
     print(f"VERIFIED{' (DEV MODE: not a real enclave)' if res.get('dev') else ''}\n"
           f"  PCR0       {p['pcrs'][0].hex()}\n  module     {p['module_id']}\n"
           f"  public key {p['public_key'].hex()[:32]}... (messages are encrypted to this key)\n"
-          f"  instructions fingerprint {pack} (SHA-256 of the private pack in use; engine/pack.py)")
+          f"  instructions fingerprints (SHA-256 of each character's private pack; engine/pack.py):{pack}")
 
 
 if __name__ == "__main__":

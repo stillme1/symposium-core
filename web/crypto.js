@@ -76,4 +76,13 @@ async function identity(name, pass) {
   return { userId: Attest.hex(await part("symposium-notebook-id-v1")), key: await part("symposium-notebook-key-v1") };
 }
 
-window.MCrypto = { openChannel, identity, b64, unb64, rand };
+// Each character other than the default keeps a separate notebook, stored under its own id (the enclave also checks
+// that a notebook belongs to the character it is opened for). The default character's id is unchanged:
+//   id_c = hex(SHA-256("symposium-notebook-character-v1|" + c + "|" + id))
+async function characterId(userId, character, isDefault) {
+  if (isDefault) return userId;
+  return Attest.hex(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    enc.encode(`symposium-notebook-character-v1|${character}|${userId}`))));
+}
+
+window.MCrypto = { openChannel, identity, characterId, b64, unb64, rand };

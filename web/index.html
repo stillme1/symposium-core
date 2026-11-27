@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-M5lAoSbtvfzdLYeitDKpzNyuCWJbS2oiyLP5fimTmtXTnMAiUzfZJV6MHvFvRIqc" rel="stylesheet">
+<link href="style.css" integrity="sha384-dqJ7d2uVKfQHxN9BcJTXxR54KJw/rwfCIL6HfB6tb/QiMdiO2u5Dy9LitrtZK8uK" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -27,7 +27,7 @@
     <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly the published build (the build fingerprint above), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
     <li id="page-source"><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public.</li>
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof, and Anthropic, whose AI reads your messages to answer them.</li>
-    <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions it runs (above), so they can't change without the fingerprint changing.</li>
+    <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
     <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you use it, your browser sends your audio, and the replies read aloud, straight to Deepgram, which also sees your IP address. We opt out of Deepgram's model-improvement program.</li>
@@ -40,10 +40,11 @@
 <main>
   <section id="hero" class="hero">
     <div class="orb" aria-hidden="true"><div class="orb-core"></div><div class="orb-ring r1"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div></div>
-    <p class="sub">Talk through something on your mind. Midwife asks questions to help you see what you think, and why.</p>
+    <p id="blurb" class="sub">Talk through something on your mind. Midwife asks questions to help you see what you think, and why.</p>
   </section>
 
   <section id="setup" class="panel glass" hidden>
+    <div id="who" class="who" role="radiogroup" aria-label="Who to talk with"></div>
     <h2>Two rules</h2>
     <ol class="rules">
       <li><strong>You don't have to answer.</strong> Skip any question, as often as you like. Most people start that way.</li>
@@ -52,7 +53,7 @@
     <div id="exp-form" class="form">
       <label>Your name <input id="exp-name" autocomplete="username" maxlength="80"></label>
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
-      <p class="small">So it can remember you next time. It's sealed with your passphrase and can't be recovered, so use a long one you don't use anywhere else.</p>
+      <p class="small">So it can remember you next time. It's sealed with your passphrase and can't be recovered, so use a long one you don't use anywhere else. Each character keeps its own notebook.</p>
       <button id="exp-go">Continue</button>
       <p id="exp-error" class="error"></p>
       <button id="exp-create-instead" class="ghost" hidden>Start fresh with this name</button>
@@ -91,8 +92,8 @@
     </div>
     <p id="exp-saved" hidden>Your notebook now includes today's dialogue, sealed.</p>
     <div id="ph-box" hidden>
-      <h3>Help train Midwife?</h3>
-      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of Midwife</strong>. Personal information has been removed; if you see any, don't send it. The people running Midwife will read it.</p>
+      <h3>Help train <span class="cname">Midwife</span>?</h3>
+      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
       <pre id="placeholder"></pre>
       <button id="ph-send">Keep this for training</button> <button id="ph-skip" class="link">Don't keep it</button>
       <p id="ph-status"></p>
@@ -102,9 +103,9 @@
 </main>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-lOwGvBnKfD6fIZ1u1tTNKAPJ4XEgKhipktNr0b+0ZqFETzMOQU7XVcFkgxmKOA3A"></script>
+<script src="config.js" integrity="sha384-xD9KoLli1PA/9ivRz6HXGcX+8JwPWySmBQ0vgX04REnlZOLKbw6M7b+zmepsUjvL"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-qVMi+khskzQovedWexNYOb6YXGtOUWS9KfMfk9NJhR7rusfSXXgJS6oekHCoOBEJ"></script>
-<script src="app.js" integrity="sha384-nbjIwXTrMoJVqC0XM6jhEF4d+9u+aSy5Yazgz59MbHnTqmrfpStoMCwjapgggcWW"></script>
+<script src="crypto.js" integrity="sha384-0d2Pne7FY0LAj70CV5YfGl7W2SctrcxV6Ffk91nMrudmtGrsqMlBHbKnXPnfdnNL"></script>
+<script src="app.js" integrity="sha384-eiiUAvsZAsLOZ+747YAEIDNbkEKMBhEJWQjFKyRZ60v8NFKCUf+nh5Up6Q0hWsRJ"></script>
 </body>
 </html>

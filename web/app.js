@@ -6,13 +6,18 @@ const C = window.MIDWIFE_CONFIG;
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => { $(id).hidden = !on; };
 const status = (t) => { $("status").textContent = t || ""; };
-const NAME = C.name || "Midwife";            // the character's display name
+// The characters on offer (web/config.js); the first is the default. ?c=<id> picks one.
+const CHARS = C.characters && C.characters.length ? C.characters : [{ id: "midwife", name: C.name || "Midwife" }];
+let char = CHARS.find((c) => c.id === new URLSearchParams(location.search).get("c")) || CHARS[0];
+let NAME = char.short || char.name;           // the character's display name
+const isDefault = () => char.id === CHARS[0].id;
 const mood = (m) => { document.body.classList.toggle("thinking", m === "thinking"); };
 
 let enclaveKey = null, channel = null;
 // The user's notebook (diary + relationship) is sealed: only the enclave can open it, with a key derived here from
 // their name and passphrase. The host stores it under an id derived, separately, from the same two.
-let me = null;            // { userId, key, create }
+let me = null;            // { userId, key, create }: userId is this character's notebook id (crypto.js)
+let idCache = null;       // { name, pass, base, key }: the slow derivation, kept so switching character is quick
 let unfound = null;       // the same, for a name + passphrase with no notebook, until the user chooses to create it
 let nbMode = "open";      // a new name and passphrase are offered a fresh start
 let pageText = null, training = null;
@@ -50,7 +55,9 @@ async function verify() {
       ? "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave."
       : "Not proven from this copy. The server proved it runs inside an AWS Nitro Enclave, but this copy of the page came from the server itself, so the list of builds it checks against could have been written by the operators. Open the GitHub Pages copy to check it runs the published build.";
     $("proof-details").innerHTML = "";
-    for (const [k, v] of [["Build fingerprint (PCR0)", out.pcr0], ["Instructions fingerprint", packFingerprint(out.userData)],
+    const packs = packFingerprints(out.userData);
+    for (const [k, v] of [["Build fingerprint (PCR0)", out.pcr0],
+                          ...packs.map(([id, sha]) => [`Instructions fingerprint: ${(CHARS.find((c) => c.id === id) || { name: id }).name}`, sha]),
                           ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
       const dt = document.createElement("dt"); dt.textContent = k;
       const dd = document.createElement("dd"); dd.textContent = v;
@@ -91,16 +98,42 @@ async function hello(nonce) {
   throw Object.assign(new Error("the server didn't wake up"), { asleep: true });
 }
 
-// The enclave puts the SHA-256 of the private instructions (the character pack) it runs into the signed document.
-function packFingerprint(userData) {
-  try { return JSON.parse(new TextDecoder().decode(userData)).pack_sha256 || "none loaded"; }
-  catch (e) { return "not reported"; }
+// The enclave puts the SHA-256 of each character's private instructions (its pack) into the signed document.
+function packFingerprints(userData) {
+  try {
+    const list = Object.entries(JSON.parse(new TextDecoder().decode(userData)).packs || {});
+    return list.length ? list : [["instructions", "none loaded"]];
+  } catch (e) { return [["instructions", "not reported"]]; }
+}
+
+// ---------------------------------------------------------------- the character
+function pickChar(id) {
+  char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.short || char.name;
+  document.title = NAME; $("title").textContent = NAME;
+  if (char.blurb) $("blurb").textContent = char.blurb;
+  document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
+  const r = document.querySelector(`#who input[value="${char.id}"]`); if (r) r.checked = true;
+}
+function buildChooser() {
+  if (CHARS.length < 2) return;
+  $("who").append("Talk with:");
+  for (const c of CHARS) {
+    const l = document.createElement("label"), r = document.createElement("input");
+    r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
+    r.onchange = () => {                     // another character keeps another notebook: open it again
+      pickChar(c.id);
+      if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); $("exp-error").textContent = ""; }
+    };
+    l.append(r, " " + c.name);
+    if (c.note) { const n = document.createElement("small"); n.textContent = `(${c.note})`; l.append(" ", n); }
+    $("who").append(l);
+  }
 }
 
 // ---------------------------------------------------------------- 2. the notebook
 async function expCall(msg) {             // one-off request about their experience, on its own channel
   const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
-  return ch.send({ ...msg, user_key: MCrypto.b64(me.key) });
+  return ch.send({ ...msg, character: char.id, user_key: MCrypto.b64(me.key) });
 }
 
 // The id comes from the name AND the passphrase, so a wrong passphrase finds nothing, exactly like a new name.
@@ -111,7 +144,11 @@ async function expGo() {
   if (pass.length < 12) { $("exp-error").textContent = "Use at least 12 characters. There's no way to recover it."; return; }
   try {
     status("Preparing… this takes a few seconds, on purpose: it makes guessing your passphrase slow.");
-    me = { ...(await MCrypto.identity(name, pass)), create: false };
+    if (!idCache || idCache.name !== name || idCache.pass !== pass) {
+      const id = await MCrypto.identity(name, pass);
+      idCache = { name, pass, base: id.userId, key: id.key };
+    }
+    me = { userId: await MCrypto.characterId(idCache.base, char.id, isDefault()), key: idCache.key, create: false };
     try {                                  // opening it checks the name, the passphrase, and that nothing was altered
       const v = await expCall({ type: "experience_view" });
       $("exp-share").checked = v.settings.share_diary !== false;
@@ -169,7 +206,7 @@ async function setShare() {
 }
 
 async function deleteAll() {
-  if (!confirm("Delete your notebook, everything in it, and every backup? Nothing of you will be remembered. This can't be undone.")) return;
+  if (!confirm(`Delete your notebook with ${NAME}, everything in it, and every backup? Nothing of you will be remembered. This can't be undone.`)) return;
   try {
     await expCall({ type: "experience_delete_all" });
     me = null; show("exp-ready", false); status("Everything is deleted.");
@@ -364,7 +401,7 @@ const RESTARTED = /unknown session|decrypt failed|cut off|not_configured|no resp
 const restarted = (e) => !e.code && (e instanceof TypeError || e.name === "TimeoutError" || RESTARTED.test(e.message));
 
 async function resumeOn(ch, blob) {
-  const msg = { type: "resume", blob };
+  const msg = { type: "resume", blob };      // the copy names its character; the enclave checks it
   if (memoryChat) msg.user_key = MCrypto.b64(me.key);
   const res = await ch.send(msg);
   channel = ch; keep(res); return res;
@@ -409,6 +446,7 @@ async function resumeSaved() {
   memoryChat = false;
   try {
     const res = await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, null), blob);
+    pickChar(res.character);
     show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
     for (const [who, text] of res.log || []) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     ready(res);
@@ -428,7 +466,7 @@ async function start(memory) {
   const wait = addLine("…", "socrates thinking");
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
-    const msg = { type: "start", memory, today: new Date().toLocaleDateString("en-CA") };
+    const msg = { type: "start", character: char.id, memory, today: new Date().toLocaleDateString("en-CA") };
     if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
     const res = await channel.send(msg);
     keep(res); ready(res);
@@ -520,7 +558,7 @@ function grow() { const t = $("input"); t.style.height = "auto"; t.style.height 
 $("input").oninput = grow;
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
 if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (stick) toBottom(); });
-document.title = NAME; $("title").textContent = NAME;
+buildChooser(); pickChar(char.id);
 if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
   $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
 $("sum").onclick = sumUp;
@@ -537,7 +575,7 @@ $("save-pdf").onclick = () => {
   const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;
 };
-$("page-download").onclick = () => download(`midwife-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
+$("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
 $("again").onclick = () => { channel = null; show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("setup"); $("ph-send").disabled = false; };

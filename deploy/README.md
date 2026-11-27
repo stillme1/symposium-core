@@ -22,7 +22,7 @@ Proves:
 - Messages are encrypted in the browser to a key generated inside that enclave. The host relays ciphertext only.
 - The enclave reaches nothing but the Anthropic and Deepgram APIs (`server/netutil.py`, `deploy/vsock-proxy.yaml`), over TLS it verifies itself.
 - A user's sealed notebook needs two keys to open: one derived in their browser from their name and passphrase (Argon2id, then HKDF; `web/crypto.js`), and the master key the host hands to the enclave (`server/vault.py`). The operator stores the sealed file and holds the master key, but never gets the user's key. The file is stored under an id derived separately from the same name and passphrase, so the operator can't tell whether a name has a notebook.
-- Which private instructions (the pack) the enclave runs: their SHA-256 is in the signed document's `user_data` (`{"pack_sha256": ...}`; `Pack.fingerprint()` in `engine/pack.py`), shown by the page and by `tools/verify_attestation.py`.
+- Which private instructions (the pack) the enclave runs: their SHA-256 is in the signed document's `user_data` (`{"packs": {character id: sha256}}`, one per character; `Pack.fingerprint()` in `engine/pack.py`), shown by the page and by `tools/verify_attestation.py`.
 
 Doesn't prove:
 - **Anthropic processes the dialogues.** Turn on zero data retention for the API key and say so to users.
