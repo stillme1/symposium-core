@@ -31,14 +31,20 @@ async function verify() {
     const dev = res.dev === true;
     if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
     const rootSha256 = dev ? res.dev_root_sha256 : Attest.AWS_ROOT_SHA256;
-    const expected = dev ? [res.dev_pcr0] : C.expectedPcr0;      // dev proves nothing anyway
+    // Only the GitHub Pages copy can vouch for the public build list: any copy the server serves could carry a list
+    // the server wrote. So a server copy also accepts the server's own build (serverPcr0), but never shows green.
+    const publicCopy = location.hostname.endsWith(".github.io");
+    const expected = dev ? [res.dev_pcr0] : publicCopy ? C.expectedPcr0 : C.expectedPcr0.concat(C.serverPcr0 || []);
     const out = await Attest.verifyAttestation(MCrypto.unb64(res.attestation), { expectedPcr0: expected, nonce, rootSha256 });
     enclaveKey = out.publicKey;
-    badge.className = "badge " + (dev ? "warn" : "ok");
-    $("badge-text").textContent = dev ? "Dev mode: NOT private" : "Verified: operators can't read this";
+    const verified = !dev && publicCopy;
+    badge.className = "badge " + (verified ? "ok" : "warn");
+    $("badge-text").textContent = dev ? "Dev mode: NOT private" : verified ? "Verified: operators can't read this" : "Not fully verified: use the GitHub page";
     $("proof-text").textContent = dev
       ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
-      : "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave.";
+      : verified
+      ? "Yes, it's verified that they can't. The server proved it runs the published build inside an AWS Nitro Enclave."
+      : "Not proven from this copy. The server proved it runs inside an AWS Nitro Enclave, but this copy of the page came from the server itself, so the list of builds it checks against could have been written by the operators. Open the GitHub Pages copy to check it runs the published build.";
     $("proof-details").innerHTML = "";
     for (const [k, v] of [["Build fingerprint (PCR0)", out.pcr0], ["Instructions fingerprint", packFingerprint(out.userData)],
                           ["Module", out.moduleId], ["Signed at", new Date(out.timestamp).toISOString()]]) {
