@@ -74,13 +74,20 @@ const helloOnce = (nonce) => fetch(C.apiBase + "/api/hello", { method: "POST", h
 async function hello(nonce) {
   try { return await helloOnce(nonce); }
   catch (e) { if (!C.wakeUrl || !(e instanceof TypeError || e.name === "TimeoutError")) throw e; }
-  const start = Date.now();
-  while (Date.now() - start < 300000) {
-    status(`Waking the server up, about 2 minutes… ${Math.round((Date.now() - start) / 1000)} s`);
-    fetch(C.wakeUrl, { method: "POST" }).catch(() => {});   // again each time: a server still stopping can't start yet
-    await new Promise((ok) => setTimeout(ok, 10000));
-    try { const res = await helloOnce(nonce); status(""); return res; } catch (e) { /* not up yet */ }
-  }
+  const start = Date.now(), EXPECT = 60;                    // waking usually takes 20 to 60 seconds
+  const tick = () => {                                       // a countdown, updated every second
+    const left = EXPECT - Math.round((Date.now() - start) / 1000);
+    status(left > 0 ? `Waking the server up… about ${left} s left` : left > -60 ? "Waking the server up… almost there"
+                    : "Waking the server up… taking longer than usual");
+  };
+  tick(); const timer = setInterval(tick, 1000);
+  try {
+    while (Date.now() - start < 300000) {
+      fetch(C.wakeUrl, { method: "POST" }).catch(() => {});   // again each time: a server still stopping can't start yet
+      await new Promise((ok) => setTimeout(ok, 5000));
+      try { const res = await helloOnce(nonce); status(""); return res; } catch (e) { /* not up yet */ }
+    }
+  } finally { clearInterval(timer); }
   throw Object.assign(new Error("the server didn't wake up"), { asleep: true });
 }
 
