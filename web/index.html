@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-b9bs5nrVjT8yhue2SnjrCvRUNRF/6YQOkdXTNqDWExcw93GZEcJHhAIG/2QqB5Vl" rel="stylesheet">
+<link href="style.css" integrity="sha384-M5lAoSbtvfzdLYeitDKpzNyuCWJbS2oiyLP5fimTmtXTnMAiUzfZJV6MHvFvRIqc" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -71,6 +71,7 @@
 
   <section id="chat" hidden>
     <ol id="log" aria-live="polite"></ol>
+    <button id="newmsg" type="button" hidden>New message ↓</button>
     <div class="dock">
     <form id="say" class="composer glass">
       <textarea id="input" rows="1" placeholder="Say what you think…" required></textarea>
@@ -104,6 +105,6 @@
 <script src="config.js" integrity="sha384-lOwGvBnKfD6fIZ1u1tTNKAPJ4XEgKhipktNr0b+0ZqFETzMOQU7XVcFkgxmKOA3A"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-qVMi+khskzQovedWexNYOb6YXGtOUWS9KfMfk9NJhR7rusfSXXgJS6oekHCoOBEJ"></script>
-<script src="app.js" integrity="sha384-pFd/T4LxXc1EtxB2xWTJEMeGI9YCp1ZqOKEUwU6/SKY2QNifOKXD8Go7/E3k8klN"></script>
+<script src="app.js" integrity="sha384-nbjIwXTrMoJVqC0XM6jhEF4d+9u+aSy5Yazgz59MbHnTqmrfpStoMCwjapgggcWW"></script>
 </body>
 </html>

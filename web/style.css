@@ -14,7 +14,7 @@ html, body { height: 100%; }
 html { overflow-x: clip; }
 body {
   margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--serif);
-  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  -webkit-font-smoothing: antialiased; overflow-x: clip;
 }
 ::selection { background: rgba(246,197,107,.35); }
 
@@ -177,3 +177,5 @@ dl { font: .76rem var(--sans); word-break: break-all; } dt { color: var(--muted)
 }
 
 ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 0; }
+
+#newmsg { position: fixed; left: 50%; transform: translateX(-50%); bottom: 140px; z-index: 5; padding: 8px 14px; border-radius: 999px; font: 600 .82rem var(--sans); }

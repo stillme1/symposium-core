@@ -181,9 +181,12 @@ let stick = true;                          // follow new messages unless the per
 window.addEventListener("scroll", () => {
   const el = document.documentElement;
   stick = el.scrollHeight - (window.scrollY + window.innerHeight) < 120;
+  if (stick) $("newmsg").hidden = true;
 }, { passive: true });
+// Follows new messages while they're at the bottom; if they scrolled up to read, it stays put and offers a button.
 function toBottom(force = false) {
-  if (!force && !stick) return;
+  if (!force && !stick) { $("newmsg").hidden = false; return; }
+  stick = true; $("newmsg").hidden = true;
   requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
 }
 function addLine(text, who) {
@@ -516,7 +519,7 @@ $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preven
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
 $("input").oninput = grow;
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
-if (window.visualViewport) visualViewport.addEventListener("resize", () => toBottom());
+if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (stick) toBottom(); });
 document.title = NAME; $("title").textContent = NAME;
 if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
   $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
@@ -528,6 +531,7 @@ $("mic").onclick = (e) => { if (e.detail === 0) dictate(); };
 const warmVoice = () => { if (voiceOn && channel) voiceToken().catch(() => {}); };
 $("mic").addEventListener("pointerdown", warmVoice); $("input").addEventListener("focus", warmVoice);
 $("end").onclick = end;
+$("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
 $("save-pdf").onclick = () => {
   const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
