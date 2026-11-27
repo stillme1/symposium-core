@@ -95,11 +95,21 @@ def _open(req):
     raise RuntimeError(f"Gave up after retries: {err}")
 
 
+ROLE = threading.local()   # which part of the engine is calling (e.g. "persona"), for per-role settings below
+
+
 def _request(model, system, messages, max_tokens, stream):
     # Some Claude models think before answering, and thinking counts against max_tokens: without headroom
     # a short limit can be spent entirely on thinking and the answer comes back empty.
     headroom = int(os.getenv("ANTHROPIC_TOKEN_HEADROOM", "3000"))
     body = {"model": model, "max_tokens": max_tokens + headroom, "system": system, "messages": messages}
+    role = getattr(ROLE, "name", None)
+    if role:      # e.g. PERSONA_EFFORT=low, PERSONA_THINKING=between_tools (thinking off on Sonnet 5.5)
+        effort, thinking = os.getenv(f"{role.upper()}_EFFORT"), os.getenv(f"{role.upper()}_THINKING")
+        if effort:
+            body["output_config"] = {"effort": effort}
+        if thinking:
+            body["thinking"] = {"type": thinking}
     if stream:
         body["stream"] = True
     return urllib.request.Request(

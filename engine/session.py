@@ -259,6 +259,7 @@ class PersonaStream:
 
     def _run(self, system, msgs):
         holder = {}
+        llm.ROLE.name = "persona"
         try:
             for d in call_stream(PERSONA_MODEL, system, msgs, CAPS["persona"], holder, self.cancelled):
                 self.q.put(("d", d))
@@ -381,7 +382,11 @@ class Session:
 
     def _ask_persona(self, extra=()):
         """The persona on the kept history plus what is sent only this once (see _cached)."""
-        raw, stop = call_full(PERSONA_MODEL, self.system(), _cached(self.history, extra), CAPS["persona"])
+        llm.ROLE.name = "persona"
+        try:
+            raw, stop = call_full(PERSONA_MODEL, self.system(), _cached(self.history, extra), CAPS["persona"])
+        finally:
+            llm.ROLE.name = None
         public = PRIVATE.sub("", raw).strip() or "(No reply came. Say that again?)"
         return raw, public, stop == "max_tokens"
 
