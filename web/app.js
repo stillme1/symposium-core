@@ -252,8 +252,13 @@ function audioFor(part) {
 function prefetch(text) { if (voiceOn && speakerUsed) sentences(text).forEach((x) => audioFor(x).catch(() => {})); }
 
 let playing = 0;                             // bumped to stop whatever is playing
+function stopSpeaking() {                   // the mic and the speaker never run together
+  playing++; if (player) { player.pause(); player = null; }
+  document.querySelectorAll("#log .speak.on").forEach((b) => b.classList.remove("on"));
+}
 async function speak(text, btn) {
   speakerUsed = true;
+  if (mic) stopDictation(true);
   const was = btn && btn.classList.contains("on");
   const me = ++playing;
   if (player) { player.pause(); player = null; }
@@ -279,13 +284,23 @@ async function speak(text, btn) {
 let mic = null;                              // {ws, rec, stream, base, done, live}
 async function dictate() {
   if (mic) { stopDictation(true); return; }
+  stopSpeaking();
   try {
+    // Recording starts the moment the mic is ready, before the connection to Deepgram is open: what is said in that
+    // gap is held and sent first, so the first words aren't lost.
+    const tokenP = voiceToken();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const ws = new WebSocket("wss://api.deepgram.com/v1/listen?mip_opt_out=true&model=nova-3&language=multi&interim_results=true&smart_format=true",
-                             ["bearer", await voiceToken()]);
-    const rec = new MediaRecorder(stream);
-    const m = { ws, rec, stream, base: $("input").value ? $("input").value.replace(/\s*$/, " ") : "", done: "", live: true };
-    ws.onopen = () => { rec.ondataavailable = (e) => { if (e.data.size && ws.readyState === 1) ws.send(e.data); }; rec.start(250); };
+    const rec = new MediaRecorder(stream), held = [];
+    const m = { ws: null, rec, stream, base: $("input").value ? $("input").value.replace(/\s*$/, " ") : "", done: "", live: true };
+    rec.ondataavailable = (e) => { if (!e.data.size) return; if (m.ws && m.ws.readyState === 1) m.ws.send(e.data); else held.push(e.data); };
+    rec.start(100);
+    mic = m; $("mic").classList.add("on"); speakerUsed = true; spokeLast = true;
+    const ws = m.ws = new WebSocket("wss://api.deepgram.com/v1/listen?mip_opt_out=true&model=nova-3&language=multi&interim_results=true&smart_format=true",
+                                    ["bearer", await tokenP]);
+    ws.onopen = () => {
+      while (held.length) ws.send(held.shift());
+      if (mic !== m) ws.send(JSON.stringify({ type: "CloseStream" }));   // stopped before the line opened: finish what was held
+    };
     ws.onmessage = (msg) => {
       if (!m.live) return;
       const d = JSON.parse(msg.data); const alt = d.channel && d.channel.alternatives && d.channel.alternatives[0];
@@ -296,8 +311,10 @@ async function dictate() {
     };
     ws.onerror = () => status("Voice connection failed.");
     ws.onclose = () => { m.live = false; if (mic === m) stopDictation(false); };
-    mic = m; $("mic").classList.add("on"); speakerUsed = true; spokeLast = true;
-  } catch (e) { mic = null; $("mic").classList.remove("on"); status(`Microphone: ${e.message}`); }
+  } catch (e) {
+    if (mic) { try { mic.stream.getTracks().forEach((t) => t.stop()); } catch (_) { /* gone */ } }
+    mic = null; $("mic").classList.remove("on"); status(`Microphone: ${e.message}`);
+  }
 }
 // tail: keep writing the last words that are still on their way (the mic button); false when the message is sent.
 function stopDictation(tail) {
@@ -306,8 +323,8 @@ function stopDictation(tail) {
   m.live = !!tail; tailing = tail ? m : null;
   try { if (m.rec.state !== "inactive") m.rec.stop(); } catch (e) { /* already stopped */ }
   m.stream.getTracks().forEach((t) => t.stop());
-  try { if (m.ws.readyState === 1) m.ws.send(JSON.stringify({ type: "CloseStream" })); } catch (e) { /* closing */ }
-  setTimeout(() => { m.live = false; try { m.ws.close(); } catch (e) { /* closed */ } }, 1500);
+  try { if (m.ws && m.ws.readyState === 1) m.ws.send(JSON.stringify({ type: "CloseStream" })); } catch (e) { /* closing */ }
+  setTimeout(() => { m.live = false; try { if (m.ws) m.ws.close(); } catch (e) { /* closed */ } }, 1500);
   $("input").focus();
 }
 let tailing = null;
@@ -507,6 +524,9 @@ if (!location.hostname.endsWith(".github.io"))            // a fallback copy, se
   $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
 $("sum").onclick = sumUp;
 $("mic").onclick = dictate;
+// Fetch the voice token ahead of time, so pressing the mic doesn't wait for it.
+const warmVoice = () => { if (voiceOn && channel) voiceToken().catch(() => {}); };
+$("mic").addEventListener("pointerdown", warmVoice); $("input").addEventListener("focus", warmVoice);
 $("end").onclick = end;
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
 $("save-pdf").onclick = () => {
