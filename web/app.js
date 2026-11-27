@@ -506,6 +506,11 @@ if (!location.hostname.endsWith(".github.io"))            // a fallback copy, se
 $("sum").onclick = sumUp;
 $("mic").onclick = dictate;
 $("end").onclick = end;
+// Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
+$("save-pdf").onclick = () => {
+  const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
+  window.print(); document.title = t;
+};
 $("page-download").onclick = () => download(`midwife-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };

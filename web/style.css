@@ -158,3 +158,13 @@ dl { font: .76rem var(--sans); word-break: break-all; } dt { color: var(--muted)
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- print: "Save as PDF" keeps only the conversation ---------- */
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  body * { visibility: hidden; }
+  #log, #log * { visibility: visible; }
+  #log { position: absolute; left: 0; top: 0; width: 100%; }
+  #log li { background: none !important; box-shadow: none !important; border: 1px solid #ccc !important; color: #000 !important; break-inside: avoid; }
+  #log button, #log .small { display: none !important; }
+}
