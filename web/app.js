@@ -269,7 +269,7 @@ async function speak(text, btn) {
   try {
     for (const u of urls) {
       const url = await u;
-      if (me !== playing) return;
+      if (me !== playing || mic) return;           // the mic opened meanwhile: stay quiet
       const a = player = new Audio(url);
       await new Promise((ok, fail) => { a.onended = ok; a.onerror = () => fail(new Error("playback")); a.play().catch(fail); });
       if (me !== playing) return;
@@ -285,6 +285,7 @@ let mic = null;                              // {ws, rec, stream, base, done, li
 async function dictate() {
   if (mic) { stopDictation(true); return; }
   stopSpeaking();
+  $("mic").classList.add("on");                   // show it's listening at once
   try {
     // Recording starts the moment the mic is ready, before the connection to Deepgram is open: what is said in that
     // gap is held and sent first, so the first words aren't lost.
@@ -453,7 +454,7 @@ async function say(ev) {
       shown += delta; li.textContent = shown; toBottom();
     });
     keep(res); settle(li, res.reply);
-    if (voiced && voiceOn) speak(res.reply, li.querySelector(".speak"));   // voice in, voice out; the text is already there
+    if (voiced && voiceOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic   // voice in, voice out; the text is already there
     else prefetch(res.reply);
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; return; }
@@ -523,7 +524,9 @@ document.title = NAME; $("title").textContent = NAME;
 if (!location.hostname.endsWith(".github.io"))            // a fallback copy, served by the operator's server
   $("page-source").innerHTML = '<strong>This copy of the page</strong> came from the server itself, which its operators could change unseen. The copy whose every change is public is on <a href="https://stillme1.github.io/symposium-core/" target="_blank" rel="noopener">GitHub Pages</a>.';
 $("sum").onclick = sumUp;
-$("mic").onclick = dictate;
+// Start on touch-down, not on release: people start talking the moment their finger lands. Keyboard users get click.
+$("mic").onpointerdown = (e) => { e.preventDefault(); dictate(); };
+$("mic").onclick = (e) => { if (e.detail === 0) dictate(); };
 // Fetch the voice token ahead of time, so pressing the mic doesn't wait for it.
 const warmVoice = () => { if (voiceOn && channel) voiceToken().catch(() => {}); };
 $("mic").addEventListener("pointerdown", warmVoice); $("input").addEventListener("focus", warmVoice);
