@@ -189,7 +189,7 @@ function sentences(text) { return (text.match(/[^.!?…]+[.!?…]*["')\]]*\s*/g)
 function audioFor(part) {
   if (!audioCache.has(part)) {
     const p = (async () => {
-      const r = await fetch(`https://api.deepgram.com/${speakModel.startsWith("flux-") ? "v2" : "v1"}/speak?model=` + encodeURIComponent(speakModel), { method: "POST",
+      const r = await fetch(`https://api.deepgram.com/${speakModel.startsWith("flux-") ? "v2" : "v1"}/speak?mip_opt_out=true&model=` + encodeURIComponent(speakModel), { method: "POST",
         headers: { "Authorization": "Bearer " + await voiceToken(), "Content-Type": "application/json" }, body: JSON.stringify({ text: part }) });
       if (!r.ok) throw new Error(r.status);
       return URL.createObjectURL(await r.blob());
@@ -231,7 +231,7 @@ async function dictate() {
   if (mic) { stopDictation(true); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=multi&interim_results=true&smart_format=true",
+    const ws = new WebSocket("wss://api.deepgram.com/v1/listen?mip_opt_out=true&model=nova-3&language=multi&interim_results=true&smart_format=true",
                              ["bearer", await voiceToken()]);
     const rec = new MediaRecorder(stream);
     const m = { ws, rec, stream, base: $("input").value ? $("input").value.replace(/\s*$/, " ") : "", done: "", live: true };
