@@ -13,6 +13,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import queue
 import re
 import threading
 import time
@@ -28,6 +29,7 @@ MAX_CALL = 3000             # Polly's limit on billed characters per SynthesizeS
 SESSION_CAP = 20000         # characters spoken per conversation (generative: about $30 per million, so about $0.60)
 AUDIO_CHUNK = 48000         # raw bytes per record: its base64 fills the 64 KiB padding bucket (server/channel.py)
 FIRST_MIN = 20              # in Talk mode, the first sentence is spoken alone once it is at least this long
+STREAM_CHUNK = 8192         # in Talk mode, audio is passed on as Polly sends it, in pieces of at most this many bytes
 
 _creds, _lock = {}, threading.Lock()
 _urlopen = urllib.request.urlopen      # tests replace this
@@ -107,7 +109,8 @@ def split(text, limit=MAX_CALL):
     return out + ([text] if text else [])
 
 
-def _call(text, voice):
+def _open(text, voice):
+    """Polly's response, open: its audio can be read as it is made."""
     with _lock:
         creds = dict(_creds)
     if not creds or _expiry(creds) <= time.time():
@@ -119,8 +122,7 @@ def _call(text, voice):
     headers.pop("host")                 # urllib sends it
     req = urllib.request.Request(f"https://{HOST}/v1/speech", data=body, method="POST", headers=headers)
     try:
-        with _urlopen(req, timeout=30) as r:
-            return r.read()
+        return _urlopen(req, timeout=30)
     except urllib.error.HTTPError as e:     # Polly's own message (never holds the credentials)
         try:
             why = json.load(e).get("message", "")
@@ -131,9 +133,24 @@ def _call(text, voice):
         raise RuntimeError(f"Polly unreachable ({type(e).__name__})")
 
 
+def _pieces(text, voice):
+    """The audio (MP3) for the text, in pieces as Polly sends them: one call, or as few as Polly's limit allows."""
+    for p in split(text):
+        r = _open(p, voice)
+        try:
+            with r:
+                while True:
+                    b = r.read1(STREAM_CHUNK) if hasattr(r, "read1") else r.read(STREAM_CHUNK)
+                    if not b:
+                        break
+                    yield b
+        except (urllib.error.URLError, OSError) as e:
+            raise RuntimeError(f"Polly unreachable ({type(e).__name__})")
+
+
 def synthesize(text, voice):
-    """The audio (MP3) for the whole text: one call, or as few as Polly's limit allows, joined."""
-    return b"".join(_call(p, voice) for p in split(text))
+    """The audio (MP3) for the whole text."""
+    return b"".join(_pieces(text, voice))
 
 
 def records(seg, audio):
@@ -163,58 +180,72 @@ def first_sentence(text):
 
 
 def speak_stream(deltas, final_text, voice, budget):
-    """Talk mode: passes the reply's records through, and adds its audio. The first sentence is sent to Polly as soon
-    as it has streamed, and the rest of the reply as one second call once the reply is complete, so the voice joins
-    once. deltas: the reply's records ({"delta"} ..., then the final one); final_text(final) -> the text as sent."""
-    acc, first, fut = "", None, None
+    """Talk mode: passes the reply's records through, and adds its audio as it is made. The first sentence goes to
+    Polly as soon as it has streamed, and the rest of the reply as one second call once the reply is complete, so the
+    voice joins once. Each part's audio is passed on piece by piece as Polly sends it ({"audio", "seg", "end": False}
+    ..., then {"audio": "", "seg", "end": True}), so the page can start playing before a part is whole.
+    deltas: the reply's records ({"delta"} ..., then the final one); final_text(final) -> the text as sent.
+    The reply is read on a thread of its own, so audio is never held back waiting for the model's next words."""
+    out = queue.Queue()
 
-    def start(text):
+    def speak(seg, text):
+        try:
+            for b in _pieces(text, voice):
+                out.put({"audio": base64.b64encode(b).decode(), "seg": seg, "end": False})
+            out.put({"audio": "", "seg": seg, "end": True})
+        except RuntimeError as e:
+            out.put({"speak_error": str(e)})
+        except Exception as e:                       # anything else: the voice fails, the reply doesn't
+            out.put({"speak_error": f"voice failed ({type(e).__name__})"})
+        out.put(("spoken",))
+
+    def start(seg, text):
         budget.take(text)
-        return pool.submit(synthesize, text, voice)
+        pool.submit(speak, seg, text)
 
-    def drain(f, seg, wait):
-        if f is None or not (wait or f.done()):
-            return [], f
+    def read():
+        acc, first, failed, jobs, final = "", None, False, 0, None
         try:
-            return list(records(seg, f.result())), None
-        except RuntimeError as e:
-            return [{"speak_error": str(e)}], None
+            for rec in deltas:
+                if "delta" not in rec:
+                    final = rec
+                    break
+                out.put(rec)
+                if first is None and not failed:
+                    acc += rec["delta"]
+                    first = first_sentence(acc)
+                    if first:
+                        try:
+                            start(0, first)
+                            jobs += 1
+                        except RuntimeError as e:
+                            failed = True
+                            out.put({"speak_error": str(e)})
+            text = final_text(final).strip() if final is not None else ""
+            if text and not failed:
+                rest = text[len(first):].strip() if first and text.startswith(first) else text
+                if rest:
+                    try:
+                        start(1 if jobs else 0, rest)
+                        jobs += 1
+                    except RuntimeError as e:
+                        out.put({"speak_error": str(e)})
+            out.put(("read", final, jobs, None))
+        except BaseException as e:                   # the reply itself failed: raised to the caller, as without voice
+            out.put(("read", None, jobs, e))
 
-    sent0, final, failed = False, None, False
-    for rec in deltas:
-        if "delta" not in rec:
-            final = rec
-            break
-        yield rec
-        if first is None and not failed:
-            acc += rec["delta"]
-            first = first_sentence(acc)
-            if first:
-                try:
-                    fut = start(first)
-                except RuntimeError as e:
-                    failed = True
-                    yield {"speak_error": str(e)}
-        if not sent0 and fut is not None:
-            out, fut = drain(fut, 0, False)
-            if out:
-                sent0 = True
-                yield from out
-    if final is None:
-        return
-    text = final_text(final).strip()
-    rest_fut = None
-    if text and not failed:
-        rest = text[len(first):].strip() if first and text.startswith(first) else text
-        try:
-            if rest:
-                rest_fut = start(rest)
-        except RuntimeError as e:
-            yield {"speak_error": str(e)}
-    if fut is not None:
-        out, _ = drain(fut, 0, True)
-        yield from out
-    if rest_fut is not None:
-        out, _ = drain(rest_fut, 1 if first else 0, True)
-        yield from out
-    yield final
+    threading.Thread(target=read, daemon=True).start()
+    final, jobs, spoken, done = None, None, 0, False
+    while not done or spoken < jobs:
+        item = out.get()
+        if isinstance(item, dict):
+            yield item
+        elif item[0] == "spoken":
+            spoken += 1
+        else:
+            _, final, jobs, err = item
+            done = True
+            if err is not None:
+                raise err
+    if final is not None:
+        yield final

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-fQUYt5FMbyUcTNz/kcXjbaqoyyI+7l6O3vcMUsCv45QPwW+n+Kqz7vkcM0d1viVM" rel="stylesheet">
+<link href="style.css" integrity="sha384-NrHCx+orkcKu/9yY21PJjR1Q4LsUnJgc114sX9LXcBgG8TlJKoaWkLO+zzpP7R7R" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -78,7 +78,6 @@
     <ol id="log" aria-live="polite"></ol>
     <button id="newmsg" type="button" hidden>New message ↓</button>
     <div class="dock">
-    <p id="talk-bar" class="talk-bar small" hidden><span id="talk-state" aria-live="polite"></span> <span>Keep the screen on: a locked phone stops the microphone.</span></p>
     <form id="say" class="composer glass">
       <textarea id="input" rows="1" placeholder="Say what you think…" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
@@ -106,6 +105,18 @@
     <button id="again" class="big">Talk again</button>
   </section>
 </main>
+<div id="call" class="call" role="dialog" aria-label="Voice call" hidden>
+  <p class="call-top"><span class="cname">Midwife</span> <span id="call-time"></span></p>
+  <div class="orb call-orb" aria-hidden="true"><div class="orb-ring"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div><div class="orb-core"></div></div>
+  <p id="talk-state" aria-live="polite"></p>
+  <p id="call-caption" class="call-caption"></p>
+  <p class="small call-hint">Keep the screen on: a locked phone stops the microphone.</p>
+  <div class="call-buttons">
+    <button type="button" id="call-mute" class="round" aria-pressed="false" aria-label="Mute"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+    <button type="button" id="call-end" class="round end" aria-label="End the call"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 9c-3.3 0-6.3.9-8.6 2.4-.6.4-.9 1.1-.8 1.8l.4 2c.1.7.8 1.2 1.5 1.1l3-.5c.7-.1 1.2-.7 1.2-1.4v-1.6c1.4-.4 3.2-.4 4.6 0v1.6c0 .7.5 1.3 1.2 1.4l3 .5c.7.1 1.4-.4 1.5-1.1l.4-2c.1-.7-.2-1.4-.8-1.8C18.3 9.9 15.3 9 12 9z"/></svg></button>
+    <button type="button" id="call-chat" class="round" aria-pressed="false" aria-label="Show the chat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
+  </div>
+</div>
 <dialog id="share" class="panel glass">
   <h2>Send this conversation to the builder?</h2>
   <p class="small">This is exactly what would be sent. The people running this service will read it. Nothing is sent unless you press Send.</p>
@@ -118,6 +129,6 @@
 <script src="config.js" integrity="sha384-gDW532C//ClWpmwiVBHga6pgsWF+euZdZ8o+r7cAfjOQAXqsHs/u8T8hN6Oa0Pqz"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-2k2nzvDne4ZGFTDLvbDnatj5E1BTvUXRL7E2C4RQ1MKuwB1uBHHRU/xV0+wv2DZL"></script>
-<script src="app.js" integrity="sha384-i6P3Q3CYSgMfbWHw++1G8LFdNfntftlHfCI3mMmZoa+X7zblFOnE8b5E5phOc7p8"></script>
+<script src="app.js" integrity="sha384-LVz8nQ/7U3OArcnH/fSokwF9Ouhwact0jLa21dX3h2ZdnHZgi4gPkkLs5jeWWmid"></script>
 </body>
 </html>

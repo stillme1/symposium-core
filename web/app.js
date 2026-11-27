@@ -274,32 +274,46 @@ async function voiceToken() {
   return vtokWait;
 }
 
-// A reply's audio as its records arrive ({audio, seg, end}): one or more parts, played in order, the first while the
-// rest is still being made.
+// A reply's audio as its records arrive ({audio, seg, end}): one or more parts, in order. A part's audio can come in
+// pieces as it is made (Talk mode), so it can be played before it is whole.
 function audioStream() {
   const parts = [], waiters = [];
-  let done = false, failed = null;
+  let done = false, failed = null, gen = 0;
   const wake = () => waiters.splice(0).forEach((w) => w());
+  const wait = () => new Promise((ok) => waiters.push(ok));
   return {
     record(r) {
-      if (r.reset) { parts.forEach((p) => { if (!p.url) p.chunks = []; }); return; }   // a fresh attempt after a restart
+      if (r.reset) { parts.length = 0; gen++; wake(); return; }     // a fresh attempt after a restart: start over
       if (r.speak_error) failed = r.speak_error;
       else if (typeof r.audio === "string") {
-        const p = parts[r.seg] || (parts[r.seg] = { chunks: [], url: null });
-        if (p.url) return;                       // already whole
-        p.chunks.push(MCrypto.unb64(r.audio));
-        if (r.end) { p.url = URL.createObjectURL(new Blob(p.chunks, { type: "audio/mpeg" })); p.chunks = null; }
+        const p = parts[r.seg] || (parts[r.seg] = { chunks: [], ended: false, url: null });
+        if (p.ended) return;
+        if (r.audio) p.chunks.push(MCrypto.unb64(r.audio));
+        if (r.end) p.ended = true;
       } else return;
       wake();
     },
     end() { done = true; wake(); },
     fail(e) { failed = failed || e.message; wake(); },
-    async part(i) {                             // part i's audio, or null once there are no more
+    get gen() { return gen; },
+    async part(i) {                             // part i's audio, whole, or null once there are no more
       for (;;) {
-        if (parts[i] && parts[i].url) return parts[i].url;
+        const p = parts[i];
+        if (p && p.ended) return p.url || (p.url = URL.createObjectURL(new Blob(p.chunks, { type: "audio/mpeg" })));
         if (failed) throw new Error(failed);
         if (done) return null;
-        await new Promise((ok) => waiters.push(ok));
+        await wait();
+      }
+    },
+    async chunk(i, k, g) {                      // piece k of part i; null at the part's end; undefined: no more parts
+      for (;;) {
+        if (g !== gen) throw new Error("restarted");
+        const p = parts[i];
+        if (p && k < p.chunks.length) return p.chunks[k];
+        if (p && p.ended) return null;
+        if (failed) throw new Error(failed);
+        if (done) return undefined;
+        await wait();
       }
     },
   };
@@ -331,8 +345,24 @@ function stopSpeaking() {                   // the dictation mic and the speaker
   playing++; player.pause(); if (stopPlay) stopPlay();
   document.querySelectorAll("#log .speak.on").forEach((b) => b.classList.remove("on"));
 }
-// Plays a reply's parts in order. False if it was stopped before the end.
+// Plays a reply's parts in order. False if it was stopped before the end. Where the browser can (Media Source with
+// MP3), the audio plays as it arrives, all parts in one stream with no gap between them; else part by part, each once whole.
+const MSource = window.ManagedMediaSource || window.MediaSource;
+const canStream = !!(MSource && MSource.isTypeSupported && MSource.isTypeSupported("audio/mpeg"));
 async function playAudio(s, me) {
+  if (canStream) {
+    const g = s.gen;
+    try { return await playStreamed(s, me, g); }
+    catch (e) {
+      if (me !== playing) return false;
+      if (e.message === "restarted") return playAudio(s, me);
+      if (e.streamFailed) { player.removeAttribute("src"); return playParts(s, me); }   // Media Source refused it: part by part
+      throw e;
+    }
+  }
+  return playParts(s, me);
+}
+async function playParts(s, me) {
   for (let i = 0; ; i++) {
     const url = await s.part(i);
     if (me !== playing || mic) return false;    // stopped, or the dictation mic opened meanwhile: stay quiet
@@ -341,6 +371,42 @@ async function playAudio(s, me) {
     await playOne(url);
     if (me !== playing) return false;
   }
+}
+async function playStreamed(s, me, g) {
+  const first = await s.chunk(0, 0, g);         // nothing is set up until there is something to play
+  if (me !== playing || mic) return false;
+  if (first === undefined) return true;
+  const ms = new MSource(), url = URL.createObjectURL(ms);
+  player.disableRemotePlayback = true;          // Safari's ManagedMediaSource needs it
+  const ended = new Promise((ok, fail) => {
+    const end = () => { if (stopPlay === end) stopPlay = null; ok(); };
+    stopPlay = end; player.onended = end; player.onerror = () => fail(Object.assign(new Error("playback"), { streamFailed: true }));
+  });
+  ended.catch(() => {});
+  player.src = url;
+  await new Promise((ok) => ms.addEventListener("sourceopen", ok, { once: true }));
+  const sb = ms.addSourceBuffer("audio/mpeg");
+  sb.mode = "sequence";                         // the parts follow each other, whatever their own timestamps
+  const append = (b) => new Promise((ok, fail) => {
+    sb.addEventListener("updateend", ok, { once: true });
+    sb.addEventListener("error", () => fail(Object.assign(new Error("audio data"), { streamFailed: true })), { once: true });
+    sb.appendBuffer(b);
+  });
+  let started = false;
+  const race = (p) => Promise.race([p, ended]);
+  try {
+    for (let i = 0; ; i++) {
+      for (let k = 0; ; k++) {
+        const c = i === 0 && k === 0 ? first : await race(s.chunk(i, k, g));
+        if (me !== playing || mic) return false;
+        if (c === undefined) { if (ms.readyState === "open") ms.endOfStream(); await ended; return me === playing; }
+        if (c === null) break;
+        await race(append(c));
+        if (me !== playing) return false;
+        if (!started) { started = true; if (talkOn) talkState("speaking"); player.play().catch(() => {}); }
+      }
+    }
+  } finally { URL.revokeObjectURL(url); }
 }
 async function speak(text, btn) {
   speakerUsed = true;
@@ -418,10 +484,46 @@ $("input").addEventListener("input", () => {     // the person typed or deleted:
 // written; the rest follows as one piece. Anything that breaks the loop ends Talk, and the chat carries on as usual.
 const TALK = { endpointingMs: 800, utteranceEndMs: 1000, bargeWords: 2, echoShare: 0.7 };
 let talkOn = false, talker = null, wakeLock = null;   // talker: the open line {ws, rec, stream, heard, ready, started}
-let busy = false;                                    // a spoken turn is waiting for its reply
+let busy = false, muted = false;                     // busy: a spoken turn is waiting for its reply
 function talkState(s) {
   document.body.dataset.talk = s || "";
-  $("talk-state").textContent = { listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…" }[s] || "";
+  $("talk-state").textContent = { connecting: "Connecting…", listening: muted ? "Muted" : "Listening…", thinking: "Thinking",
+                                  speaking: "Speaking…" }[s] || "";
+  if (s === "thinking") { cue(true); caption(""); } else cue(false);
+}
+function caption(text, heard) { const c = $("call-caption"); c.textContent = text; c.classList.toggle("heard", !!heard); }
+
+// The thinking cue: while the reply is on its way, a soft two-note chime every 1.8 s, so a hands-free listener knows
+// they were heard and it's coming. Made in the page (Web Audio): no file, nothing fetched.
+let actx = null, cueTimer = null;
+function tone(freq, at, dur, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + dur + 0.05);
+}
+function cue(on) {
+  if (!on) { clearInterval(cueTimer); cueTimer = null; return; }
+  if (cueTimer || !actx) return;
+  const chime = () => { const t = actx.currentTime + 0.02; tone(523.25, t, 0.4, 0.05); tone(783.99, t + 0.16, 0.55, 0.035); };
+  chime(); cueTimer = setInterval(chime, 1800);
+}
+let callTimer = null;
+function callClock(on) {
+  clearInterval(callTimer); callTimer = null; $("call-time").textContent = "";
+  if (!on) return;
+  const t0 = Date.now();
+  callTimer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("call-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 1000);
+}
+function mute(on) {
+  muted = on; $("call-mute").setAttribute("aria-pressed", String(on)); $("call-mute").setAttribute("aria-label", on ? "Unmute" : "Mute");
+  if (talker) talker.stream.getAudioTracks().forEach((x) => { x.enabled = !on; });   // silence keeps the line open
+  if (document.body.dataset.talk === "listening") talkState("listening");
+}
+function miniCall(on) {
+  $("call").classList.toggle("mini", on); $("call-chat").setAttribute("aria-pressed", String(on));
+  $("call-chat").setAttribute("aria-label", on ? "Back to the call" : "Show the chat");
+  if (on) toBottom();
 }
 const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
 function isEcho(t) {                         // most words heard are in the reply being read: its own voice, not theirs
@@ -434,7 +536,10 @@ async function startTalk() {
   if (mic) stopDictation(false);
   stopSpeaking();
   talkOn = true; speakerUsed = true;
-  $("talk").textContent = "Stop talking"; $("talk").classList.add("on"); show("talk-bar"); $("mic").hidden = true;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { actx = null; }   // on the tap: a phone allows sound only then
+  $("talk").textContent = "Stop talking"; $("talk").classList.add("on"); $("mic").hidden = true;
+  mute(false); miniCall(false); show("call"); document.body.classList.add("calling"); callClock(true); caption("");
+  talkState("connecting");
   keepAwake();
   try { await listen(true); if (talkOn) talkState(busy ? "thinking" : "listening"); }
   catch (e) { stopTalk(`Talk couldn't start (${e.message}).`); }
@@ -442,7 +547,8 @@ async function startTalk() {
 function stopTalk(why) {
   if (!talkOn) return;
   talkOn = false; talkState(null); stopSpeaking();
-  $("talk").textContent = "Talk"; $("talk").classList.remove("on"); show("talk-bar", false); $("mic").hidden = !voiceOn;
+  $("talk").textContent = "Talk"; $("talk").classList.remove("on"); $("mic").hidden = !voiceOn;
+  show("call", false); document.body.classList.remove("calling"); callClock(false);
   const t = talker; talker = null; if (t) hangUp(t);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if (why) notice(`${why} You can keep typing.`);
@@ -466,6 +572,7 @@ async function listen(retry) {
   if (!talkOn) { stream.getTracks().forEach((x) => x.stop()); return; }
   const rec = new MediaRecorder(stream), held = [];
   const t = talker = { ws: null, rec, stream, heard: "", ready: false, closed: false, started: Date.now() };
+  if (muted) stream.getAudioTracks().forEach((x) => { x.enabled = false; });
   rec.ondataavailable = (e) => { if (!e.data.size) return; if (t.ws && t.ws.readyState === 1) t.ws.send(e.data); else held.push(e.data); };
   rec.start(100);
   const ws = t.ws = new WebSocket("wss://api.deepgram.com/v1/listen?mip_opt_out=true&model=nova-3&language=multi&interim_results=true"
@@ -491,6 +598,7 @@ function heard(t, d) {
   }
   if (d.is_final) t.heard += alt.transcript + " ";
   $("input").value = t.heard + (d.is_final ? "" : alt.transcript); grow();
+  caption($("input").value, true);
   if (d.speech_final) turnEnded(t);
 }
 function turnEnded(t) {
@@ -653,6 +761,7 @@ async function send(text, how) {
       if (delta === null) { shown = ""; li.textContent = ""; return; }
       if (!shown) { li.className = "socrates"; li.textContent = ""; }
       shown += delta; li.textContent = shown; toBottom();
+      if (audio && talkOn) caption(shown);
     }, audio && ((r) => audio.record(r)));
     if (audio) audio.end();
     keep(res);
@@ -771,6 +880,9 @@ const warmVoice = () => { if (voiceOn && channel) voiceToken().catch(() => {}); 
 $("mic").addEventListener("pointerdown", warmVoice); $("input").addEventListener("focus", warmVoice);
 $("end").onclick = end;
 $("talk").onclick = () => (talkOn ? stopTalk() : startTalk());
+$("call-end").onclick = () => stopTalk();
+$("call-mute").onclick = () => mute(!muted);
+$("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
 $("save-pdf").onclick = () => {
