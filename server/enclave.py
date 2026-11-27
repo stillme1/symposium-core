@@ -19,6 +19,8 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "start", "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD"}
   {"type": "say", "text": "..."}   {"type": "summary"}   {"type": "explain"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
+  {"type": "resume", "blob": "...", ["user_key": b64]}   continue a dialogue after a restart (server/resume.py);
+             every reply that changes the dialogue carries "resume": the latest sealed copy, for the browser to keep
   {"type": "experience_view", "user_key": b64}
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
@@ -39,7 +41,7 @@ import threading
 import time
 from datetime import date
 
-from . import attestation, channel, netutil, vault, voice
+from . import attestation, channel, netutil, resume, vault, voice
 
 DEV = os.getenv("MIDWIFE_DEV") == "1"
 PORT = int(os.getenv("ENCLAVE_PORT", "5005"))
@@ -196,6 +198,26 @@ def handle_inner(st, m, user_id, stored, side):
         st["today"] = m.get("today")
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "voice": voice.available(),
                 "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en"))}
+    if t == "resume":
+        if st.get("session"):
+            return {"error": "already started"}
+        try:
+            user_key = _b64d(m.get("user_key")) or None
+            state = resume.open_(str(m.get("blob") or ""), STATE["master"], STATE["pack_sha256"], user_key,
+                                 user_id if user_key else None)
+            own = copy.deepcopy(STATE["own"]) if STATE["own"] else None
+            s = engine.Session.restore(STATE["pack"], own, state["session"])
+        except resume.ResumeError as e:
+            return _err(e)
+        except (ValueError, KeyError, TypeError):
+            return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
+        st["session"], st["today"] = s, state.get("today")
+        if s.user:
+            st["user_id"], st["user_key"] = user_id, user_key
+        # the visible conversation only (what the person was shown), so a reloaded page can show it again
+        return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "voice": voice.available(),
+                "speak_model": str(STATE["pack"].meta.get("voice", "flux-sean-en")),
+                "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
     if t == "keep_training":
         text = st.pop("training", None)
         if not text:
@@ -234,6 +256,19 @@ def handle_inner(st, m, user_id, stored, side):
         st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
+
+
+RESUMABLE = ("start", "resume", "say", "explain", "summary")
+
+
+def _resume_blob(st):
+    """The latest sealed copy of the dialogue, for the browser to keep (server/resume.py)."""
+    s = st.get("session")
+    if not s:
+        return None
+    user_key = st.get("user_key") if s.user else None
+    return resume.seal({"session": s.snapshot(), "today": st.get("today")}, STATE["master"], STATE["pack_sha256"],
+                       user_key, st.get("user_id") if user_key else None)
 
 
 def msg(req):
@@ -288,6 +323,8 @@ def msg(req):
             final = prev
         except RuntimeError as e:
             final = {"error": f"model unavailable: {e}"}
+        if inner.get("type") in RESUMABLE and "error" not in final:
+            final["resume"] = _resume_blob(st)
         st["seen"] = time.time()
         yield {**seal(k, {**final, "done": True}), **side}
     finally:

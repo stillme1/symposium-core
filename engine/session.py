@@ -519,6 +519,47 @@ class Session:
             entry["tension_check"] = "signal" if signal and gap < TENSION_EVERY else "scheduled"
             self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
 
+    # ------------------------------------------------------------ snapshot, to survive a restart
+    # Everything a dialogue needs to continue, as plain JSON. The pack and the character's own experience are not
+    # in it: they are the server's, and the caller checks the pack is the same one (server/resume.py).
+    SNAPSHOT_VERSION = 1
+    _FIELDS = ("history", "convo", "turn", "claims", "focus", "pain", "thread", "kept", "ledger", "log",
+               "nominations", "truncs", "overrules", "next_notes", "started", "explains", "flagged", "closed",
+               "tension_at", "tension", "user")
+
+    def snapshot(self):
+        """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
+        would. An unfinished critic is left out (after a restart, one turn goes without its notes); an unfinished
+        tension check is rescheduled for the next turn."""
+        with self._flock:
+            if self.pending_critic and self.pending_critic[1].done():
+                self._collect_critic()
+            state = {k: getattr(self, k) for k in self._FIELDS}
+            if self.pending_tension:
+                if self.pending_tension.done():
+                    state["tension"] = self.pending_tension.result() or self.tension
+                else:
+                    state["tension_at"] = self.turn - TENSION_EVERY
+            state["summed_at"] = getattr(self, "summed_at", None)
+            return json.loads(json.dumps({"v": self.SNAPSHOT_VERSION, **state}, ensure_ascii=False))
+
+    @classmethod
+    def restore(cls, pack, own_experience, state):
+        """The session a snapshot describes. ValueError if the snapshot isn't one this version understands."""
+        if not isinstance(state, dict) or state.get("v") != cls.SNAPSHOT_VERSION:
+            raise ValueError("unknown snapshot version")
+        s = cls(pack, own_experience, state.get("user"))
+        for k in cls._FIELDS:
+            if k != "user" and k in state:
+                setattr(s, k, state[k])
+        s.convo = [tuple(x) for x in s.convo]
+        s.ledger = [tuple(x) for x in s.ledger]
+        s.overrules = [tuple(x) for x in s.overrules]
+        s.next_notes = tuple(s.next_notes or (None, False))
+        if state.get("summed_at") is not None:
+            s.summed_at = state["summed_at"]
+        return s
+
     def strike(self, user, entry):
         """A flagged message: a warning each time; at the last strike a stronger model reviews them all.
         If it agrees, the conversation is closed; if not, the strikes are cleared."""

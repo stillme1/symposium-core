@@ -20,21 +20,27 @@ let explainOn = false;    // whether this character offers "Explain"
 let explainMore = true;
 
 // ---------------------------------------------------------------- 1. verify the server
+// Checks the server's signed document, fresh each time (also after a restart: a new enclave has a new key).
+async function attest() {
+  const nonce = MCrypto.rand(32);
+  const res = await hello(nonce);
+  if (res.error) throw new Error(res.error);
+  const dev = res.dev === true;
+  if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
+  const rootSha256 = dev ? res.dev_root_sha256 : Attest.AWS_ROOT_SHA256;
+  // Only the GitHub Pages copy can vouch for the public build list: any copy the server serves could carry a list
+  // the server wrote. So a server copy also accepts the server's own build (serverPcr0), but never shows green.
+  const publicCopy = location.hostname.endsWith(".github.io");
+  const expected = dev ? [res.dev_pcr0] : publicCopy ? C.expectedPcr0 : C.expectedPcr0.concat(C.serverPcr0 || []);
+  const out = await Attest.verifyAttestation(MCrypto.unb64(res.attestation), { expectedPcr0: expected, nonce, rootSha256 });
+  enclaveKey = out.publicKey;
+  return { out, dev, publicCopy };
+}
+
 async function verify() {
   const badge = $("badge");
   try {
-    const nonce = MCrypto.rand(32);
-    const res = await hello(nonce);
-    if (res.error) throw new Error(res.error);
-    const dev = res.dev === true;
-    if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
-    const rootSha256 = dev ? res.dev_root_sha256 : Attest.AWS_ROOT_SHA256;
-    // Only the GitHub Pages copy can vouch for the public build list: any copy the server serves could carry a list
-    // the server wrote. So a server copy also accepts the server's own build (serverPcr0), but never shows green.
-    const publicCopy = location.hostname.endsWith(".github.io");
-    const expected = dev ? [res.dev_pcr0] : publicCopy ? C.expectedPcr0 : C.expectedPcr0.concat(C.serverPcr0 || []);
-    const out = await Attest.verifyAttestation(MCrypto.unb64(res.attestation), { expectedPcr0: expected, nonce, rootSha256 });
-    enclaveKey = out.publicKey;
+    const { out, dev, publicCopy } = await attest();
     const verified = !dev && publicCopy;
     badge.className = "badge " + (verified ? "ok" : "warn");
     $("badge-text").textContent = dev ? "Dev mode: NOT private" : verified ? "Verified: operators can't read this" : "Not fully verified: use the GitHub page";
@@ -50,7 +56,7 @@ async function verify() {
       const dd = document.createElement("dd"); dd.textContent = v;
       $("proof-details").append(dt, dd);
     }
-    show("setup");
+    if (!(await resumeSaved())) show("setup");
   } catch (e) {
     if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "The server didn't wake up"; status("");
       $("proof-text").textContent = "It may still be starting. Try again in a minute."; show("retry"); show("proof"); return; }
@@ -316,23 +322,96 @@ function notice(text) {                    // from the service, not from the cha
 async function explainLast(btn) {
   btn.remove(); $("send").disabled = true; playing++; if (player) { player.pause(); player = null; }
   const li = addLine("…", "socrates thinking");
-  try { const r = await channel.send({ type: "explain" }); explainMore = r.explain === true; settle(li, r.reply); prefetch(r.reply); }
+  try { const r = await talk({ type: "explain" }); keep(r); explainMore = r.explain === true; settle(li, r.reply); prefetch(r.reply); }
   catch (e) { settle(li, `(Couldn't explain: ${e.message})`, "socrates thinking"); }
-  $("send").disabled = false; $("input").focus();
+  if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
+}
+
+// ---------------------------------------------------------------- surviving a server restart
+// After every exchange the enclave sends a sealed copy of the dialogue (server/resume.py). The page can't read or
+// change it; it only keeps it, and hands it back to a freshly verified enclave if the old one is gone. A dialogue
+// without a notebook is also kept in this tab's sessionStorage, so a reload can continue it. A notebook dialogue
+// isn't: its copy also needs the notebook's key, which the page keeps only in memory.
+const SAVED = "midwife-resume";
+let memoryChat = false, saved = null;      // saved: the latest sealed copy
+function keep(res) {
+  if (!res || !res.resume) return;
+  saved = res.resume;
+  if (!memoryChat) try { sessionStorage.setItem(SAVED, saved); } catch (e) { /* storage off: memory only */ }
+}
+function forget() { saved = null; try { sessionStorage.removeItem(SAVED); } catch (e) { /* nothing kept */ } }
+const RESTARTED = /unknown session|decrypt failed|cut off|not_configured|no response|enclave unreachable|not started/;
+const restarted = (e) => !e.code && (e instanceof TypeError || e.name === "TimeoutError" || RESTARTED.test(e.message));
+
+async function resumeOn(ch, blob) {
+  const msg = { type: "resume", blob };
+  if (memoryChat) msg.user_key = MCrypto.b64(me.key);
+  const res = await ch.send(msg);
+  channel = ch; keep(res); return res;
+}
+// Sends a message; if the server restarted, verifies the new enclave, continues the dialogue there, and sends again.
+async function talk(obj, onDelta) {
+  try { return await channel.send(obj, onDelta); }
+  catch (e) { if (!saved || !restarted(e)) throw e; }
+  status("The server restarted. Picking up where you left off…");
+  try { await attest(); }
+  catch (e) {                              // asleep: the copy is kept, to try again later; anything else is a failed proof
+    status("");
+    if (!e.asleep) { $("badge").className = "badge bad"; $("badge-text").textContent = "Not verified: don't use"; cantResume(e); }
+    throw e;
+  }
+  try { await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, memoryChat ? me.userId : null), saved); }
+  catch (e) { status(""); if (e.code) cantResume(e); throw e; }
+  status("");
+  if (onDelta) onDelta(null);              // a fresh attempt: drop what the lost one had shown
+  return channel.send(obj, onDelta);
+}
+// Honest and simple: say it couldn't continue, and offer a fresh start. What was said stays on screen to copy.
+function cantResume(e) {
+  forget();
+  notice(`This conversation couldn't be continued (${e.message}). What you wrote is still above, to copy.`);
+  const b = document.createElement("button"); b.textContent = "Start a fresh conversation"; b.className = "ghost";
+  b.onclick = () => { channel = null; show("chat", false); document.body.classList.remove("talking"); show("setup"); };
+  const li = document.createElement("li"); li.className = "notice"; li.append(b); $("log").append(li); toBottom(true);
+  $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true;
+}
+function ready(res) {
+  explainOn = res.explain === true;
+  voiceOn = res.voice === true && !!window.MediaRecorder; $("mic").hidden = !voiceOn;
+  if (/^[a-z0-9-]{3,60}$/.test(res.speak_model || "")) speakModel = res.speak_model;
+  if (voiceOn) voiceToken().catch(() => {});      // ready before the first press
+}
+// On load: a dialogue this tab was having (no notebook) continues. Returns true if it did.
+async function resumeSaved() {
+  let blob = null;
+  try { blob = sessionStorage.getItem(SAVED); } catch (e) { /* storage off */ }
+  if (!blob) return false;
+  memoryChat = false;
+  try {
+    const res = await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, null), blob);
+    show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
+    for (const [who, text] of res.log || []) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
+    ready(res);
+    if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; }
+    else $("input").focus();
+    return true;
+  } catch (e) {
+    forget(); status(`Your earlier conversation couldn't be continued (${e.message}). You can start a fresh one.`);
+    return false;
+  }
 }
 
 async function start(memory) {
   show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
+  forget(); memoryChat = memory;
+  $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
     const msg = { type: "start", memory, today: new Date().toLocaleDateString("en-CA") };
     if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
     const res = await channel.send(msg);
-    explainOn = res.explain === true;
-    voiceOn = res.voice === true && !!window.MediaRecorder; $("mic").hidden = !voiceOn;
-    if (/^[a-z0-9-]{3,60}$/.test(res.speak_model || "")) speakModel = res.speak_model;
-    if (voiceOn) voiceToken().catch(() => {});      // ready before the first press
+    keep(res); ready(res);
     if (memory) me.create = false;
     settle(wait, res.reply); $("input").focus();
   } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); }
@@ -351,25 +430,26 @@ async function say(ev) {
   let shown = "";
   try {
     explainMore = true; $("sum").disabled = false;
-    const res = await channel.send({ type: "say", text }, (delta) => {
+    const res = await talk({ type: "say", text }, (delta) => {
+      if (delta === null) { shown = ""; li.textContent = ""; return; }
       if (!shown) { li.className = "socrates"; li.textContent = ""; }
       shown += delta; li.textContent = shown; toBottom();
     });
-    settle(li, res.reply);
+    keep(res); settle(li, res.reply);
     if (voiced && voiceOn) speak(res.reply, li.querySelector(".speak"));   // voice in, voice out; the text is already there
     else prefetch(res.reply);
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; return; }
     const t = res.timing_ms;
     if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
-  } catch (e) { settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}. Try again.)`, "socrates thinking"); $("input").value = text; }
-  $("send").disabled = false; $("input").focus();
+  } catch (e) { settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking"); $("input").value = text; }
+  if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
 
 async function sumUp() {
   $("sum").disabled = true;                 // once per exchange; writing again re-enables it
   const wait = addLine("…", "socrates thinking");
-  try { const r = await channel.send({ type: "summary" }); if (r.reply) settle(wait, r.reply); else wait.remove(); }
+  try { const r = await talk({ type: "summary" }); keep(r); if (r.reply) settle(wait, r.reply); else wait.remove(); }
   catch (e) { settle(wait, e.message, "socrates thinking"); }
 }
 
@@ -377,8 +457,8 @@ async function sumUp() {
 async function end() {
   show("chat", false); show("ended"); document.body.classList.remove("talking"); status("Writing up today's page…"); mood("thinking");
   let res;
-  try { res = await channel.send({ type: "end" }); } catch (e) { mood(null); status(`Couldn't finish: ${e.message}`); return; }
-  mood(null);
+  try { res = await talk({ type: "end" }); } catch (e) { mood(null); status(`Couldn't finish: ${e.message}`); return; }
+  forget(); mood(null);
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
   show("page-box", !!res.page); $("page").textContent = res.page || "";

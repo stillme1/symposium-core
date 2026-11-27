@@ -29,6 +29,7 @@
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof, and Anthropic, whose AI reads your messages to answer them.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions it runs (above), so they can't change without the fingerprint changing.</li>
     <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
+    <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you use it, your browser sends your audio, and the replies read aloud, straight to Deepgram, which also sees your IP address. We opt out of Deepgram's model-improvement program.</li>
   </ul>
   <p class="small"><a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">How to check this yourself</a>.</p>
@@ -103,6 +104,6 @@
 <script src="config.js" integrity="sha384-+9lHjKm3z2FP+5ypY/upzVAlYzM3kIqiE16rTkf85fi0NAUJzkCaW5U6v3QbtZjo"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-qVMi+khskzQovedWexNYOb6YXGtOUWS9KfMfk9NJhR7rusfSXXgJS6oekHCoOBEJ"></script>
-<script src="app.js" integrity="sha384-AmjTSRKtRFOpp9T5z63rBPZeMvED+3H+j6I6bpXPboi+hBNBCMnMU8r/TIIaJaZw"></script>
+<script src="app.js" integrity="sha384-kr3XVpBOpGvkG7Ri74IAatwG621cjxJOk9QoCqRujKIW0TeGljkNZxvaMmtj6Z88"></script>
 </body>
 </html>
