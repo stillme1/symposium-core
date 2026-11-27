@@ -16,6 +16,6 @@ window.MIDWIFE_CONFIG = {
   wakeUrl: "https://hvp7gi4p3y36kkhvonfnrbpycm0igguk.lambda-url.ap-southeast-2.on.aws/",
   // PCR0s of enclave builds, as printed by the public build (.github/workflows/enclave.yml) and by the server's own
   // build. Only a build listed here can show green, and only on the GitHub Pages copy of this page.
-  expectedPcr0: ["1b4ba1396d35ccb3286ea5792871a427f821393cf3a3ac3403be83a7e30f7b9bf44bbf9fc71e2c5fb1659e3c44313471"],
+  expectedPcr0: ["ffa6b2fdaa4c294530bc522f8b2998e3cc3bd85bd74de0c69a372e254980b8f1008576a95f89808d5f391bf1a023108e"],
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };
