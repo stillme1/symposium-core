@@ -14,7 +14,7 @@ let enclaveKey = null, channel = null;
 // their name and passphrase. The host stores it under an id derived, separately, from the same two.
 let me = null;            // { userId, key, create }
 let unfound = null;       // the same, for a name + passphrase with no notebook, until the user chooses to create it
-let nbMode = null;        // "new" | "open"
+let nbMode = "open";      // a new name and passphrase are offered a fresh start
 let pageText = null, training = null;
 let explainOn = false;    // whether this character offers "Explain"
 let explainMore = true;
@@ -91,14 +91,6 @@ function packFingerprint(userData) {
 }
 
 // ---------------------------------------------------------------- 2. the notebook
-function openForm(mode) {
-  nbMode = mode;
-  $("exp-pass").autocomplete = mode === "new" ? "new-password" : "current-password";
-  $("exp-go").textContent = mode === "new" ? "Create" : "Open";
-  $("exp-error").textContent = ""; show("exp-create-instead", false);
-  show("exp-form");
-}
-
 async function expCall(msg) {             // one-off request about their experience, on its own channel
   const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
   return ch.send({ ...msg, user_key: MCrypto.b64(me.key) });
@@ -121,7 +113,7 @@ async function expGo() {
       if (e.code !== "no_notebook") throw e;
       status("");
       if (nbMode === "open") {
-        $("exp-error").textContent = "No notebook with that name and passphrase. Create a new one? (A typo in either looks the same, so check them first.)";
+        $("exp-error").textContent = "Nothing saved under that name and passphrase yet. New here? Start fresh. (If you've been here before, check for a typo first.)";
         unfound = { ...me, create: true }; me = null; show("exp-create-instead"); return;
       }
       me.create = true;
@@ -506,8 +498,6 @@ $("retry").onclick = () => location.reload();
 $("badge").onclick = () => show("proof", $("proof").hidden);
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => show(b.dataset.close, false); });
 $("no-memory").onclick = () => start(false);
-$("new-exp").onclick = () => openForm("new");
-$("open-exp").onclick = () => openForm("open");
 $("exp-go").onclick = expGo;
 $("exp-create-instead").onclick = () => { me = unfound; unfound = null; $("exp-error").textContent = ""; notebookReady(); };
 $("exp-view").onclick = viewExperience;
