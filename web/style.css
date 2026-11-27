@@ -130,7 +130,9 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .composer textarea { margin: 0; border: none; background: transparent; padding: 10px 0; resize: none; max-height: 40vh; box-shadow: none; font: 16px/1.5 var(--sans); }
 .composer textarea:focus { box-shadow: none; }
 #mic { width: 44px; height: 44px; padding: 0; flex: none; display: grid; place-items: center; color: var(--gold); background: transparent; border: 1px solid rgba(246,197,107,.3); box-shadow: none; }
-#mic.on { background: rgba(255,90,90,.25); border-color: rgba(255,90,90,.7); animation: breathe 1.4s ease-in-out infinite; }
+#mic.on { width: auto; padding: 0 14px; color: #fff; background: rgba(255,90,90,.25); border-color: rgba(255,90,90,.7); animation: breathe 1.4s ease-in-out infinite; }
+#mic .stop { display: none; align-items: center; gap: 6px; font: 600 .85rem var(--sans); }
+#mic.on .stop { display: inline-flex; } #mic.on .mic-ico { display: none; }
 #log .acts { display: flex; gap: 8px; margin-top: 8px; }
 #log .acts .explain { margin-top: 0; }
 #log .speak { display: grid; place-items: center; padding: 4px 10px; font: 600 .72rem var(--sans); color: var(--gold); background: rgba(246,197,107,.08); border: 1px solid rgba(246,197,107,.3); box-shadow: none; }

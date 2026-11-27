@@ -284,7 +284,7 @@ let mic = null;                              // {ws, rec, stream, base, done, li
 async function dictate() {
   if (mic) { stopDictation(true); return; }
   stopSpeaking();
-  $("mic").classList.add("on");                   // show it's listening at once
+  $("mic").classList.add("on"); $("mic").setAttribute("aria-label", "Stop listening");   // show it's listening at once
   try {
     // Recording starts the moment the mic is ready, before the connection to Deepgram is open: what is said in that
     // gap is held and sent first, so the first words aren't lost.
@@ -313,12 +313,12 @@ async function dictate() {
     ws.onclose = () => { m.live = false; if (mic === m) stopDictation(false); };
   } catch (e) {
     if (mic) { try { mic.stream.getTracks().forEach((t) => t.stop()); } catch (_) { /* gone */ } }
-    mic = null; $("mic").classList.remove("on"); status(`Microphone: ${e.message}`);
+    mic = null; $("mic").classList.remove("on"); $("mic").setAttribute("aria-label", "Speak instead of typing"); status(`Microphone: ${e.message}`);
   }
 }
 // tail: keep writing the last words that are still on their way (the mic button); false when the message is sent.
 function stopDictation(tail) {
-  const m = mic; mic = null; $("mic").classList.remove("on");
+  const m = mic; mic = null; $("mic").classList.remove("on"); $("mic").setAttribute("aria-label", "Speak instead of typing");
   if (!m) return;
   m.live = !!tail; tailing = tail ? m : null;
   try { if (m.rec.state !== "inactive") m.rec.stop(); } catch (e) { /* already stopped */ }
