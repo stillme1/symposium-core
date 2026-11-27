@@ -9,7 +9,7 @@ const status = (t) => { $("status").textContent = t || ""; };
 // The characters on offer (web/config.js); the first is the default. ?c=<id> picks one.
 const CHARS = C.characters && C.characters.length ? C.characters : [{ id: "midwife", name: C.name || "Midwife" }];
 let char = CHARS.find((c) => c.id === new URLSearchParams(location.search).get("c")) || CHARS[0];
-let NAME = char.short || char.name;           // the character's display name
+let NAME = char.name;           // the character's display name
 const isDefault = () => char.id === CHARS[0].id;
 const mood = (m) => { document.body.classList.toggle("thinking", m === "thinking"); };
 
@@ -108,7 +108,7 @@ function packFingerprints(userData) {
 
 // ---------------------------------------------------------------- the character
 function pickChar(id) {
-  char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.short || char.name;
+  char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
   document.title = NAME; $("title").textContent = NAME;
   if (char.blurb) $("blurb").textContent = char.blurb;
   document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
@@ -125,7 +125,6 @@ function buildChooser() {
       if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); $("exp-error").textContent = ""; }
     };
     l.append(r, " " + c.name);
-    if (c.note) { const n = document.createElement("small"); n.textContent = `(${c.note})`; l.append(" ", n); }
     $("who").append(l);
   }
 }

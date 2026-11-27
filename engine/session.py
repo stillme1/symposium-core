@@ -12,8 +12,6 @@ Each turn:
   4. In the background: the READER (claims, focus, thread, tension) and the CRITIC (who must quote the
      exact phrase for every issue; issues without a real quote are dropped by code). Their
      findings shape the next reply.
-  4b. ROUTER (when the pack has one, engine/router.py): the reader also names the nearest core premise; the next
-     turn's private context says whether the talk is in a core region, and which.
   5. TENSION CHECK: every 10 exchanges, or earlier when the reader quotes two of the person's own lines
      that pull apart (both checked verbatim by code; at most once per 5), a strong model reads the whole
      conversation blind and may suggest a tension to explore. It lands in a later turn's private context.
@@ -33,7 +31,6 @@ from datetime import date
 import llm
 from . import composer
 from . import experience as X
-from . import router
 
 PERSONA_MODEL = os.getenv("PERSONA_MODEL", "claude-sonnet-5-5")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-haiku-5-5")
@@ -140,16 +137,14 @@ def run_review(pack, flagged):
         return False
 
 
-def run_reader(pack, claims, focus, convo, user, principles="", tree=None):
+def run_reader(pack, claims, focus, convo, user, principles=""):
     """One cheap call on each message: track the person's claims; watch the thread (was recent agreement
-    earned or polite; what is settled; what is open next); and quote any tension between their own lines.
-    With a router tree, it also names the nearest core premise ("nearest": (id, confidence) or None)."""
-    keep = {"claims": claims, "focus": focus, "thread": "", "tension": [], "nearest": None, "ok": False}
+    earned or polite; what is settled; what is open next); and quote any tension between their own lines."""
+    keep = {"claims": claims, "focus": focus, "thread": "", "tension": [], "ok": False}
     if not pack.has("reader"):
         return keep
-    fixed = pack.text("reader") + (router.reader_addendum(tree) if tree else "")
     try:
-        out = ask(READER_MODEL, _fixed(fixed),     # every turn: its fixed prompt is cached
+        out = ask(READER_MODEL, _fixed(pack.text("reader")),     # every turn: its fixed prompt is cached
                   f"CURRENT CLAIMS:\n{json.dumps({'claims': claims, 'focus': focus})}\n\n"
                   + (f"THE AI'S PRINCIPLES (numbered):\n{principles}\n\n" if principles else "") +
                   f"RECENT DIALOGUE:\n{transcript(convo, 20)}\n\nUSER'S LATEST MESSAGE:\n{user}", CAPS["reader"])
@@ -161,8 +156,7 @@ def run_reader(pack, claims, focus, convo, user, principles="", tree=None):
         f = f if any(c["id"] == f and c["status"] == "open" for c in new) else None
         return {"claims": new, "focus": f,
                 "thread": str(data.get("thread") or "").strip()[:400],
-                "tension": [str(q) for q in (data.get("tension") or []) if isinstance(q, str)][:2],
-                "nearest": router.parse_nearest(data, tree["by_id"]) if tree else None, "ok": True}
+                "tension": [str(q) for q in (data.get("tension") or []) if isinstance(q, str)][:2], "ok": True}
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return keep
 
@@ -400,7 +394,6 @@ class Session:
         self._flock = threading.Lock()   # the critic runs in the background; collecting its result is guarded
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
-        self.tree, self.route = router.tree(pack), None    # the router (engine/router.py): premise id routed to, or None
 
     def system(self):
         return composer.system(self.pack, self.context)
@@ -432,11 +425,6 @@ class Session:
     def persona_content(self, user, reader, notes=None, hard=False):
         return composer.turn(self.pack, user, reader, claims_block, notes, hard)
 
-    def take_route(self, reader, convo, user):
-        """The router's pick from this message's reader, for the next turn. A failed reader keeps the last one."""
-        if self.tree and reader.get("ok"):
-            self.route = router.decide(self.tree, reader, convo, user)
-
     def note_overrule(self, turn, reason, after_notes):
         self.overrules.append((turn, reason))
         print(f"[OVERRULE turn {turn}{'' if after_notes else ' (no notes were sent)'}: {reason}]", file=sys.stderr)
@@ -466,21 +454,19 @@ class Session:
         t0 = time.monotonic()
         convo_before = self.convo[:]
         f_read = pool.submit(run_reader, self.pack, self.claims, self.focus, convo_before, user,
-                             self.principles, self.tree)
+                             self.principles)
         f_guard = pool.submit(run_guard, self.pack, convo_before, user)
         notes, hard = self.collect_critic()
         self.next_notes = (None, False)
         if self.pending_tension and self.pending_tension.done():     # never waits: a late check lands a turn later
             self.tension, self.pending_tension = self.pending_tension.result(), None
         known = {"claims": self.claims, "focus": self.focus, "thread": self.thread,
-                 "tension": self.tension, "route": router.note(self.pack, self.tree, self.route) if self.tree else ""}
+                 "tension": self.tension}
         if self.tension:
             entry_tension, self.tension = True, ""
         else:
             entry_tension = False
         entry = {"turn": turn, "attempts": [], "outcome": "", "notes_sent": bool(notes), "tension_sent": entry_tension}
-        if self.tree:
-            entry["route"] = self.route or "none"
         timing = entry["timing_ms"] = {}
         stream = PersonaStream(self.system(), _cached(self.history, [
             {"role": "user", "content": self.persona_content(user, known, notes, hard)}]))
@@ -537,7 +523,6 @@ class Session:
                 self.note_overrule(turn, val, bool(notes))
         self.claims, self.focus = reader["claims"], reader["focus"]
         self.thread = reader.get("thread", "")
-        self.take_route(reader, convo_before, user)
         self.history += [{"role": "user", "content": user}, {"role": "assistant", "content": raw}]
         self.convo += [(turn, "User", user), (turn, self.name, public)]
         entry["sent"] = public
@@ -560,7 +545,7 @@ class Session:
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "claims", "focus", "thread", "kept", "ledger", "log",
                "nominations", "truncs", "overrules", "next_notes", "started", "explains", "flagged", "closed",
-               "tension_at", "tension", "route", "user")
+               "tension_at", "tension", "user")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn

@@ -8,7 +8,7 @@ Each part's meaning and order are explicit here:
                   experience can instead go only to the helpers that check the persona: "in_persona": false)
   messages:       the dialogue so far; the end of it is a cache breakpoint (session._cached), so each turn
                   reads the earlier turns from the cache
-  last message:   [PRIVATE CONTEXT] (claims, thread, tension, route, critic notes) + the user's message. It
+  last message:   [PRIVATE CONTEXT] (claims, thread, tension, critic notes) + the user's message. It
                   changes every turn and is never kept in the history, so it sits after the breakpoint.
 """
 from . import experience as X
@@ -60,7 +60,7 @@ def system(pack, experience):
 def turn(pack, user_message, reader, claims_block, notes=None, hard=False):
     """The last message: private context, then what the user said."""
     ctx = []
-    shown = set(pack.meta.get("private_context", ["claims", "thread", "tension", "route", "notes"]))   # which the persona sees
+    shown = set(pack.meta.get("private_context", ["claims", "thread", "tension", "notes"]))   # which the persona sees
     cb = claims_block(reader["claims"], reader["focus"]) if "claims" in shown else ""
     if cb:
         ctx.append(cb)
@@ -68,8 +68,6 @@ def turn(pack, user_message, reader, claims_block, notes=None, hard=False):
         ctx.append(f"THREAD: {reader['thread']}")
     if reader.get("tension") and "tension" in shown:
         ctx.append(f"TENSION: {reader['tension']}")
-    if reader.get("route") and "route" in shown:            # the router's note (engine/router.py)
-        ctx.append(f"ROUTE: {reader['route']}")
     if notes and "notes" in shown:
         ctx.append(f"CRITIC NOTES ON YOUR PREVIOUS REPLY{' (HARD)' if hard else ''}:\n{notes}")
     msg = ("[PRIVATE CONTEXT]\n" + "\n\n".join(ctx) + "\n[/PRIVATE CONTEXT]\n\n" if ctx else "") + user_message

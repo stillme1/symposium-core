@@ -44,7 +44,7 @@ sealed files it can't open, and training texts a user explicitly chose to give (
 releases exactly that text).
 
 ## What's here
-- `engine/`: `composer.py` (assembles self + experience + the dialogue), `experience.py` (layered experience: nominations every N exchanges, a cache, pages, layers, and an archive of every nomination with its outcome), `pack.py`, `router.py` (optional: tells a character whether the talk is in one of its core premise regions), and the dialogue (streaming; critic after sending, which must quote its evidence; stream filter and promise ledger; crisis backstop).
+- `engine/`: `composer.py` (assembles self + experience + the dialogue), `experience.py` (layered experience: nominations every N exchanges, a cache, pages, layers, and an archive of every nomination with its outcome), `pack.py`, and the dialogue (streaming; critic after sending, which must quote its evidence; stream filter and promise ledger; crisis backstop).
 - `server/`: the enclave service (`enclave.py`): attestation, end-to-end encryption (`channel.py`), sealing users' experience with two keys (`vault.py`), the only network routes out (`netutil.py`: Anthropic and Deepgram), voice tokens (`voice.py`).
 - `llm.py`: the Anthropic API, plain HTTPS. Each role names a Claude model id. A `.env` next to it is read if present.
 - `enclave/`: the reproducible enclave image. `deploy/`: what it proves, how to build it reproducibly and how to verify it; the vsock proxy allowlist.
