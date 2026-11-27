@@ -19,6 +19,6 @@ RUN --mount=type=secret,id=pip_cert,required=false \
 # ENV PERSONA_MODEL=claude-sonnet-5-5 GUARD_MODEL=claude-haiku-5-5
 COPY --chmod=644 llm.py /app/
 COPY --chmod=644 engine/__init__.py engine/pack.py engine/experience.py engine/composer.py engine/session.py /app/engine/
-COPY --chmod=644 server/__init__.py server/attestation.py server/cbor.py server/channel.py server/enclave.py server/netutil.py server/resume.py server/vault.py server/voice.py server/aws_nitro_root_g1.pem /app/server/
+COPY --chmod=644 server/__init__.py server/attestation.py server/cbor.py server/channel.py server/enclave.py server/netutil.py server/resume.py server/tts.py server/vault.py server/voice.py server/aws_nitro_root_g1.pem /app/server/
 # The enclave's init ignores PATH, WORKDIR and ENV: full path, and the app folder set explicitly.
 CMD ["/usr/local/bin/python3", "-u", "-c", "import os, sys, runpy; os.chdir('/app'); sys.path.insert(0, '/app'); runpy.run_module('server.enclave', run_name='__main__')"]

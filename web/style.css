@@ -142,6 +142,12 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 #log .speak.on { background: rgba(246,197,107,.25); }
 #send { width: 44px; height: 44px; padding: 0; font-size: 1.2rem; flex: none; }
 .actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: 10px 4px 0; gap: 0 10px; }
+#talk.on { color: #fff; }
+.talk-bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0 8px 6px; }
+#talk-state { color: var(--gold); font-weight: 600; }
+#talk-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+body[data-talk="listening"] #talk-state::before { animation: breathe 1.4s ease-in-out infinite; }
+body[data-talk="speaking"] #talk-state { color: #fff; }
 body.thinking .mark { animation-duration: 1.2s; box-shadow: 0 0 30px rgba(255,122,156,.9); }
 body.thinking .a1, body.thinking .a2 { opacity: .6; transition: opacity 1s; }
 
