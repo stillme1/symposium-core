@@ -24,9 +24,7 @@ async function verify() {
   const badge = $("badge");
   try {
     const nonce = MCrypto.rand(32);
-    const r = await fetch(C.apiBase + "/api/hello", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nonce: MCrypto.b64(nonce) }) });
-    const res = await r.json();
+    const res = await hello(nonce);
     if (res.error) throw new Error(res.error);
     const dev = res.dev === true;
     if (dev && !C.allowDev) throw new Error("the server is in dev mode (not an enclave)");
@@ -54,11 +52,30 @@ async function verify() {
     }
     show("setup");
   } catch (e) {
+    if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "The server didn't wake up"; status("");
+      $("proof-text").textContent = "It may still be starting. Try again in a minute."; show("retry"); show("proof"); return; }
     badge.className = "badge bad";
     $("badge-text").textContent = "Not verified: don't use";
     $("proof-text").textContent = `This server could NOT prove it runs the published code in an enclave (${e.name}: ${e.message}). Don't talk to it.`;
     show("proof");
   }
+}
+
+const helloOnce = (nonce) => fetch(C.apiBase + "/api/hello", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ nonce: MCrypto.b64(nonce) }), signal: AbortSignal.timeout(10000) }).then((r) => r.json());
+
+// The server stops itself when nobody has talked for a while. If it can't be reached at all, wake it and wait.
+async function hello(nonce) {
+  try { return await helloOnce(nonce); }
+  catch (e) { if (!C.wakeUrl || !(e instanceof TypeError || e.name === "TimeoutError")) throw e; }
+  const start = Date.now();
+  while (Date.now() - start < 300000) {
+    status(`Waking the server up, about 2 minutes… ${Math.round((Date.now() - start) / 1000)} s`);
+    fetch(C.wakeUrl, { method: "POST" }).catch(() => {});   // again each time: a server still stopping can't start yet
+    await new Promise((ok) => setTimeout(ok, 10000));
+    try { const res = await helloOnce(nonce); status(""); return res; } catch (e) { /* not up yet */ }
+  }
+  throw Object.assign(new Error("the server didn't wake up"), { asleep: true });
 }
 
 // The enclave puts the SHA-256 of the private instructions (the character pack) it runs into the signed document.
@@ -387,6 +404,7 @@ function download(name, text, type = "text/markdown") {
 }
 
 // ---------------------------------------------------------------- wiring
+$("retry").onclick = () => location.reload();
 $("badge").onclick = () => show("proof", $("proof").hidden);
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => show(b.dataset.close, false); });
 $("no-memory").onclick = () => start(false);
