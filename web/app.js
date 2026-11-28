@@ -338,7 +338,7 @@ function audioFor(text) {
 function prefetch(text) { if (speakOn && speakerUsed && text) audioFor(text); }
 
 const player = new Audio();                  // one element, reused: a phone lets a page play once a tap has started it
-const VOICE_RATE = 1.1;                      // a touch faster: the generative voice sometimes drags (pitch is kept)
+const VOICE_RATE = 1;                        // the voice at its own pace (1.1 sounded unreal)
 player.defaultPlaybackRate = VOICE_RATE; player.preservesPitch = true;
 let playing = 0, stopPlay = null;            // playing: bumped to stop whatever is playing
 function playOne(url) {
