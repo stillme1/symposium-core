@@ -17,7 +17,7 @@ window.MIDWIFE_CONFIG = {
   // is published only if the public build (.github/workflows/enclave.yml) reproduced and attested every one of them
   // from that commit (.github/workflows/pages.yml, tools/verify_builds.py).
   builds: [
-    { pcr0: "e79cae0c95ecbc5c349dc056be94364ca0346dafcbfb3fe97cbf8760527a6140e0b323521bcc549297ccbeb9c521d5ee", commit: "10b81755434f086e80054cbe6c7416400afa7c32" },
+    { pcr0: "5864ef90a128cda9a2bae60fd06a0eef623e26e97931f9c67dcd5e9ec81d7386af223b87171062b0efee675c0c6b6b8b", commit: "c35a8a7a2e170afe69fb1b00f341613db3d62905" },
   ],
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };
