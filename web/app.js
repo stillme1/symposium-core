@@ -905,6 +905,23 @@ talkBtn.addEventListener("pointerup", () => {
 });
 talkBtn.addEventListener("pointercancel", () => { if (rec && !rec.locked) pressEnd(); });
 talkBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+// On a keyboard, Space works like the circle: hold to talk, a quick tap locks, a second tap sends. Not while typing.
+const spaceTalks = (e) => e.code === "Space" && talkOn && !e.target.closest("textarea, input, [contenteditable]")
+  && (!$("call").classList.contains("mini") || document.activeElement !== $("input"));
+document.addEventListener("keydown", (e) => {
+  if (!spaceTalks(e)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (rec && rec.locked) { pressEnd(); return; }
+  downAt = Date.now(); pressStart();
+});
+document.addEventListener("keyup", (e) => {
+  if (!spaceTalks(e)) return;
+  e.preventDefault();
+  if (!rec || rec.locked) return;
+  if (Date.now() - downAt < TAP_MS) { rec.locked = true; talkState("locked"); return; }
+  pressEnd();
+});
 $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
