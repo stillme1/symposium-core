@@ -195,7 +195,7 @@ def run_critic(pack, earlier, user, reply):
         return ""
     prior = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(earlier[-10:])) or "(none)"
     try:
-        out = ask(CRITIC_MODEL, _fixed(pack.text("critic")),
+        out = ask((pack.meta.get("critic") or {}).get("model") or CRITIC_MODEL, _fixed(pack.text("critic")),
                   f"EARLIER REPLIES (for repetition only):\n{prior}\n\nTHE PERSON'S LATEST MESSAGE:\n{user}\n\n"
                   f"THE REPLY:\n{reply}", CAPS["reader"]).strip()
     except RuntimeError:

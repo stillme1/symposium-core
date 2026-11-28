@@ -7,8 +7,6 @@ window.MIDWIFE_CONFIG = {
       blurb: "Midwife asks questions to help you see what you think, and why." },
     { id: "zarathustra", name: "Zarathustra",
       blurb: "Zarathustra dares you to make the values you live by your own." },
-    { id: "v3", name: "Socrates", hidden: true,  // the early one-prompt version, kept to compare against: ?c=v3 only
-      blurb: "The early version: one prompt and a reviewer, kept for comparison." },
   ],
   apiBase: "https://15-135-6-65.sslip.io",      // the server (host relay); "" = the origin that served the page
   // The server sleeps when idle; if it doesn't answer, the page POSTs here to start it ("" = no waking)
