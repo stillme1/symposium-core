@@ -29,6 +29,7 @@ MAX_CALL = 3000             # Polly's limit on billed characters per SynthesizeS
 SESSION_CAP = 20000         # characters spoken per conversation (generative: about $30 per million, so about $0.60)
 AUDIO_CHUNK = 48000         # raw bytes per record: its base64 fills the 64 KiB padding bucket (server/channel.py)
 FIRST_MIN = 20              # in Talk mode, the first sentence is spoken alone once it is at least this long
+NEXT_MIN = 25               # later sentences go to Polly one by one as they're written (shorter ones join the next)
 STREAM_CHUNK = 8192         # in Talk mode, audio is passed on as Polly sends it, in pieces of at most this many bytes
 
 _creds, _lock = {}, threading.Lock()
@@ -181,8 +182,8 @@ def first_sentence(text):
 
 def speak_stream(deltas, final_text, voice, budget):
     """Talk mode: passes the reply's records through, and adds its audio as it is made. The first sentence goes to
-    Polly as soon as it has streamed, and the rest of the reply as one second call once the reply is complete, so the
-    voice joins once. Each part's audio is passed on piece by piece as Polly sends it ({"audio", "seg", "end": False}
+    Polly as soon as it has streamed, and each later sentence as soon as it is written, so the next is ready before
+    the last one ends. Each part's audio is passed on piece by piece as Polly sends it ({"audio", "seg", "end": False}
     ..., then {"audio": "", "seg", "end": True}), so the page can start playing before a part is whole.
     deltas: the reply's records ({"delta"} ..., then the final one); final_text(final) -> the text as sent.
     The reply is read on a thread of its own, so audio is never held back waiting for the model's next words."""
@@ -204,29 +205,42 @@ def speak_stream(deltas, final_text, voice, budget):
         pool.submit(speak, seg, text)
 
     def read():
-        acc, first, failed, jobs, final = "", None, False, 0, None
+        acc, said, failed, jobs, final = "", 0, False, 0, None   # said: how much of acc has gone to Polly
+
+        def next_piece(text, start_at, min_len):
+            """The next complete sentence(s) after start_at, at least min_len long, followed by more text; or None."""
+            for m in re.finditer(r"[.!?…][\"')\]]*\s", text[start_at:]):
+                if m.end() >= min_len:
+                    return start_at + m.end()
+            return None
         try:
             for rec in deltas:
                 if "delta" not in rec:
                     final = rec
                     break
                 out.put(rec)
-                if first is None and not failed:
-                    acc += rec["delta"]
-                    first = first_sentence(acc)
-                    if first:
-                        try:
-                            start(0, first)
-                            jobs += 1
-                        except RuntimeError as e:
-                            failed = True
-                            out.put({"speak_error": str(e)})
+                if failed:
+                    continue
+                acc += rec["delta"]
+                while True:                          # each sentence goes to Polly the moment it's written
+                    end = next_piece(acc, said, FIRST_MIN if jobs == 0 else NEXT_MIN)
+                    if end is None:
+                        break
+                    try:
+                        start(jobs, acc[said:end].strip())
+                        jobs += 1
+                        said = end
+                    except RuntimeError as e:
+                        failed = True
+                        out.put({"speak_error": str(e)})
+                        break
             text = final_text(final).strip() if final is not None else ""
             if text and not failed:
-                rest = text[len(first):].strip() if first and text.startswith(first) else text
+                prefix = acc[:said].strip()
+                rest = text[len(prefix):].strip() if text.startswith(prefix) else ("" if jobs else text)
                 if rest:
                     try:
-                        start(1 if jobs else 0, rest)
+                        start(jobs, rest)
                         jobs += 1
                     except RuntimeError as e:
                         out.put({"speak_error": str(e)})
