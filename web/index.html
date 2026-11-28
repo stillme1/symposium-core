@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07060f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Midwife</title>
-<link href="style.css" integrity="sha384-NrHCx+orkcKu/9yY21PJjR1Q4LsUnJgc114sX9LXcBgG8TlJKoaWkLO+zzpP7R7R" rel="stylesheet">
+<link href="style.css" integrity="sha384-9VCj6O0vcx9XKos0bOlQR1oldilKo4jKrLIQojSqMc4m4uJNIuZ5f8T75lTuomM+" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -107,12 +107,11 @@
 </main>
 <div id="call" class="call" role="dialog" aria-label="Voice call" hidden>
   <p class="call-top"><span class="cname">Midwife</span> <span id="call-time"></span></p>
-  <div class="orb call-orb" aria-hidden="true"><div class="orb-ring"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div><div class="orb-core"></div></div>
+  <button type="button" id="call-talk" class="orb call-orb" aria-label="Hold to talk"><span class="orb-ring"></span><span class="orb-ring r2"></span><span class="orb-ring r3"></span><span class="orb-core"></span></button>
   <p id="talk-state" aria-live="polite"></p>
   <p id="call-caption" class="call-caption"></p>
-  <p class="small call-hint">Keep the screen on: a locked phone stops the microphone.</p>
+  <p class="small call-hint">Hold the circle to talk, or tap it once for a long thought and tap again to send. Keep the screen on.</p>
   <div class="call-buttons">
-    <button type="button" id="call-mute" class="round" aria-pressed="false" aria-label="Mute"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
     <button type="button" id="call-end" class="round end" aria-label="End the call"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 9c-3.3 0-6.3.9-8.6 2.4-.6.4-.9 1.1-.8 1.8l.4 2c.1.7.8 1.2 1.5 1.1l3-.5c.7-.1 1.2-.7 1.2-1.4v-1.6c1.4-.4 3.2-.4 4.6 0v1.6c0 .7.5 1.3 1.2 1.4l3 .5c.7.1 1.4-.4 1.5-1.1l.4-2c.1-.7-.2-1.4-.8-1.8C18.3 9.9 15.3 9 12 9z"/></svg></button>
     <button type="button" id="call-chat" class="round" aria-pressed="false" aria-label="Show the chat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
   </div>
@@ -129,6 +128,6 @@
 <script src="config.js" integrity="sha384-U6XJVqQoZdydlSTDZaH+2X78Nw6xLy9fwclTw12IHlrLzdHje5HRlt18t77XC2wl"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-2k2nzvDne4ZGFTDLvbDnatj5E1BTvUXRL7E2C4RQ1MKuwB1uBHHRU/xV0+wv2DZL"></script>
-<script src="app.js" integrity="sha384-oDRwuMJvq5aoQAm2a/zy64ZzDXgIPIp0in6a2Db1AOZwcdEyq9ptHPgGdiz9GB5S"></script>
+<script src="app.js" integrity="sha384-+BK/NzI3o+/veJco0TJAxaSoqw+stOp9S6T0UbsPRBdREZe8CuqNctFXwMZNo/aJ"></script>
 </body>
 </html>

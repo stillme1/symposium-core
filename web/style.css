@@ -148,9 +148,11 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .call { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); text-align: center; background: radial-gradient(120% 90% at 50% 110%, #1a1036, #07060f 60%); animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
 .call-top { margin: 0; font: 600 .8rem var(--sans); letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
 #call-time { letter-spacing: .05em; color: var(--faint); margin-left: 8px; font-variant-numeric: tabular-nums; }
-.call-orb { width: min(56vw, 240px); height: min(56vw, 240px); margin: 4vh auto 2vh; }
+.call-orb { width: min(56vw, 240px); height: min(56vw, 240px); margin: 4vh auto 2vh; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.call-orb span { display: block; pointer-events: none; }
+body[data-talk="recording"] .call .orb-core, body[data-talk="locked"] .call .orb-core { inset: 18%; filter: hue-rotate(160deg) brightness(1.15); animation: breathe .8s ease-in-out infinite; }
 .call .orb-core { transition: inset .5s, filter .5s; }
-body[data-talk="listening"] .call .orb-core { inset: 30%; animation-duration: 2.4s; }
+body[data-talk="idle"] .call .orb-core { inset: 30%; animation-duration: 2.4s; }
 body[data-talk="thinking"] .call .orb-core { inset: 32%; animation: breathe 1s ease-in-out infinite; filter: hue-rotate(-25deg) brightness(1.1); }
 body[data-talk="speaking"] .call .orb-core { inset: 22%; animation: breathe .7s ease-in-out infinite; }
 body[data-talk="thinking"] .call .orb-ring, body[data-talk="speaking"] .call .orb-ring { animation-duration: 2s; }
@@ -158,7 +160,7 @@ body[data-talk="thinking"] .call .orb-ring, body[data-talk="speaking"] .call .or
 body[data-talk="speaking"] #talk-state { color: #fff; }
 body[data-talk="thinking"] #talk-state::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
 @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
-.call-caption { margin: 0; max-width: 32em; min-height: 4.8em; color: var(--ink); font-size: 1.05rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.call-caption { margin: 0; max-width: 32em; min-height: 4.8em; color: var(--ink); font-size: 1.05rem; line-height: 1.5; }
 .call-caption.heard { color: var(--muted); font-style: italic; }
 .call-hint { margin: 0; }
 .call-buttons { display: flex; gap: 22px; margin-top: 3vh; }
