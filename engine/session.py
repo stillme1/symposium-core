@@ -625,12 +625,13 @@ class Session:
         return [(f"User: {users[t]}\n{self.name}: {txt}", 1) for t, w, txt in self.convo if w == self.name and t in users]
 
     def takeaway(self):
-        """Today's page, from what they asked to keep."""
-        if not self.kept or not self.pack.has("takeaway"):
+        """Today's page, from what they asked to keep and where they landed (the character's prompt says what)."""
+        if not self.pack.has("takeaway") or not (self.kept or self.user_messages()):
             return None
         text = ask(EXPERIENCE_MODEL, self.pack.text("takeaway"),
-                   "NOTES:\n" + "\n".join(f"- {n}" for n in self.kept) +
-                   "\n\nEVERYTHING THEY WROTE:\n" + "\n".join(self.user_messages()), CAPS["takeaway"]).strip()
+                   "NOTES:\n" + ("\n".join(f"- {n}" for n in self.kept) or "(none)") +
+                   "\n\nTHE DIALOGUE:\n" + "\n".join(f"{'User' if w == 'User' else 'AI'}: {t}" for _, w, t in self.convo),
+                   CAPS["takeaway"]).strip()
         return None if text == "NOTHING" else text
 
     def updated_user(self, today=None):
