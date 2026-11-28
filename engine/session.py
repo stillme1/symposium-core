@@ -37,6 +37,7 @@ from . import experience as X
 
 PERSONA_MODEL = os.getenv("PERSONA_MODEL", "claude-sonnet-5-5")
 READER_MODEL = os.getenv("READER_MODEL", "claude-haiku-5-5")
+CRITIC_MODEL = os.getenv("CRITIC_MODEL", "claude-haiku-5-5")     # reviews each reply, if the pack has a critic
 GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look at every message
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")    # default; a pack may name another (tension())
@@ -79,7 +80,7 @@ PROMISE_IMPOSSIBLE = re.compile(
 
 def roles():
     return {"persona": PERSONA_MODEL, "reader": READER_MODEL, "experience": EXPERIENCE_MODEL,
-            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL}
+            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL, "critic": CRITIC_MODEL}
 
 
 def check_keys(extra=()):
@@ -184,6 +185,22 @@ def run_reader(pack, convo, user):
         return [str(q) for q in (_json(out).get("tension") or []) if isinstance(q, str)][:2]
     except (RuntimeError, AttributeError, ValueError, KeyError, TypeError):
         return []
+
+
+def run_critic(pack, earlier, user, reply):
+    """A fresh reviewer per reply, if the pack has a "critic" prompt: it sees only that prompt, the character's last
+    10 replies (for repetition), the person's latest message and the reply. Its notes, when its first line says
+    VERDICT: REVISE, reach the persona as a "REVIEW:" note on the next turn. Returns them, or "" (also on failure)."""
+    if not pack.has("critic"):
+        return ""
+    prior = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(earlier[-10:])) or "(none)"
+    try:
+        out = ask(CRITIC_MODEL, _fixed(pack.text("critic")),
+                  f"EARLIER REPLIES (for repetition only):\n{prior}\n\nTHE PERSON'S LATEST MESSAGE:\n{user}\n\n"
+                  f"THE REPLY:\n{reply}", CAPS["reader"]).strip()
+    except RuntimeError:
+        return ""
+    return out[:1500] if re.match(r"`*\s*VERDICT:\s*REVISE\b", out) else ""
 
 
 def _norm(s):
@@ -363,6 +380,7 @@ class Session:
         self.started = time.time()
         self.explains = 0                 # "Explain" presses in a row
         self.explained = []               # the turn after which each recent "Explain" press came (the EXPLAIN note)
+        self.review = ""                  # the reviewer's notes on the last reply, for the next turn (run_critic)
         self.spoken = False               # this turn's reply will be read aloud (Talk mode): the SPOKEN note
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
@@ -404,7 +422,8 @@ class Session:
         """This turn's private notes for the persona (composer.turn), besides a tension check's finding."""
         self.explained = [t for t in self.explained if t > self.turn - EXPLAIN_WINDOW]
         n = len(self.explained)
-        return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else [])
+        return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else []) \
+            + ([f"REVIEW:\n{self.review}"] if getattr(self, "review", "") else [])
 
     def settle(self, wait=None):
         """Takes in the last turn's background checks (reader, guard). wait: seconds at most, for both (None: until
@@ -421,7 +440,7 @@ class Session:
         bg = self.pending_bg
         if not bg:
             return
-        for key in ("guard", "reader"):
+        for key in ("guard", "reader", "critic"):
             f = bg.get(key)
             if f is None:
                 continue
@@ -435,8 +454,11 @@ class Session:
             except Exception:
                 res = None
             bg[key] = None
-            (self._apply_guard if key == "guard" else self._apply_reader)(bg, res)
-        if bg.get("guard") is None and bg.get("reader") is None:
+            if key == "critic":
+                self.review = res or ""
+            else:
+                (self._apply_guard if key == "guard" else self._apply_reader)(bg, res)
+        if bg.get("guard") is None and bg.get("reader") is None and bg.get("critic") is None:
             self.pending_bg = None
 
     def _apply_guard(self, bg, guard):
@@ -482,8 +504,10 @@ class Session:
         entry = {"turn": turn, "outcome": "", "tension_sent": bool(found)}
         carry = self.carry
         timing = entry["timing_ms"] = {}
+        notes = ([found] if found else []) + self.private_lines()
+        self.review = ""                                 # a reviewer's notes reach the persona once
         stream = PersonaStream(self.system(), _cached(self.history, [
-            {"role": "user", "content": composer.turn(user, ([found] if found else []) + self.private_lines())}]))
+            {"role": "user", "content": composer.turn(user, notes)}]))
         filt = StreamFilter()
 
         def first(chunks):
@@ -525,7 +549,9 @@ class Session:
         self.convo += [(turn, "User", user), (turn, self.name, public)]
         entry["sent"] = public
         self.log.append(entry)
-        self.pending_bg = {"entry": entry, "user": user, "reader": f_read, "guard": f_guard}
+        earlier = [t for _, w, t in self.convo[:-2] if w == self.name]
+        f_crit = pool.submit(run_critic, self.pack, earlier, user, public) if self.pack.has("critic") else None
+        self.pending_bg = {"entry": entry, "user": user, "reader": f_read, "guard": f_guard, "critic": f_crit}
         if self.pack.has("tension") and not self.pending_tension and turn - self.tension_at >= tension(self.pack)[0]:
             self.tension_at = turn                     # on the reader's signal, earlier: see _apply_reader
             entry["tension_check"] = "scheduled"
@@ -536,7 +562,7 @@ class Session:
     # caller checks the pack is the same one (server/resume.py).
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "kept", "ledger", "log", "truncs", "started", "explains", "explained",
-               "flagged", "closed", "tension_at", "tension", "user", "carry")
+               "flagged", "closed", "tension_at", "tension", "user", "carry", "review")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn

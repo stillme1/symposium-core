@@ -119,9 +119,10 @@ function pickChar(id) {
   const r = document.querySelector(`#who input[value="${char.id}"]`); if (r) r.checked = true;
 }
 function buildChooser() {
-  if (CHARS.length < 2) return;
+  const shown = CHARS.filter((c) => !c.hidden || c.id === char.id);   // a hidden one only by its own ?c= link
+  if (shown.length < 2) return;
   $("who").append("Talk with:");
-  for (const c of CHARS) {
+  for (const c of shown) {
     const l = document.createElement("label"), r = document.createElement("input");
     r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
     r.onchange = () => {                     // another character keeps another notebook: open it again
