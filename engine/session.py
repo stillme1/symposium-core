@@ -202,7 +202,36 @@ def run_critic(pack, convo, user, reply):
                    [{"role": "user", "content": content}], CAPS["reader"]).strip()
     except RuntimeError:
         return ""
-    return out[:1500] if re.match(r"`*\s*VERDICT:\s*REVISE\b", out) else ""
+    return coach_note(out)
+
+
+COACH_FIELDS = ("EXAMINED", "OWN CLAIM", "THEIR CLAIM", "ISSUES", "VERDICT")
+
+
+def coach_note(out):
+    """The coach's labelled fields as the persona's note: OWN CLAIM and THEIR CLAIM whenever they say something (they
+    steer every turn), and, on VERDICT: REVISE, whether the reply examined nothing and the ISSUES. Older free-text
+    output ("VERDICT: REVISE" first, then notes) is passed whole on REVISE. Anything else: ""."""
+    fields = {}
+    for line in out.splitlines():
+        m = re.match(r"\s*\**\s*(EXAMINED|OWN CLAIM|THEIR CLAIM|ISSUES|VERDICT)\s*\**\s*:\s*(.*)", line)
+        if m:
+            fields[m.group(1)] = m.group(2).strip()
+        elif fields and line.strip():                      # a field continued on the next line
+            last = list(fields)[-1]
+            fields[last] = (fields[last] + " " + line.strip()).strip()
+    if not fields:
+        return ""
+    if set(fields) == {"VERDICT"} or re.match(r"`*\s*VERDICT:", out.strip()):
+        return out[:1500] if fields.get("VERDICT", "").upper().startswith("REVISE") else ""
+    none = lambda v: not v or v.strip(" .\"'").lower() in ("none", "n/a", "-")
+    note = [f"{k}: {fields[k]}" for k in ("OWN CLAIM", "THEIR CLAIM") if not none(fields.get(k))]
+    if fields.get("VERDICT", "").upper().startswith("REVISE"):
+        if fields.get("EXAMINED", "").lower().startswith("no"):
+            note.append("EXAMINED: no; this reply tested nothing they said")
+        if not none(fields.get("ISSUES")):
+            note.append(f"ISSUES: {fields['ISSUES']}")
+    return "\n".join(note)[:1500]
 
 
 def _norm(s):
