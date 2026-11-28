@@ -669,6 +669,19 @@ class Session:
         self.explained.append(self.turn)
         return public
 
+    def move_on(self):
+        """The person pressed "Move on" (the character has a "move_on_request" prompt): the persona leaves the current
+        thread without comment and turns to something else of theirs. Kept in the history and the visible dialogue, so
+        the next reply and the coach know a thread was left."""
+        if not self.pack.has("move_on_request") or len(self.history) < 2:
+            return None
+        req = {"role": "user", "content": self.pack.text("move_on_request")}
+        raw, public, _ = self._ask_persona([req])
+        self.history += [req, {"role": "assistant", "content": raw}]
+        self.convo += [(self.turn, "User", "(pressed Move on)"), (self.turn, self.name, public)]
+        self.explains = 0
+        return public
+
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN
 

@@ -24,6 +24,7 @@ let unfound = null;       // the same, for a name + passphrase with no notebook,
 let nbMode = "open";      // a new name and passphrase are offered a fresh start
 let pageText = null, training = null;
 let explainOn = false;    // whether this character offers "Explain"
+let moveOnOn = false;     // whether this character offers "Move on"
 let explainMore = true;
 
 // ---------------------------------------------------------------- 1. verify the server
@@ -239,7 +240,7 @@ function addLine(text, who) {
 const SPEAKER_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 function settle(li, text, cls = "socrates") {
   li.className = cls; li.textContent = text; mood(null);
-  document.querySelectorAll("#log .explain").forEach((b) => b.remove());   // only the latest reply can be explained
+  document.querySelectorAll("#log .explain, #log .moveon").forEach((b) => b.remove());   // only on the latest reply
   if (cls === "socrates") {
     const acts = document.createElement("div"); acts.className = "acts";
     if (speakOn) {
@@ -249,6 +250,10 @@ function settle(li, text, cls = "socrates") {
     if (explainOn && explainMore) {
       const b = document.createElement("button"); b.className = "explain"; b.type = "button"; b.textContent = "Explain";
       b.onclick = () => explainLast(b); acts.append(b);
+    }
+    if (moveOnOn) {                          // leave this thread without having to say so
+      const m = document.createElement("button"); m.className = "explain moveon"; m.type = "button"; m.textContent = "Move on";
+      m.onclick = () => moveOn(m); acts.append(m);
     }
     if (acts.childElementCount) li.append(acts);
   }
@@ -634,6 +639,14 @@ async function explainLast(btn) {
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
 
+async function moveOn(btn) {
+  document.querySelectorAll("#log .explain, #log .moveon").forEach((b) => b.remove()); $("send").disabled = true; stopSpeaking();
+  const li = addLine("…", "socrates thinking");
+  try { const r = await talk({ type: "move_on" }); keep(r); explainMore = r.explain === true; settle(li, r.reply); prefetch(r.reply); }
+  catch (e) { settle(li, `(Couldn't move on: ${e.message})`, "socrates thinking"); }
+  if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
+}
+
 // ---------------------------------------------------------------- surviving a server restart
 // After every exchange the enclave sends a sealed copy of the dialogue (server/resume.py). The page can't read or
 // change it; it only keeps it, and hands it back to a freshly verified enclave if the old one is gone. A dialogue
@@ -684,7 +697,7 @@ function cantResume(e) {
   $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true;
 }
 function ready(res) {
-  explainOn = res.explain === true;
+  explainOn = res.explain === true; moveOnOn = res.move_on === true;
   voiceOn = res.voice === true && !!window.MediaRecorder; $("mic").hidden = !voiceOn;
   speakOn = res.speak === true;
   $("talk").hidden = !(voiceOn && speakOn && navigator.mediaDevices);
