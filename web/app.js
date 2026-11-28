@@ -333,12 +333,14 @@ function audioFor(text) {
 function prefetch(text) { if (speakOn && speakerUsed && text) audioFor(text); }
 
 const player = new Audio();                  // one element, reused: a phone lets a page play once a tap has started it
+const VOICE_RATE = 1.1;                      // a touch faster: the generative voice sometimes drags (pitch is kept)
+player.defaultPlaybackRate = VOICE_RATE; player.preservesPitch = true;
 let playing = 0, stopPlay = null;            // playing: bumped to stop whatever is playing
 function playOne(url) {
   return new Promise((ok, fail) => {
     const end = () => { if (stopPlay === end) stopPlay = null; ok(); };
     stopPlay = end; player.onended = end; player.onerror = () => fail(new Error("playback"));
-    player.src = url; player.play().catch(fail);
+    player.src = url; player.playbackRate = VOICE_RATE; player.play().catch(fail);
   });
 }
 function stopSpeaking() {                   // the dictation mic and the speaker never run together
@@ -403,7 +405,7 @@ async function playStreamed(s, me, g) {
         if (c === null) break;
         await race(append(c));
         if (me !== playing) return false;
-        if (!started) { started = true; if (talkOn) talkState("speaking"); player.play().catch(() => {}); }
+        if (!started) { started = true; if (talkOn) talkState("speaking"); player.playbackRate = VOICE_RATE; player.play().catch(() => {}); }
       }
     }
   } finally { URL.revokeObjectURL(url); }
