@@ -363,6 +363,7 @@ class Session:
         self.started = time.time()
         self.explains = 0                 # "Explain" presses in a row
         self.explained = []               # the turn after which each recent "Explain" press came (the EXPLAIN note)
+        self.spoken = False               # this turn's reply will be read aloud (Talk mode): the SPOKEN note
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
         self.pending_bg = None            # the last turn's reader and guard, still running (see _settle)
@@ -403,7 +404,7 @@ class Session:
         """This turn's private notes for the persona (composer.turn), besides a tension check's finding."""
         self.explained = [t for t in self.explained if t > self.turn - EXPLAIN_WINDOW]
         n = len(self.explained)
-        return [f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []
+        return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else [])
 
     def settle(self, wait=None):
         """Takes in the last turn's background checks (reader, guard). wait: seconds at most, for both (None: until

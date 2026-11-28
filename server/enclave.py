@@ -344,7 +344,8 @@ def handle_inner(st, m, user_id, stored, side):
         text = str(m.get("text", "")).strip()[:4000]
         if not text:
             return {"error": "empty"}
-        if m.get("speak") is True and tts.available():       # Talk mode: the reply comes with its audio
+        s.spoken = m.get("speak") is True and tts.available()   # the character is told (a SPOKEN note)
+        if s.spoken:                                          # Talk mode: the reply comes with its audio
             return tts.speak_stream(_say(s, text), lambda final: final.get("reply") or "", _voice(st), _budget(st))
         return _say(s, text)
     if t == "voice_token":
