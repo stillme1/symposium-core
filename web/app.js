@@ -550,7 +550,8 @@ async function startTalk() {
   talkOn = true; speakerUsed = true;
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { actx = null; }   // on the tap: a phone allows sound only then
   $("talk").textContent = "Stop talking"; $("talk").classList.add("on"); $("mic").hidden = true;
-  miniCall(false); show("call"); document.body.classList.add("calling"); callClock(true); caption("");
+  // On a computer, voice stays on the chat page (the call shrinks to a bar); on a phone it takes the screen.
+  miniCall(matchMedia("(min-width: 760px) and (pointer: fine)").matches); show("call"); document.body.classList.add("calling"); callClock(true); caption("");
   talkState(busy ? "thinking" : "idle");
   keepAwake();
   voiceToken().catch((e) => stopTalk(`Talk couldn't start (${e.message}).`));   // ready before the first press
