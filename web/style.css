@@ -225,3 +225,6 @@ ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 
 #share { width: min(680px, 100vw - 32px); max-height: 85vh; overflow: auto; color: var(--ink); margin: auto; }
 #share::backdrop { background: rgba(7,6,15,.7); }
 #share pre { max-height: 50vh; overflow: auto; font-size: .9rem; }
+#log li.insight p { margin: 2px 0; }
+#log li.insight p.ins-item { padding-left: 14px; position: relative; }
+#log li.insight p.ins-item::before { content: "–"; position: absolute; left: 0; color: var(--gold); }

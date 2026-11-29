@@ -257,7 +257,7 @@ function settle(li, text, cls = "socrates") {
       const m = document.createElement("button"); m.className = "explain moveon"; m.type = "button"; m.textContent = "Step back";
       m.title = "Zoom out: back to the bigger question"; m.onclick = () => moveOn(m); acts.append(m);
     }
-    if (insightOn) {                         // an outside reader's view of where they stand
+    if (insightOn && document.querySelector("#log li.me")) {                         // an outside reader's view of where they stand
       const g = document.createElement("button"); g.className = "explain insightb"; g.type = "button"; g.textContent = "Insight";
       g.title = "An outside view: what you're getting at, what has held, what's open"; g.onclick = () => insightNow(g); acts.append(g);
     }
@@ -438,6 +438,9 @@ async function speak(text, btn) {
 // Dictation. Words land in the box as they are recognised: finished phrases are kept, the phrase in progress is
 // replaced as it changes. If the person edits the box, their text becomes the new start. Once a message is sent,
 // nothing more is written into the box.
+// No echo cancellation or voice processing: on phones they switch the audio to "call" mode (the phone then shows
+// "call ended" when the mic stops). Playback always stops before the mic opens, so there is no echo to cancel.
+const MIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 let mic = null;                              // {ws, rec, stream, base, done, live}
 async function dictate() {
   if (mic) { stopDictation(true); return; }
@@ -447,7 +450,7 @@ async function dictate() {
     // Recording starts the moment the mic is ready, before the connection to Deepgram is open: what is said in that
     // gap is held and sent first, so the first words aren't lost.
     const tokenP = voiceToken();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     const rec = new MediaRecorder(stream), held = [];
     const m = { ws: null, rec, stream, base: $("input").value ? $("input").value.replace(/\s*$/, " ") : "", done: "", live: true };
     rec.ondataavailable = (e) => { if (!e.data.size) return; if (m.ws && m.ws.readyState === 1) m.ws.send(e.data); else held.push(e.data); };
@@ -581,7 +584,7 @@ async function pressStart() {
   talkState("recording"); caption("", true);
   try {
     const tokenP = voiceToken();
-    const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     if (r.closed) { stream.getTracks().forEach((x) => x.stop()); return; }
     const mr = r.mr = new MediaRecorder(stream);
     mr.ondataavailable = (e) => { if (!e.data.size) return; if (r.ws && r.ws.readyState === 1) r.ws.send(e.data); else r.held.push(e.data); };
@@ -658,8 +661,13 @@ async function insightNow(btn) {             // not the character: shown apart, 
     if (!r.reply) throw new Error(r.error || "nothing yet");
     li.className = "insight"; li.textContent = ""; mood(null);
     const h = document.createElement("div"); h.className = "insight-label"; h.textContent = "Insight · an outside view";
-    const body = document.createElement("div"); body.textContent = r.reply; li.append(h, body); toBottom();
-  } catch (e) { settle(li, `(Couldn't get an insight: ${e.message})`, "socrates thinking"); }
+    const body = document.createElement("div");
+    r.reply.replace(/\*\*/g, "").split(/\n+/).forEach((line) => {
+      const p = document.createElement("p"); p.className = /^\s*[-•]\s/.test(line) ? "ins-item" : "ins-line";
+      p.textContent = line.replace(/^\s*[-•]\s*/, ""); body.append(p);
+    });
+    li.append(h, body); toBottom();
+  } catch (e) { li.remove(); mood(null); notice(`Couldn't get an insight: ${e.message}`); }
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
 
