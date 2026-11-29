@@ -28,7 +28,7 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
-  {"type": "summary"}   {"type": "explain"}   {"type": "move_on"}   {"type": "end"}
+  {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
   {"type": "share"}               test mode only: release that text, exactly as previewed
@@ -292,7 +292,7 @@ def handle_inner(st, m, user_id, stored, side):
             st["user_id"] = user_id
         st["session"], st["character"] = engine.Session(char["pack"], user), cid
         st["today"], st["test"] = m.get("today"), m.get("test") is True
-        return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "voice": voice.available(),
+        return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
     if t == "resume":
         if st.get("session"):
@@ -316,7 +316,7 @@ def handle_inner(st, m, user_id, stored, side):
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
-        return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"), "voice": voice.available(),
+        return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"), "insight": s.pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid,
                 "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
     if t == "keep_training":
@@ -328,7 +328,7 @@ def handle_inner(st, m, user_id, stored, side):
     s = st.get("session")
     if not s:
         return {"error": "not started"}
-    if s.closed and t in ("explain", "summary", "move_on"):        # "say": the session itself answers that it is closed
+    if s.closed and t in ("explain", "summary", "move_on", "insight"):        # "say": the session itself answers that it is closed
         return {"error": "this conversation was closed for misuse", "closed": True}
     if t in ("share_preview", "share"):
         if not st.get("test"):
@@ -359,6 +359,9 @@ def handle_inner(st, m, user_id, stored, side):
     if t == "move_on":
         text = s.move_on()
         return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing to move on from yet"}
+    if t == "insight":
+        text = s.insight()
+        return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing to look at yet"}
     if t == "explain":
         text = s.explain()
         st.setdefault("said", set()).add(text)

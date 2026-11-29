@@ -40,7 +40,8 @@ READER_MODEL = os.getenv("READER_MODEL", "claude-haiku-5-5")
 CRITIC_MODEL = os.getenv("CRITIC_MODEL", "claude-haiku-5-5")     # reviews each reply, if the pack has a critic
 GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look at every message
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
-TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")    # default; a pack may name another (tension())
+TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")
+INSIGHT_MODEL = os.getenv("INSIGHT_MODEL", "claude-opus-5-5")   # the "Insight" button: an outside reader (a pack may name another)    # default; a pack may name another (tension())
 TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
 MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
 MAX_EXPLAIN = int(os.getenv("MAX_EXPLAIN", "3"))   # "Explain" presses in a row before the person must write
@@ -49,7 +50,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 # finished, waiting at most this long (seconds) in all; a check still running then is dropped, as if it had failed.
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
-CAPS = {"persona": 1000, "reader": 600, "experience": 800,
+CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
         "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
 
 spent = llm.spent
@@ -80,7 +81,7 @@ PROMISE_IMPOSSIBLE = re.compile(
 
 def roles():
     return {"persona": PERSONA_MODEL, "reader": READER_MODEL, "experience": EXPERIENCE_MODEL,
-            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL, "critic": CRITIC_MODEL}
+            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL, "critic": CRITIC_MODEL, "insight": INSIGHT_MODEL}
 
 
 def check_keys(extra=()):
@@ -412,6 +413,7 @@ class Session:
         self.explains = 0                 # "Explain" presses in a row
         self.explained = []               # the turn after which each recent "Explain" press came (the EXPLAIN note)
         self.review = ""                  # the reviewer's notes on the last reply, for the next turn (run_critic)
+        self.insight_note = ""            # what an "Insight" press showed them, for the next turn (insight)
         self.spoken = False               # this turn's reply will be read aloud (Talk mode): the SPOKEN note
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
@@ -454,7 +456,8 @@ class Session:
         self.explained = [t for t in self.explained if t > self.turn - EXPLAIN_WINDOW]
         n = len(self.explained)
         return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else []) \
-            + ([f"REVIEW:\n{self.review}"] if getattr(self, "review", "") else [])
+            + ([f"REVIEW:\n{self.review}"] if getattr(self, "review", "") else []) \
+            + ([f"INSIGHT (an outside reader showed them this; not your words):\n{self.insight_note}"] if getattr(self, "insight_note", "") else [])
 
     def settle(self, wait=None):
         """Takes in the last turn's background checks (reader, guard). wait: seconds at most, for both (None: until
@@ -537,6 +540,7 @@ class Session:
         timing = entry["timing_ms"] = {}
         notes = ([found] if found else []) + self.private_lines()
         self.review = ""                                 # a reviewer's notes reach the persona once
+        self.insight_note = ""
         stream = PersonaStream(self.system(), _cached(self.history, [
             {"role": "user", "content": composer.turn(user, notes)}]))
         filt = StreamFilter()
@@ -592,7 +596,7 @@ class Session:
     # caller checks the pack is the same one (server/resume.py).
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "kept", "ledger", "log", "truncs", "started", "explains", "explained",
-               "flagged", "closed", "tension_at", "tension", "user", "carry", "review")
+               "flagged", "closed", "tension_at", "tension", "user", "carry", "review", "insight_note")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
@@ -678,9 +682,20 @@ class Session:
         req = {"role": "user", "content": self.pack.text("move_on_request")}
         raw, public, _ = self._ask_persona([req])
         self.history += [req, {"role": "assistant", "content": raw}]
-        self.convo += [(self.turn, "User", "(pressed Move on)"), (self.turn, self.name, public)]
+        self.convo += [(self.turn, "User", "(pressed Step back)"), (self.turn, self.name, public)]
         self.explains = 0
         return public
+
+    def insight(self):
+        """The person pressed "Insight" (the pack has an "insight" prompt): a separate model, outside the character and
+        not invested in it, reads the whole dialogue and tells them what they seem to be getting at, what has held and
+        what's still open. Not part of the character's history; the next reply is told what they were shown."""
+        if not self.pack.has("insight") or not self.user_messages():
+            return None
+        model = (self.pack.meta.get("insight") or {}).get("model") or INSIGHT_MODEL
+        text = ask(model, self.pack.text("insight"), "THE DIALOGUE:\n" + transcript(self.convo, 400), CAPS["insight"]).strip()
+        self.insight_note = text
+        return text
 
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN

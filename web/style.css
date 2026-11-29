@@ -138,6 +138,8 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 #mic.on .stop { display: inline-flex; } #mic.on .mic-ico { display: none; }
 #log .acts { display: flex; gap: 8px; margin-top: 8px; }
 #log .acts .explain { margin-top: 0; }
+#log li.insight { margin: 6px 0 6px 26px; padding: 10px 14px; max-width: 90%; font: .95rem/1.6 var(--sans); color: var(--ink, inherit); border-left: 2px solid rgba(246,197,107,.5); background: rgba(246,197,107,.05); border-radius: 4px; }
+#log li.insight .insight-label { font: 600 .62rem var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
 #log .speak { display: grid; place-items: center; padding: 4px 10px; font: 600 .72rem var(--sans); color: var(--gold); background: rgba(246,197,107,.08); border: 1px solid rgba(246,197,107,.3); box-shadow: none; }
 #log .speak.on { background: rgba(246,197,107,.25); }
 #send { width: 44px; height: 44px; padding: 0; font-size: 1.2rem; flex: none; }
