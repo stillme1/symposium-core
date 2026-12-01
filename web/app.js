@@ -813,7 +813,7 @@ async function send(text, how) {
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
-    if (res.reply && !audio && speakOn) { reel.push({ me: { text, blob: null }, ai: { text: res.reply, blob: null } }); $("reel").hidden = false; }
+    if (res.reply && !audio) { reel.push({ me: { text, blob: null }, ai: { text: res.reply, blob: null } }); $("reel").hidden = false; }
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; out.closed = true; return out; }
     const t = res.timing_ms;
@@ -971,6 +971,7 @@ async function reelOpen() {
   try { reelTidy = await channel.send({ type: "tidy" }); } catch (e) { /* the originals, as said */ }
   const tidied = new Map((reelTidy && reelTidy.said || []).map((t, i) => [t, reelTidy.lines[i]]));
   $("reel-title").value = (reelTidy && reelTidy.title) || "";
+  $("reel-ai-voice").checked = !reel.every((t) => t.me.blob);   // all spoken: their own voice; else one voice throughout
   for (const turn of reel) {
     turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
     const t = document.createElement("textarea"); t.value = turn.me.tidy;
@@ -1055,8 +1056,8 @@ async function reelVideo() {
     for (const [i, turn] of reel.entries()) {
       say(`Getting the audio… ${i + 1} of ${reel.length}`);
       const mine = edits[i] || turn.me.tidy || turn.me.text;
-      let me = turn.me.blob;
-      if (!me) {                                   // a typed line: read in the second voice, as tidied
+      let me = $("reel-ai-voice").checked ? null : turn.me.blob;
+      if (!me) {                                   // typed, or they chose the AI voice: the second voice reads it, tidied
         try { me = await fullAudio(mine, true); } catch (e) { me = await fullAudio(turn.me.tidy || turn.me.text, true); }
       }
       const ai = turn.ai.blob || await fullAudio(turn.ai.text, false);

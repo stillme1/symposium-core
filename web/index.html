@@ -132,8 +132,9 @@
 </dialog>
 <dialog id="reel-dlg" class="panel glass">
   <h2>Make a reel</h2>
-  <p class="small">Your lines are tidied for the captions; change anything you like. Your own voice stays as you said it; a typed line is read in the tidied version. The video is made on this device and nothing is uploaded.</p>
+  <p class="small">Your lines are tidied for the captions; change anything you like. Your own voice stays as you said it, unless you choose the AI voice below; a typed line is always read in the tidied version. The video is made on this device and nothing is uploaded.</p>
   <label>Title <input id="reel-title" maxlength="80"></label>
+  <label><input type="checkbox" id="reel-ai-voice"> An AI voice reads my lines (otherwise my own recordings, where I spoke)</label>
   <div id="reel-lines"></div>
   <canvas id="reel-canvas" width="1080" height="1920" hidden></canvas>
   <p id="reel-status" class="small" aria-live="polite"></p>
