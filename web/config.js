@@ -16,6 +16,7 @@ window.MIDWIFE_CONFIG = {
   // from that commit (.github/workflows/pages.yml, tools/verify_builds.py).
   builds: [
     { pcr0: "ea7b0e6c9482083f16bc92fa732f6693489ffe0e9ced014bb7e2889263049d4601ab54996c4773cd11ecef388b4abfaf", commit: "dbf88b6e89eb8dd56be6e5f53b6ad3c9b52ba6d8" },
+    { pcr0: "0ce80be8a61c0cd60696978166325e859c940aabf84b7566516ec4ff3f595947ac17e56ff52b679a29e55776fb772ad5", commit: "afec45964debb986a3181b9735df31c3b20196b7" },
   ],
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };
