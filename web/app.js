@@ -744,6 +744,9 @@ async function resumeSaved() {
     pickChar(res.character);
     show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
     for (const [who, text] of res.log || []) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
+    reel = []; let mine = null;                  // the reel keeps the whole conversation (recordings made before the reload are gone)
+    for (const [who, text] of res.log || []) { if (who === "me") mine = text; else if (mine !== null) { reel.push({ me: { text: mine, blob: null }, ai: { text, blob: null } }); mine = null; } }
+    $("reel").hidden = !reel.length;
     ready(res);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; }
     else $("input").focus();
@@ -962,7 +965,7 @@ async function reelKit() {
 // sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
 // is recorded as it plays, so it takes about as long as it lasts. Two drawn figures face the viewer: the speaker lit,
 // mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
-const REEL = { speed: 1.25, gap: 0.3, title: 2.2, w: 1080, h: 1920 };
+const REEL = { speed: 1.1, gap: 1.0, title: 2.2, w: 1080, h: 1920 };
 let reelTidy = null;
 async function reelOpen() {
   if (!reel.length) return;
@@ -1128,20 +1131,44 @@ function reelBubble(g, text, who, tailX) {      // the caption, in a speech bubb
   g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif"; g.fillStyle = "#17121f";
   lines.forEach((l, i) => g.fillText(l, x + 50, top + 125 + i * lh));
 }
+function stretch(x, rate, sr) {              // faster speech, same pitch (WSOLA: overlapping pieces, each placed where it fits)
+  if (rate === 1) return x;
+  const N = Math.round(sr * 0.03) & ~1, hopS = N / 2, hopA = hopS * rate, tol = Math.round(sr * 0.008);
+  const win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  const len = Math.ceil(x.length / rate) + N, out = new Float32Array(len), norm = new Float32Array(len);
+  let prev = 0;
+  for (let k = 0; ; k++) {
+    const target = Math.round(k * hopA); if (target + N + tol >= x.length || k * hopS + N > len) break;
+    let best = target;
+    if (k) {
+      const nat = prev + hopS; let bc = -Infinity;
+      for (let d = -tol; d <= tol; d += 2) {
+        const p = target + d; if (p < 0) continue; let c = 0;
+        for (let i = 0; i < hopS; i += 4) c += x[p + i] * x[nat + i];
+        if (c > bc) { bc = c; best = p; }
+      }
+    }
+    const o = k * hopS;
+    for (let i = 0; i < N; i++) { out[o + i] += x[best + i] * win[i]; norm[o + i] += win[i]; }
+    prev = best;
+  }
+  let end = len; while (end > 0 && norm[end - 1] < 1e-3) end--;
+  for (let i = 0; i < end; i++) if (norm[i] > 1e-3) out[i] /= norm[i];
+  return out.subarray(0, end);
+}
+const MOUTH = { drawSocrates: [118, 30, "#b77b62"], drawZarathustra: [118, 30, "#7a4a36"], drawPerson: [100, 32, "#8e5540"] };
 async function reelVideo() {
-  const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
-  const type = window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type || !HTMLCanvasElement.prototype.captureStream) { notice("This browser can't make videos; you can download the clips instead."); return; }
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();     // made on the tap, so it may play
-  const say = (t) => { $("reel-status").textContent = t; };
+  const SR = 48000, FPS = 30, say = (t) => { $("reel-status").textContent = t; };
   $("reel-make").disabled = true;
   const title = $("reel-title").value.trim(), edits = [...$("reel-lines").querySelectorAll("textarea")].map((t) => t.value.trim());
-  const segs = [];
+  const aiVoice = $("reel-ai-voice").checked, ctx = new OfflineAudioContext(1, 1, SR);
+  // 1. the sound: each line's audio, pauses cut, sped up, on one timeline with a title and a gap between speakers
+  const segs = []; let t = title ? REEL.title : 0.3;
   try {
     for (const [i, turn] of reel.entries()) {
       say(`Getting the audio… ${i + 1} of ${reel.length}`);
       const mine = edits[i] || turn.me.tidy || turn.me.text;
-      let me = $("reel-ai-voice").checked ? null : turn.me.blob;
+      let me = aiVoice ? null : turn.me.blob;
       if (!me) {                                   // typed, or they chose the AI voice: the second voice reads it, tidied
         try { me = await fullAudio(mine, true); } catch (e) { me = await fullAudio(turn.me.tidy || turn.me.text, true); }
       }
@@ -1149,75 +1176,139 @@ async function reelVideo() {
       for (const [who, text, blob] of [["You", mine, me], [NAME, turn.ai.text, ai]]) {
         if (!blob || !blob.size) continue;
         const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
-        segs.push({ who, text, url: URL.createObjectURL(wav(buf)), dur: buf.duration / REEL.speed, chunks: reelChunks(text) });
+        const pcm = stretch(buf.getChannelData(0), REEL.speed, SR);
+        segs.push({ who, text, pcm, start: t, end: t + pcm.length / SR, chunks: reelChunks(text) });
+        t += pcm.length / SR + REEL.gap;
       }
     }
-  } catch (e) { say(`The audio couldn't be gathered (${e.message}).`); $("reel-make").disabled = false; ctx.close(); return; }
-  const canvas = $("reel-canvas"), g = canvas.getContext("2d"), bg = reelBackground();
-  canvas.hidden = false;
-  const total = (title ? REEL.title : 0) + segs.reduce((s, x) => s + x.dur + REEL.gap, 0);
-  const el = new Audio(); el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = true;
-  const dest = ctx.createMediaStreamDestination(), src = ctx.createMediaElementSource(el), an = ctx.createAnalyser();
-  src.connect(dest); an.fftSize = 1024; src.connect(an); const wave = new Float32Array(an.fftSize);
-  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  } catch (e) { say(`The audio couldn't be gathered (${e.message}).`); $("reel-make").disabled = false; return; }
+  const total = t - REEL.gap + 0.6, audio = new Float32Array(Math.ceil(total * SR));
+  for (const s of segs) audio.set(s.pcm, Math.round(s.start * SR));
+  // the mouth: the voice's loudness at each frame, scaled to each speaker's own range
+  const frames = Math.ceil(total * FPS), env = new Float32Array(frames), half = Math.round(SR / FPS);
+  for (let f = 0; f < frames; f++) {
+    const c = Math.round((f / FPS) * SR); let e = 0, n = 0;
+    for (let k = Math.max(0, c - half); k < Math.min(audio.length, c + half); k += 2) { e += audio[k] * audio[k]; n++; }
+    env[f] = n ? Math.sqrt(e / n) : 0;
+  }
+  for (const s of segs) {
+    const a = Math.floor(s.start * FPS), b = Math.ceil(s.end * FPS), v = [...env.slice(a, b)].sort((x, y) => x - y);
+    s.peak = v[Math.floor(v.length * 0.9)] || 1; s.a = a; s.b = b;
+  }
+  // 2. the pictures, drawn ahead: background, each figure lit (eyes open and shut) and dimmed
+  const W = REEL.w, H = REEL.h, LEFT = 285, RIGHT = 800, FY = 1230, brand = `Symposium · ${NAME}`;
+  const fig = { You: drawPerson, [NAME]: char.id === "zarathustra" ? drawZarathustra : drawSocrates };
+  const place = { [NAME]: [LEFT, 1], You: [RIGHT, -1] }, layer = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
+  const bg = reelBackground(), art = {};
+  for (const who of [NAME, "You"]) {
+    const [x, look] = place[who], [open, shut, dim] = [layer(), layer(), layer()];
+    const glow = open.getContext("2d"), rg = glow.createRadialGradient(x, FY + 20, 0, x, FY + 20, 460);
+    rg.addColorStop(0, "rgba(255,220,160,.28)"); rg.addColorStop(1, "rgba(255,220,160,0)");
+    for (const [c, blink, lit] of [[open, 0, 1], [shut, 1, 1], [dim, 0, 0]]) {
+      const g2 = c.getContext("2d");
+      if (lit) { g2.fillStyle = rg; g2.fillRect(x - 470, FY - 450, 940, 940); }
+      fig[who](g2, x, FY, 1, { mouth: 0, blink, look });
+      if (!lit) { g2.globalCompositeOperation = "source-atop"; g2.fillStyle = "rgba(7,6,15,.58)"; g2.fillRect(0, 0, W, H); }
+    }
+    art[who] = { open, shut, dim, x, mouth: MOUTH[fig[who].name] };
+  }
+  const canvas = $("reel-canvas"), g = canvas.getContext("2d"); canvas.hidden = false;
+  let mouth = 0;
+  function draw(f) {                               // frame f, from the timeline alone: the same on any device
+    const now = f / FPS, s = segs.find((x) => now >= x.start && now < x.end), speaking = s ? s.who : null;
+    g.drawImage(bg, 0, 0);
+    const level = s ? Math.max(0, Math.min(1, (env[f] / s.peak) * 1.1 - 0.12)) : 0;
+    mouth += (level - mouth) * (level > mouth ? 0.7 : 0.4);
+    for (const who of [NAME, "You"]) {
+      const a = art[who];
+      if (who !== speaking) { g.drawImage(a.dim, 0, 0); continue; }
+      g.drawImage(f % 110 < 4 ? a.shut : a.open, 0, 0);
+      if (mouth > 0.06) mouthShape(g, a.x, FY + a.mouth[0], 1, mouth, a.mouth[1], a.mouth[2]);
+    }
+    if (!s && title && now < REEL.title) reelText(g, title, 640, 88, 700, "#faf8ff", W - 160);
+    const cap = s || segs.find((x) => now >= x.end && now < x.end + REEL.gap);   // the bubble stays through the gap
+    if (cap) {
+      const frac = Math.min(0.999, (now - cap.start) / (cap.end - cap.start));
+      const lens = cap.chunks.map((c) => c.length), sum = lens.reduce((x, y) => x + y, 0); let acc = 0, k = 0;
+      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
+      reelBubble(g, cap.chunks[k], cap.who, cap.who === "You" ? RIGHT : LEFT);
+    }
+    g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
+    g.fillText(brand, W / 2, H - 70);
+  }
+  const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  let file;
+  try { file = await reelEncode(draw, frames, FPS, audio, SR, (f) => say(`Making the video… ${Math.round((100 * f) / frames)}%`)); }
+  catch (e) { file = null; }
+  if (!file) file = await reelRecord(draw, frames, FPS, audio, SR, (f) => say(`Recording… ${mm(f / FPS)} of ${mm(total)}. Keep this screen open.`));
+  if (!file) { say("This browser can't make videos; you can download the clips instead."); $("reel-make").disabled = false; return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file.blob); a.download = `${char.id}-reel.${file.ext}`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  say(file.ext === "mp4" ? "Done: the video is in your downloads." : "Done: the video is in your downloads (WebM: this browser can't make MP4).");
+  $("reel-make").disabled = false;
+}
+// Frame by frame, faster than real time, exactly in step (WebCodecs, put in an MP4 by mp4-muxer). null if the browser can't.
+async function reelEncode(draw, frames, fps, audio, sr, progress) {
+  if (!window.VideoEncoder || !window.AudioEncoder || !window.Mp4Muxer) return null;
+  const W = REEL.w, H = REEL.h;
+  let vcfg = null;
+  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
+    const c = { codec, width: W, height: H, bitrate: 6000000, framerate: fps };
+    if ((await VideoEncoder.isConfigSupported(c)).supported) { vcfg = c; break; }
+  }
+  let acfg = null, acodec = null;
+  for (const [codec, name] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
+    const c = { codec, sampleRate: sr, numberOfChannels: 1, bitrate: 128000 };
+    if ((await AudioEncoder.isConfigSupported(c)).supported) { acfg = c; acodec = name; break; }
+  }
+  if (!vcfg || !acfg) return null;
+  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), fastStart: "in-memory",
+    video: { codec: "avc", width: W, height: H }, audio: { codec: acodec, sampleRate: sr, numberOfChannels: 1 } });
+  let failed = null;
+  const ve = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { failed = e; } });
+  const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { failed = e; } });
+  ve.configure(vcfg); ae.configure(acfg);
+  for (let i = 0; i < audio.length; i += 4800) {
+    const part = audio.slice(i, i + 4800);
+    const d = new AudioData({ format: "f32-planar", sampleRate: sr, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((i / sr) * 1e6), data: part });
+    ae.encode(d); d.close();
+  }
+  const canvas = $("reel-canvas");
+  for (let f = 0; f < frames; f++) {
+    if (failed) throw failed;
+    draw(f);
+    const vf = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
+    ve.encode(vf, { keyFrame: f % (fps * 2) === 0 }); vf.close();
+    while (ve.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
+    if (f % 15 === 0) { progress(f); await new Promise((r) => setTimeout(r, 0)); }
+  }
+  await ve.flush(); await ae.flush(); if (failed) throw failed;
+  muxer.finalize(); ve.close(); ae.close();
+  return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4" };
+}
+// Older browsers: play the finished sound and record the canvas as it goes, drawing each frame for the sound's time.
+async function reelRecord(draw, frames, fps, audio, sr, progress) {
+  const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+  const type = window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type || !HTMLCanvasElement.prototype.captureStream) return null;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: sr }), buf = ctx.createBuffer(1, audio.length, sr);
+  buf.copyToChannel(audio, 0);
+  const src = ctx.createBufferSource(), dest = ctx.createMediaStreamDestination(); src.buffer = buf; src.connect(dest);
+  const stream = new MediaStream([...$("reel-canvas").captureStream(fps).getVideoTracks(), ...dest.stream.getAudioTracks()]);
   const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 }), parts = [];
   rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
   const done = new Promise((r) => { rec.onstop = r; });
-  let scene = { title }, t0 = performance.now(), live = true;
-  const brand = `Symposium · ${NAME}`;
-  const LEFT = 285, RIGHT = 800, FY = 1230, figure = { You: drawPerson, [NAME]: char.id === "zarathustra" ? drawZarathustra : drawSocrates };
-  const dim = {};                                  // the listener: drawn once, darkened
-  for (const [who, x, look] of [[NAME, LEFT, 1], ["You", RIGHT, -1]]) {
-    const o = document.createElement("canvas"); o.width = REEL.w; o.height = REEL.h; const og = o.getContext("2d");
-    figure[who](og, x, FY, 1, { mouth: 0, blink: 0, look });
-    og.globalCompositeOperation = "source-atop"; og.fillStyle = "rgba(7,6,15,.58)"; og.fillRect(0, 0, REEL.w, REEL.h); dim[who] = o;
-  }
-  let mouth = 0, blinkAt = performance.now() + 2500;
-  (function draw() {
-    if (!live) return;
-    g.drawImage(bg, 0, 0);
-    const now = performance.now(), speaking = scene.seg ? scene.seg.who : null;
-    let blink = 0;
-    if (now > blinkAt + 140) blinkAt = now + 2500 + Math.random() * 3000; else if (now > blinkAt) blink = 1;
-    if (speaking) {                                // the mouth follows the voice's loudness
-      an.getFloatTimeDomainData(wave); let e = 0; for (const v of wave) e += v * v;
-      mouth += (Math.min(1, Math.sqrt(e / wave.length) * 6) - mouth) * 0.5;
-    } else mouth = 0;
-    for (const [who, x, look] of [[NAME, LEFT, 1], ["You", RIGHT, -1]]) {
-      if (who !== speaking) { g.drawImage(dim[who], 0, 0); continue; }
-      const rg = g.createRadialGradient(x, FY + 20, 0, x, FY + 20, 460);
-      rg.addColorStop(0, "rgba(255,220,160,.28)"); rg.addColorStop(1, "rgba(255,220,160,0)"); g.fillStyle = rg; g.fillRect(x - 470, FY - 450, 940, 940);
-      figure[who](g, x, FY, 1, { mouth: mouth < 0.08 ? 0 : mouth, blink, look });
-    }
-    if (scene.title) reelText(g, scene.title, 640, 88, 700, "#faf8ff", REEL.w - 160);
-    else if (scene.seg) {
-      const s = scene.seg, frac = el.duration ? Math.min(0.999, el.currentTime / el.duration) : 0;
-      const lens = s.chunks.map((c) => c.length), sum = lens.reduce((a, b) => a + b, 0); let acc = 0, k = 0;
-      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
-      reelBubble(g, s.chunks[k], s.who, s.who === "You" ? RIGHT : LEFT);
-    }
-    g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
-    g.fillText(brand, REEL.w / 2, REEL.h - 70);
-    const sec = Math.min(total, (performance.now() - t0) / 1000), mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
-    say(`Recording… ${mm(sec)} of ${mm(total)}. Keep this screen open.`);
-    requestAnimationFrame(draw);
-  })();
-  const pause = (s) => new Promise((r) => setTimeout(r, s * 1000));
-  try {
-    await ctx.resume(); rec.start(1000); t0 = performance.now();
-    if (title) await pause(REEL.title);
-    for (const s of segs) {
-      scene = { seg: s }; el.src = s.url; el.playbackRate = REEL.speed;
-      await new Promise((res, rej) => { el.onended = res; el.onerror = () => rej(new Error("a clip wouldn't play")); el.play().then(() => { el.playbackRate = REEL.speed; }, rej); });
-      await pause(REEL.gap);
-    }
-  } catch (e) { say(`The video stopped (${e.message}).`); }
-  rec.stop(); await done; live = false; ctx.close(); segs.forEach((s) => URL.revokeObjectURL(s.url));
-  const ext = type.startsWith("video/mp4") ? "mp4" : "webm", a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(parts, { type: type.split(";")[0] })); a.download = `${char.id}-reel.${ext}`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  say(ext === "mp4" ? "Done: the video is in your downloads." : "Done: the video is in your downloads (WebM: this browser can't make MP4).");
-  $("reel-make").disabled = false;
+  await ctx.resume(); rec.start(1000); const t0 = ctx.currentTime + 0.05; src.start(t0);
+  await new Promise((res) => {
+    (function tick() {
+      const f = Math.floor((ctx.currentTime - t0) * fps);
+      if (f >= frames) return res();
+      if (f >= 0) { draw(f); progress(f); }
+      requestAnimationFrame(tick);
+    })();
+  });
+  rec.stop(); await done; ctx.close();
+  return { blob: new Blob(parts, { type: type.split(";")[0] }), ext: type.startsWith("video/mp4") ? "mp4" : "webm" };
 }
 
 function download(name, text, type = "text/markdown") {
