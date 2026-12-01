@@ -967,21 +967,44 @@ async function reelKit() {
 // mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
 const REEL = { speed: 1.1, gap: 1.0, title: 2.2, w: 1080, h: 1920 };
 let reelTidy = null;
+let reelStory = null;
+const reelMode = () => (document.querySelector('input[name="reel-mode"]:checked') || {}).value || "asis";
 async function reelOpen() {
   if (!reel.length) return;
   $("reel-status").textContent = "Tidying your lines…"; $("reel-make").disabled = true;
   $("reel-canvas").hidden = true; $("reel-lines").textContent = ""; $("reel-dlg").showModal();
-  reelTidy = null;
+  document.querySelector('input[name="reel-mode"][value="asis"]').checked = true;
+  reelTidy = null; reelStory = null;
   try { reelTidy = await channel.send({ type: "tidy" }); } catch (e) { /* the originals, as said */ }
   const tidied = new Map((reelTidy && reelTidy.said || []).map((t, i) => [t, reelTidy.lines[i]]));
-  $("reel-title").value = (reelTidy && reelTidy.title) || "";
+  for (const turn of reel) turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
   $("reel-ai-voice").checked = !reel.every((t) => t.me.blob);   // all spoken: their own voice; else one voice throughout
-  for (const turn of reel) {
-    turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
-    const t = document.createElement("textarea"); t.value = turn.me.tidy;
-    const o = document.createElement("p"); o.className = "small orig";
-    o.textContent = turn.me.tidy === turn.me.text ? "As you said it." : `You said: ${turn.me.text}`;
-    $("reel-lines").append(t, o);
+  reelShow();
+}
+async function reelShow() {                       // the lines to check, for the chosen mode
+  const story = reelMode() === "story";
+  $("reel-lines").textContent = ""; $("reel-ai-voice-row").hidden = story; $("reel-make").disabled = true;
+  if (story && !reelStory) {
+    $("reel-status").textContent = "Writing the story… this can take a minute.";
+    try { reelStory = await channel.send({ type: "story" }); }
+    catch (e) { $("reel-status").textContent = `The story couldn't be written (${e.message}). Try again, or use the conversation as it happened.`; return; }
+    if (reelMode() !== "story") return;           // they switched back meanwhile
+  }
+  if (story) {
+    $("reel-title").value = reelStory.title || "";
+    for (const line of reelStory.lines) {
+      const who = document.createElement("p"); who.className = "small orig"; who.textContent = line.who === "me" ? "You" : NAME;
+      const t = document.createElement("textarea"); t.value = line.text; t.dataset.who = line.who; t.dataset.orig = line.text;
+      $("reel-lines").append(who, t);
+    }
+  } else {
+    $("reel-title").value = (reelTidy && reelTidy.title) || "";
+    for (const turn of reel) {
+      const t = document.createElement("textarea"); t.value = turn.me.tidy;
+      const o = document.createElement("p"); o.className = "small orig";
+      o.textContent = turn.me.tidy === turn.me.text ? "As you said it." : `You said: ${turn.me.text}`;
+      $("reel-lines").append(t, o);
+    }
   }
   $("reel-status").textContent = ""; $("reel-make").disabled = false;
 }
@@ -1163,23 +1186,32 @@ async function reelVideo() {
   const title = $("reel-title").value.trim(), edits = [...$("reel-lines").querySelectorAll("textarea")].map((t) => t.value.trim());
   const aiVoice = $("reel-ai-voice").checked, ctx = new OfflineAudioContext(1, 1, SR);
   // 1. the sound: each line's audio, pauses cut, sped up, on one timeline with a title and a gap between speakers
-  const segs = []; let t = title ? REEL.title : 0.3;
+  const segs = []; let t = title ? REEL.title : 0.3, story = reelMode() === "story";
+  const add = async (who, text, blob) => {
+    if (!blob || !blob.size) return;
+    const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
+    const pcm = stretch(buf.getChannelData(0), REEL.speed, SR);
+    segs.push({ who, text, pcm, start: t, end: t + pcm.length / SR, chunks: reelChunks(text) });
+    t += pcm.length / SR + REEL.gap;
+  };
   try {
-    for (const [i, turn] of reel.entries()) {
+    if (story) {                                   // the script: both sides read aloud; an edited line the voice won't read falls back to the script's
+      const boxes = [...$("reel-lines").querySelectorAll("textarea")];
+      for (const [i, box] of boxes.entries()) {
+        say(`Getting the audio… ${i + 1} of ${boxes.length}`);
+        const me = box.dataset.who === "me", text = box.value.trim() || box.dataset.orig;
+        let blob; try { blob = await fullAudio(text, me); } catch (e) { blob = await fullAudio(box.dataset.orig, me); }
+        await add(me ? "You" : NAME, text, blob);
+      }
+    } else for (const [i, turn] of reel.entries()) {
       say(`Getting the audio… ${i + 1} of ${reel.length}`);
       const mine = edits[i] || turn.me.tidy || turn.me.text;
       let me = aiVoice ? null : turn.me.blob;
       if (!me) {                                   // typed, or they chose the AI voice: the second voice reads it, tidied
         try { me = await fullAudio(mine, true); } catch (e) { me = await fullAudio(turn.me.tidy || turn.me.text, true); }
       }
-      const ai = turn.ai.blob || await fullAudio(turn.ai.text, false);
-      for (const [who, text, blob] of [["You", mine, me], [NAME, turn.ai.text, ai]]) {
-        if (!blob || !blob.size) continue;
-        const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
-        const pcm = stretch(buf.getChannelData(0), REEL.speed, SR);
-        segs.push({ who, text, pcm, start: t, end: t + pcm.length / SR, chunks: reelChunks(text) });
-        t += pcm.length / SR + REEL.gap;
-      }
+      await add("You", mine, me);
+      await add(NAME, turn.ai.text, turn.ai.blob || await fullAudio(turn.ai.text, false));
     }
   } catch (e) { say(`The audio couldn't be gathered (${e.message}).`); $("reel-make").disabled = false; return; }
   const total = t - REEL.gap + 0.6, audio = new Float32Array(Math.ceil(total * SR));
@@ -1242,6 +1274,7 @@ async function reelVideo() {
     if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT);
     g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
     g.fillText(brand, W / 2, H - 70);
+    if (story) g.fillText("Shortened from a real conversation", W / 2, 110);
   }
   draw.key = (f) => st[f].key;
   const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
@@ -1406,6 +1439,7 @@ $("reel").onclick = () => reelOpen();
 $("reel-make").onclick = () => reelVideo().catch((e) => { $("reel-status").textContent = `The video couldn't be made (${e.message}).`; $("reel-make").disabled = false; });
 $("reel-zip").onclick = () => reelKit().catch((e) => notice(`The clips couldn't be made (${e.message}).`));
 $("reel-cancel").onclick = () => $("reel-dlg").close();
+for (const r of document.querySelectorAll('input[name="reel-mode"]')) r.onchange = () => reelShow();
 $("save-pdf").onclick = () => {
   const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;

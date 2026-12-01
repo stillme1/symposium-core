@@ -42,6 +42,7 @@ GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look a
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")
 TIDY_MODEL = os.getenv("TIDY_MODEL", "claude-haiku-5-5")       # tidies the person's lines for a reel
+STORY_MODEL = os.getenv("STORY_MODEL", "claude-fable-5-2")     # rewrites a conversation as a short reel script
 INSIGHT_MODEL = os.getenv("INSIGHT_MODEL", "claude-opus-5-5")   # the "Insight" button: an outside reader (a pack may name another)    # default; a pack may name another (tension())
 TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
 MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
@@ -52,7 +53,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
-        "takeaway": 600, "placeholder": 1000, "tension": 4000, "tidy": 3000}   # tension: room for a model that thinks first
+        "takeaway": 600, "placeholder": 1000, "tension": 4000, "tidy": 3000, "story": 12000}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -715,6 +716,26 @@ class Session:
         lines = [t if t and len(t.split()) <= len(m.split()) * 1.2 + 3 else m
                  for t, m in zip((str(x).strip() for x in got), mine)]
         return {"title": str(out.get("title") or "").strip()[:80], "lines": lines, "said": mine}
+
+    def story_for_reel(self):
+        """The conversation rewritten as a short reel script, when the pack has a "reel_story" prompt: a hook first,
+        the person's claims, answers and landing kept, the character's sharpest move kept, the rest cut and reworded.
+        {"title", "lines": [{"who": "me" or "ai", "text"}]}; None if not offered or the answer isn't usable. Streamed,
+        so a model that thinks for a while before writing doesn't trip the read timeout."""
+        if not self.pack.has("reel_story") or not self.user_messages():
+            return None
+        name = self.pack.meta.get("name") or self.name
+        text = f"THE CHARACTER: {name}\n\nTHE CONVERSATION:\n" + transcript(self.convo, 400)
+        try:
+            out = _json("".join(call_stream(STORY_MODEL, self.pack.text("reel_story"),
+                                            [{"role": "user", "content": text}], CAPS["story"])))
+        except (AttributeError, ValueError):
+            return None
+        lines = [{"who": "me" if x.get("who") == "person" else "ai", "text": str(x.get("text") or "").strip()[:400]}
+                 for x in (out.get("lines") or []) if isinstance(x, dict) and str(x.get("text") or "").strip()]
+        if len(lines) < 2 or sum(len(x["text"].split()) for x in lines) > 260:
+            return None
+        return {"title": str(out.get("title") or "").strip()[:80], "lines": lines}
 
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN

@@ -31,6 +31,8 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "speak", "text": "...", "as": "person"}   one of the person's own lines, in a second voice (the reel kit)
   {"type": "tidy"}   the person's lines tidied for a reel, with a title: {"ok", "title", "lines"}; a tidied line may
                      then be read in the second voice
+  {"type": "story"}  the conversation rewritten as a short reel script: {"ok", "title", "lines": [{"who", "text"}]};
+                     its lines may then be read aloud, the person's in the second voice
   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
@@ -360,6 +362,13 @@ def handle_inner(st, m, user_id, stored, side):
         if not out:
             return {"error": "nothing to tidy"}
         st.setdefault("tidied", set()).update(out["lines"])   # so the second voice may read them (_speak)
+        return {"ok": True, **out}
+    if t == "story":
+        out = s.story_for_reel()
+        if not out:
+            return {"error": "the story couldn't be written; try again, or use the conversation as it happened"}
+        for x in out["lines"]:                                 # so both voices may read the script's lines
+            st.setdefault("tidied" if x["who"] == "me" else "said", set()).add(x["text"])
         return {"ok": True, **out}
     if t == "summary":
         text = s.summary()
