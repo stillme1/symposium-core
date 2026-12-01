@@ -1213,29 +1213,37 @@ async function reelVideo() {
     art[who] = { open, shut, dim, x, mouth: MOUTH[fig[who].name] };
   }
   const canvas = $("reel-canvas"), g = canvas.getContext("2d"); canvas.hidden = false;
-  let mouth = 0;
-  function draw(f) {                               // frame f, from the timeline alone: the same on any device
-    const now = f / FPS, s = segs.find((x) => now >= x.start && now < x.end), speaking = s ? s.who : null;
-    g.drawImage(bg, 0, 0);
+  const st = []; let mouth = 0;                   // what each frame shows, worked out first; frames that match share one picture
+  for (let f = 0; f < frames; f++) {
+    const now = f / FPS, s = segs.find((x) => now >= x.start && now < x.end);
     const level = s ? Math.max(0, Math.min(1, (env[f] / s.peak) * 1.1 - 0.12)) : 0;
     mouth += (level - mouth) * (level > mouth ? 0.7 : 0.4);
+    const m = mouth > 0.06 ? Math.round(mouth * 20) / 20 : 0, blink = s && f % 110 < 4 ? 1 : 0;
+    const cap = s || segs.find((x) => now >= x.end && now < x.end + REEL.gap);   // the bubble stays through the gap
+    let k = -1;
+    if (cap) {
+      const frac = Math.min(0.999, (now - cap.start) / (cap.end - cap.start));
+      const lens = cap.chunks.map((c) => c.length), sum = lens.reduce((x, y) => x + y, 0); let acc = 0; k = 0;
+      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
+    }
+    const t = !s && !!title && now < REEL.title;
+    st.push({ s, cap, k, m, blink, t, key: `${s ? s.who : ""}|${m}|${blink}|${segs.indexOf(cap)}|${k}|${t}` });
+  }
+  function draw(f) {                               // frame f, from the timeline alone: the same on any device
+    const x = st[f], speaking = x.s ? x.s.who : null;
+    g.drawImage(bg, 0, 0);
     for (const who of [NAME, "You"]) {
       const a = art[who];
       if (who !== speaking) { g.drawImage(a.dim, 0, 0); continue; }
-      g.drawImage(f % 110 < 4 ? a.shut : a.open, 0, 0);
-      if (mouth > 0.06) mouthShape(g, a.x, FY + a.mouth[0], 1, mouth, a.mouth[1], a.mouth[2]);
+      g.drawImage(x.blink ? a.shut : a.open, 0, 0);
+      if (x.m) mouthShape(g, a.x, FY + a.mouth[0], 1, x.m, a.mouth[1], a.mouth[2]);
     }
-    if (!s && title && now < REEL.title) reelText(g, title, 640, 88, 700, "#faf8ff", W - 160);
-    const cap = s || segs.find((x) => now >= x.end && now < x.end + REEL.gap);   // the bubble stays through the gap
-    if (cap) {
-      const frac = Math.min(0.999, (now - cap.start) / (cap.end - cap.start));
-      const lens = cap.chunks.map((c) => c.length), sum = lens.reduce((x, y) => x + y, 0); let acc = 0, k = 0;
-      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
-      reelBubble(g, cap.chunks[k], cap.who, cap.who === "You" ? RIGHT : LEFT);
-    }
+    if (x.t) reelText(g, title, 640, 88, 700, "#faf8ff", W - 160);
+    if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT);
     g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
     g.fillText(brand, W / 2, H - 70);
   }
+  draw.key = (f) => st[f].key;
   const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
   let file;
   try { file = await reelEncode(draw, frames, FPS, audio, SR, (f) => say(`Making the video… ${Math.round((100 * f) / frames)}%`)); }
@@ -1253,8 +1261,11 @@ async function reelEncode(draw, frames, fps, audio, sr, progress) {
   const W = REEL.w, H = REEL.h;
   let vcfg = null;
   for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
-    const c = { codec, width: W, height: H, bitrate: 6000000, framerate: fps };
-    if ((await VideoEncoder.isConfigSupported(c)).supported) { vcfg = c; break; }
+    for (const hw of ["prefer-hardware", "no-preference"]) {     // the computer's video chip, where there is one
+      const c = { codec, width: W, height: H, bitrate: 6000000, framerate: fps, hardwareAcceleration: hw };
+      if ((await VideoEncoder.isConfigSupported(c).catch(() => ({})))?.supported) { vcfg = c; break; }
+    }
+    if (vcfg) break;
   }
   let acfg = null, acodec = null;
   for (const [codec, name] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
@@ -1273,14 +1284,19 @@ async function reelEncode(draw, frames, fps, audio, sr, progress) {
     const d = new AudioData({ format: "f32-planar", sampleRate: sr, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((i / sr) * 1e6), data: part });
     ae.encode(d); d.close();
   }
-  const canvas = $("reel-canvas");
-  for (let f = 0; f < frames; f++) {
+  // Yields through a message, not a timer: a timer slows to a crawl when the tab is in the background.
+  const ch = new MessageChannel(), pause = () => new Promise((r) => { ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
+  const roomy = () => new Promise((r) => ("ondequeue" in ve ? ve.addEventListener("dequeue", r, { once: true }) : pause().then(r)));
+  const canvas = $("reel-canvas"); let begin = 0, lastKey = -Infinity, n = 0;
+  for (let f = 1; f <= frames; f++) {
     if (failed) throw failed;
-    draw(f);
-    const vf = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
-    ve.encode(vf, { keyFrame: f % (fps * 2) === 0 }); vf.close();
-    while (ve.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
-    if (f % 15 === 0) { progress(f); await new Promise((r) => setTimeout(r, 0)); }
+    if (f < frames && draw.key(f) === draw.key(begin)) continue;   // nothing changed: the picture lasts longer
+    draw(begin);
+    const vf = new VideoFrame(canvas, { timestamp: Math.round((begin * 1e6) / fps), duration: Math.round(((f - begin) * 1e6) / fps) });
+    const key = begin - lastKey >= fps * 2; if (key) lastKey = begin;
+    ve.encode(vf, { keyFrame: key }); vf.close(); begin = f;
+    while (ve.encodeQueueSize > 4) await roomy();
+    if (++n % 10 === 0) { progress(f); await pause(); }
   }
   await ve.flush(); await ae.flush(); if (failed) throw failed;
   muxer.finalize(); ve.close(); ae.close();
