@@ -718,8 +718,8 @@ class Session:
         return {"title": str(out.get("title") or "").strip()[:80], "lines": lines, "said": mine}
 
     def story_for_reel(self):
-        """The conversation rewritten as a short reel script, when the pack has a "reel_story" prompt: a hook first,
-        the person's claims, answers and landing kept, the character's sharpest move kept, the rest cut and reworded.
+        """A short reel script drawn from the conversation, when the pack has a "reel_story" prompt (the pack's prompt
+        decides how freely; at most about 450 words, the 180-second cap).
         {"title", "lines": [{"who": "me" or "ai", "text"}]}; None if not offered or the answer isn't usable. Streamed,
         so a model that thinks for a while before writing doesn't trip the read timeout."""
         if not self.pack.has("reel_story") or not self.user_messages():
@@ -733,7 +733,7 @@ class Session:
             return None
         lines = [{"who": "me" if x.get("who") == "person" else "ai", "text": str(x.get("text") or "").strip()[:400]}
                  for x in (out.get("lines") or []) if isinstance(x, dict) and str(x.get("text") or "").strip()]
-        if len(lines) < 2 or sum(len(x["text"].split()) for x in lines) > 260:
+        if len(lines) < 2 or sum(len(x["text"].split()) for x in lines) > 450:
             return None
         return {"title": str(out.get("title") or "").strip()[:80], "lines": lines}
 

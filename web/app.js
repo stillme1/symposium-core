@@ -1274,7 +1274,7 @@ async function reelVideo() {
     if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT);
     g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
     g.fillText(brand, W / 2, H - 70);
-    if (story) g.fillText("Shortened from a real conversation", W / 2, 110);
+    if (story) g.fillText("Extracted from a real chat", W / 2, 110);
   }
   draw.key = (f) => st[f].key;
   const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
