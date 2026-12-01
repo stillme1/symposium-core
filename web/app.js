@@ -307,6 +307,9 @@ function audioStream() {
     end() { done = true; wake(); },
     fail(e) { failed = failed || e.message; wake(); },
     get gen() { return gen; },
+    blob() {                                    // the whole reply's audio, once it has all arrived (the reel kit)
+      return new Blob(parts.filter((p) => p && p.ended).flatMap((p) => p.chunks), { type: "audio/mpeg" });
+    },
     async part(i) {                             // part i's audio, whole, or null once there are no more
       for (;;) {
         const p = parts[i];
@@ -581,14 +584,14 @@ function dropRecording(r) {
 async function pressStart() {
   if (!talkOn || rec) return;
   stopSpeaking();
-  const r = rec = { ws: null, mr: null, stream: null, heard: "", interim: "", held: [], locked: false, closed: false };
+  const r = rec = { ws: null, mr: null, stream: null, heard: "", interim: "", held: [], all: [], locked: false, closed: false };
   talkState("recording"); caption("", true);
   try {
     const tokenP = voiceToken();
     const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     if (r.closed) { stream.getTracks().forEach((x) => x.stop()); return; }
     const mr = r.mr = new MediaRecorder(stream);
-    mr.ondataavailable = (e) => { if (!e.data.size) return; if (r.ws && r.ws.readyState === 1) r.ws.send(e.data); else r.held.push(e.data); };
+    mr.ondataavailable = (e) => { if (!e.data.size) return; r.all.push(e.data); if (r.ws && r.ws.readyState === 1) r.ws.send(e.data); else r.held.push(e.data); };
     mr.start(100);
     const ws = r.ws = new WebSocket(DG_TALK, ["bearer", await tokenP]);
     ws.onopen = () => { while (r.held.length) ws.send(r.held.shift()); if (r.sending) ws.send(JSON.stringify({ type: "CloseStream" })); };
@@ -620,12 +623,13 @@ async function pressEnd() {
   const text = (r.heard + r.interim).trim();
   if (!talkOn) return;
   if (!text) { talkState(busy ? "thinking" : "idle"); return; }
-  talkTurn(text);
+  talkTurn(text, r.all.length ? new Blob(r.all, { type: (r.mr && r.mr.mimeType) || "audio/webm" }) : null);
 }
-async function talkTurn(text) {
+async function talkTurn(text, clip) {
   busy = true; talkState("thinking");
   const r = await send(text, "talk");
   busy = false;
+  if (r.reply && clip) keepForReel(text, clip, r.reply, r.audio);
   if (!talkOn) return;
   if (r.error || r.closed) { stopTalk(r.error ? `Talk stopped (${r.error}).` : ""); return; }
   if (rec) return;                                    // they're already talking again: its voice was skipped
@@ -751,7 +755,7 @@ async function resumeSaved() {
 
 async function start(memory) {
   show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
-  forget(); memoryChat = memory;
+  forget(); memoryChat = memory; reel = []; $("reel").hidden = true;
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
@@ -805,7 +809,7 @@ async function send(text, how) {
     if (audio) audio.end();
     keep(res);
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
-    if (audio) { if (res.reply) audioCache.set(res.reply, audio); }         // the speaker replays it
+    if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
     if (res.warning) notice(res.warning);
@@ -876,6 +880,74 @@ async function keepTraining() {
     await channel.send({ type: "keep_training" });
     $("ph-status").textContent = "Kept. Thank you.";
   } catch (e) { $("ph-status").textContent = `Not kept (${e.message}).`; $("ph-send").disabled = false; }
+}
+
+// ---------------------------------------------------------------- reel kit
+// In Talk mode the page keeps, in this tab's memory only, each spoken turn: the person's own recording and the
+// character's spoken reply. "Reel kit" downloads them as numbered clips with the gaps between turns already gone,
+// plus a transcript and captions timed as if the clips were laid end to end, for an editor such as CapCut.
+// Nothing is sent anywhere; leaving the conversation drops it.
+let reel = [];
+function keepForReel(text, clip, reply, audio) {
+  const turn = { me: { text, blob: clip }, ai: { text: reply, blob: null } };
+  reel.push(turn); $("reel").hidden = false;
+  if (audio) audio.part(0).then(async () => { for (let i = 0; await audio.part(i); i++); turn.ai.blob = audio.blob(); }).catch(() => {});
+}
+async function clipSeconds(blob) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close(); return buf.duration;
+  } catch (e) { return 0; }
+}
+function srtTime(s) {
+  const ms = Math.round(s * 1000), p = (n, w) => String(n).padStart(w, "0");
+  return `${p(Math.floor(ms / 3600000), 2)}:${p(Math.floor(ms / 60000) % 60, 2)}:${p(Math.floor(ms / 1000) % 60, 2)},${p(ms % 1000, 3)}`;
+}
+function captionLines(text, start, dur, who, out) {      // ~6 words a line, timed by share of words
+  const words = text.split(/\s+/).filter(Boolean); if (!words.length || !dur) return;
+  for (let i = 0; i < words.length; i += 6) {
+    const chunk = words.slice(i, i + 6);
+    const a = start + dur * (i / words.length), b = start + dur * (Math.min(i + 6, words.length) / words.length);
+    out.push(`${out.length + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${who}: ${chunk.join(" ")}\n`);
+  }
+}
+const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) {                                    // [{name, data: Uint8Array}] -> Blob (stored, no compression)
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [8, 0, 2], [14, crc, 4], [18, n, 4], [22, n, 4], [26, name.length, 2]].forEach(([o, v, w]) => w === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    parts.push(new Uint8Array(h.buffer), name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [16, crc, 4], [20, n, 4], [24, n, 4], [28, name.length, 2], [42, off, 4]].forEach(([o, v, w]) => w === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + n;
+  }
+  const size = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, off, 4]].forEach(([o, v, w]) => w === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
+}
+async function reelKit() {
+  const files = [], srt = [], lines = []; let t = 0, k = 0;
+  const ext = (b) => (/mp4|m4a|aac/.test(b.type) ? "m4a" : /ogg/.test(b.type) ? "ogg" : /mpeg/.test(b.type) ? "mp3" : "webm");
+  for (const turn of reel) {
+    for (const [who, side] of [["You", turn.me], [NAME, turn.ai]]) {
+      lines.push(`${who}: ${side.text}`);
+      if (!side.blob) continue;
+      k++;
+      const dur = await clipSeconds(side.blob);
+      files.push({ name: `${String(k).padStart(2, "0")}_${who === "You" ? "you" : "ai"}.${ext(side.blob)}`, data: new Uint8Array(await side.blob.arrayBuffer()) });
+      captionLines(side.text, t, dur, who, srt); t += dur;
+    }
+  }
+  const enc = new TextEncoder();
+  files.push({ name: "transcript.txt", data: enc.encode(lines.join("\n\n") + "\n") });
+  files.push({ name: "captions.srt", data: enc.encode(srt.join("\n")) });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(zip(files)); a.download = `${char.id}-reel-kit.zip`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function download(name, text, type = "text/markdown") {
@@ -953,6 +1025,7 @@ document.addEventListener("keyup", (e) => {
 $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
+$("reel").onclick = () => reelKit().catch((e) => notice(`The reel kit couldn't be made (${e.message}).`));
 $("save-pdf").onclick = () => {
   const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;
