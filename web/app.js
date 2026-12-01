@@ -335,14 +335,15 @@ function audioStream() {
 
 let speakerUsed = false;
 const audioCache = new Map();               // reply -> its audio: made once (the whole reply in one voice), replayed at once
-function audioFor(text) {
-  if (!audioCache.has(text)) {
+function audioFor(text, person = false) {   // person: one of the person's own lines, in a second voice (reel kit)
+  const key = person ? "\u0000person:" + text : text;
+  if (!audioCache.has(key)) {
     const s = audioStream();
-    channel.send({ type: "speak", text }, undefined, (r) => s.record(r))
-      .then(() => s.end(), (e) => { s.fail(e); audioCache.delete(text); });   // a failed one can be tried again
-    audioCache.set(text, s);
+    channel.send(person ? { type: "speak", text, as: "person" } : { type: "speak", text }, undefined, (r) => s.record(r))
+      .then(() => s.end(), (e) => { s.fail(e); audioCache.delete(key); });   // a failed one can be tried again
+    audioCache.set(key, s);
   }
-  return audioCache.get(text);
+  return audioCache.get(key);
 }
 function prefetch(text) { if (speakOn && speakerUsed && text) audioFor(text); }
 
@@ -812,6 +813,7 @@ async function send(text, how) {
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
+    if (res.reply && !audio && speakOn) { reel.push({ me: { text, blob: null }, ai: { text: res.reply, blob: null } }); $("reel").hidden = false; }
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; out.closed = true; return out; }
     const t = res.timing_ms;
@@ -883,8 +885,8 @@ async function keepTraining() {
 }
 
 // ---------------------------------------------------------------- reel kit
-// In Talk mode the page keeps, in this tab's memory only, each spoken turn: the person's own recording and the
-// character's spoken reply. "Reel kit" downloads them as numbered clips with the gaps between turns already gone,
+// The page keeps, in this tab's memory only, each turn. In Talk mode that is the person's own recording and the
+// character's spoken reply; for a typed turn, the kit has both sides read aloud, the person's in a second voice. "Reel kit" downloads them as numbered clips with the gaps between turns already gone,
 // plus a transcript and captions timed as if the clips were laid end to end, for an editor such as CapCut.
 // Nothing is sent anywhere; leaving the conversation drops it.
 let reel = [];
@@ -935,7 +937,11 @@ async function reelKit() {
   for (const turn of reel) {
     for (const [who, side] of [["You", turn.me], [NAME, turn.ai]]) {
       lines.push(`${who}: ${side.text}`);
-      if (!side.blob) continue;
+      if (!side.blob) {                                   // a typed turn: both sides read aloud, in two voices
+        try { const s = audioFor(side.text, who === "You"); for (let i = 0; await s.part(i); i++); side.blob = s.blob(); }
+        catch (e) { notice(`One line couldn't be read aloud for the reel (${e.message}).`); }
+      }
+      if (!side.blob || !side.blob.size) continue;
       k++;
       const dur = await clipSeconds(side.blob);
       files.push({ name: `${String(k).padStart(2, "0")}_${who === "You" ? "you" : "ai"}.${ext(side.blob)}`, data: new Uint8Array(await side.blob.arrayBuffer()) });

@@ -28,6 +28,7 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
+  {"type": "speak", "text": "...", "as": "person"}   one of the person's own lines, in a second voice (the reel kit)
   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
@@ -351,7 +352,7 @@ def handle_inner(st, m, user_id, stored, side):
     if t == "voice_token":
         return voice.token()
     if t == "speak":
-        return _speak(st, s, str(m.get("text", "")))
+        return _speak(st, s, str(m.get("text", "")), m.get("as") == "person")
     if t == "summary":
         text = s.summary()
         st.setdefault("said", set()).add(text)
@@ -390,26 +391,31 @@ def handle_inner(st, m, user_id, stored, side):
     return {"error": "unknown type"}
 
 
-def _voice(st):
+def _voice(st, person=False):
     ch = _char(st.get("character"))
-    return tts.voice_of(ch[1]["pack"].meta if ch else {})
+    meta = ch[1]["pack"].meta if ch else {}
+    return tts.voice_of(meta, "person_voice", tts.PERSON_VOICE) if person else tts.voice_of(meta)
 
 
 def _budget(st):
     return st.setdefault("budget", tts.Budget())
 
 
-def _speak(st, s, text):
-    """A reply read aloud, whole: only something the character said in this dialogue, so the voice can't be used to
-    read anything else. The audio comes as records (server/tts.py), then {"ok"}."""
+def _speak(st, s, text, person=False):
+    """A line read aloud, whole: only something said in this dialogue, so the voice can't be used to read anything
+    else. Normally one of the character's replies; with person, one of the person's own lines, in a second voice
+    (the page's reel kit). The audio comes as records (server/tts.py), then {"ok"}."""
     if not tts.available():
         return {"error": "spoken replies are off"}
-    said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
+    if person:
+        said = {t for _, who, t in s.convo if who == "User"}
+    else:
+        said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
     if not text.strip() or text not in said:
-        return {"error": "only the character's own replies can be read aloud"}
+        return {"error": "only lines said in this conversation can be read aloud"}
     try:
         _budget(st).take(text)
-        audio = tts.synthesize(text, _voice(st))
+        audio = tts.synthesize(text, _voice(st, person))
     except RuntimeError as e:
         return {"error": str(e), "code": "speak"}
     return iter([*tts.records(0, audio), {"ok": True}])
