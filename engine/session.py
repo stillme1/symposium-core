@@ -41,6 +41,7 @@ CRITIC_MODEL = os.getenv("CRITIC_MODEL", "claude-haiku-5-5")     # reviews each 
 GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look at every message
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")
+TIDY_MODEL = os.getenv("TIDY_MODEL", "claude-haiku-5-5")       # tidies the person's lines for a reel
 INSIGHT_MODEL = os.getenv("INSIGHT_MODEL", "claude-opus-5-5")   # the "Insight" button: an outside reader (a pack may name another)    # default; a pack may name another (tension())
 TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
 MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
@@ -51,7 +52,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
-        "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
+        "takeaway": 600, "placeholder": 1000, "tension": 4000, "tidy": 3000}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -696,6 +697,24 @@ class Session:
         text = ask(model, self.pack.text("insight"), "THE DIALOGUE:\n" + transcript(self.convo, 400), CAPS["insight"]).strip()
         self.insight_note = text
         return text
+
+    def tidy_for_reel(self):
+        """The person's lines tidied for a reel video, when the pack has a "reel_tidy" prompt: slips of speech and
+        grammar fixed, their meaning and voice kept; plus a short title. {"title", "lines", "said"}: one line per person
+        message in order; a line that comes back missing or much longer is left as they said it. None if not offered."""
+        mine = self.user_messages()
+        if not self.pack.has("reel_tidy") or not mine:
+            return None
+        text = ("THE DIALOGUE:\n" + transcript(self.convo, 400) + "\n\nTHE PERSON'S LINES, in order, as JSON:\n"
+                + json.dumps(mine, ensure_ascii=False))
+        try:
+            out = _json(ask(TIDY_MODEL, self.pack.text("reel_tidy"), text, CAPS["tidy"]))
+        except (AttributeError, ValueError):
+            out = {}
+        got = out.get("lines") if isinstance(out.get("lines"), list) and len(out["lines"]) == len(mine) else mine
+        lines = [t if t and len(t.split()) <= len(m.split()) * 1.2 + 3 else m
+                 for t, m in zip((str(x).strip() for x in got), mine)]
+        return {"title": str(out.get("title") or "").strip()[:80], "lines": lines, "said": mine}
 
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN

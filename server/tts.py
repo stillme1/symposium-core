@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 REGION = "ap-southeast-2"                              # fixed in the image, like the proxy that reaches it
 HOST = f"polly.{REGION}.amazonaws.com"
 DEFAULT_VOICE = {"provider": "polly", "id": "Kenneth", "engine": "generative"}
-PERSON_VOICE = {"provider": "polly", "id": "Kajal", "engine": "neural"}   # the person's lines, for the reel kit
+PERSON_VOICE = {"provider": "polly", "id": "Nate", "engine": "generative"}   # the person's lines, for a reel
 ENGINES = ("generative", "neural", "standard")
 MAX_CALL = 3000             # Polly's limit on billed characters per SynthesizeSpeech call
 SESSION_CAP = 20000         # characters spoken per conversation (generative: about $30 per million, so about $0.60)

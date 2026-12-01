@@ -956,6 +956,164 @@ async function reelKit() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+// ---------------------------------------------------------------- reel video
+// "Make a reel": the person's lines come back tidied from the enclave (slips of speech fixed, meaning kept) for them
+// to check and change; then this page makes a 9:16 video of the conversation, on this device: a title card, both
+// sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
+// is recorded as it plays, so it takes about as long as it lasts. Nothing is uploaded.
+const REEL = { speed: 1.25, gap: 0.3, title: 2.2, w: 1080, h: 1920 };
+let reelTidy = null;
+async function reelOpen() {
+  if (!reel.length) return;
+  $("reel-status").textContent = "Tidying your lines…"; $("reel-make").disabled = true;
+  $("reel-canvas").hidden = true; $("reel-lines").textContent = ""; $("reel-dlg").showModal();
+  reelTidy = null;
+  try { reelTidy = await channel.send({ type: "tidy" }); } catch (e) { /* the originals, as said */ }
+  const tidied = new Map((reelTidy && reelTidy.said || []).map((t, i) => [t, reelTidy.lines[i]]));
+  $("reel-title").value = (reelTidy && reelTidy.title) || "";
+  for (const turn of reel) {
+    turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
+    const t = document.createElement("textarea"); t.value = turn.me.tidy;
+    const o = document.createElement("p"); o.className = "small orig";
+    o.textContent = turn.me.tidy === turn.me.text ? "As you said it." : `You said: ${turn.me.text}`;
+    $("reel-lines").append(t, o);
+  }
+  $("reel-status").textContent = ""; $("reel-make").disabled = false;
+}
+async function fullAudio(text, person) {
+  const s = audioFor(text, person); for (let i = 0; await s.part(i); i++); return s.blob();
+}
+function trimPauses(ctx, buf) {               // pauses over 0.45 s shrink to 0.25 s; ends trimmed to 0.1 s
+  const d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(sr * 0.02), n = Math.floor(d.length / win);
+  const loud = [];
+  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * win; k < (i + 1) * win; k++) e += d[k] * d[k]; loud.push(Math.sqrt(e / win) > 0.0126); }
+  const keep = []; let i = 0;
+  while (i < n) {
+    let j = i; while (j < n && loud[j] === loud[i]) j++;
+    const len = j - i, edge = i === 0 || j === n;
+    keep.push([i, loud[i] ? len : Math.min(len, Math.round((edge ? 0.1 : len > 22 ? 0.25 : len * 0.02) / 0.02))]);
+    i = j;
+  }
+  const total = keep.reduce((s, [, l]) => s + l, 0) * win;
+  if (!total) return buf;
+  const out = ctx.createBuffer(buf.numberOfChannels, total, sr);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const src = buf.getChannelData(c), dst = out.getChannelData(c); let o = 0;
+    for (const [start, l] of keep) { dst.set(src.subarray(start * win, (start + l) * win), o); o += l * win; }
+  }
+  return out;
+}
+function wav(buf) {
+  const ch = buf.numberOfChannels, n = buf.length, v = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * ch * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, buf.sampleRate, true);
+  v.setUint32(28, buf.sampleRate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * ch * 2, true);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 0x7fff, true); o += 2; }
+  return new Blob([v.buffer], { type: "audio/wav" });
+}
+function reelChunks(text) {                    // caption pieces of up to about 9 words, sentence by sentence
+  const out = [];
+  for (const s of text.split(/(?<=[.?!])\s+/)) {
+    const w = s.split(/\s+/).filter(Boolean); if (!w.length) continue;
+    const size = Math.ceil(w.length / Math.max(1, Math.round(w.length / 9)));
+    for (let i = 0; i < w.length; i += size) out.push(w.slice(i, i + size).join(" "));
+  }
+  return out.length ? out : [text];
+}
+function reelBackground() {
+  const c = document.createElement("canvas"); c.width = REEL.w; c.height = REEL.h; const g = c.getContext("2d");
+  g.fillStyle = "#07060f"; g.fillRect(0, 0, REEL.w, REEL.h);
+  for (const [x, y, r, col] of [[250, 350, 900, "rgba(70,40,120,.75)"], [900, 1650, 900, "rgba(20,70,110,.7)"]]) {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, "rgba(7,6,15,0)");
+    g.fillStyle = rg; g.fillRect(0, 0, REEL.w, REEL.h);
+  }
+  return c;
+}
+function reelText(g, text, y, size, weight, color, maxw) {
+  g.font = `${weight} ${size}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const lines = []; let cur = "";
+  for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= maxw || !cur) cur = t; else { lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  const lh = size * 1.32, top = y - (lines.length * lh) / 2;
+  g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
+  lines.forEach((l, i) => g.fillText(l, REEL.w / 2, top + i * lh + lh / 2));
+  return top;
+}
+async function reelVideo() {
+  const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+  const type = window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type || !HTMLCanvasElement.prototype.captureStream) { notice("This browser can't make videos; you can download the clips instead."); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();     // made on the tap, so it may play
+  const say = (t) => { $("reel-status").textContent = t; };
+  $("reel-make").disabled = true;
+  const title = $("reel-title").value.trim(), edits = [...$("reel-lines").querySelectorAll("textarea")].map((t) => t.value.trim());
+  const segs = [];
+  try {
+    for (const [i, turn] of reel.entries()) {
+      say(`Getting the audio… ${i + 1} of ${reel.length}`);
+      const mine = edits[i] || turn.me.tidy || turn.me.text;
+      let me = turn.me.blob;
+      if (!me) {                                   // a typed line: read in the second voice, as tidied
+        try { me = await fullAudio(mine, true); } catch (e) { me = await fullAudio(turn.me.tidy || turn.me.text, true); }
+      }
+      const ai = turn.ai.blob || await fullAudio(turn.ai.text, false);
+      for (const [who, text, blob] of [["You", mine, me], [NAME, turn.ai.text, ai]]) {
+        if (!blob || !blob.size) continue;
+        const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
+        segs.push({ who, text, url: URL.createObjectURL(wav(buf)), dur: buf.duration / REEL.speed, chunks: reelChunks(text) });
+      }
+    }
+  } catch (e) { say(`The audio couldn't be gathered (${e.message}).`); $("reel-make").disabled = false; ctx.close(); return; }
+  const canvas = $("reel-canvas"), g = canvas.getContext("2d"), bg = reelBackground();
+  canvas.hidden = false;
+  const total = (title ? REEL.title : 0) + segs.reduce((s, x) => s + x.dur + REEL.gap, 0);
+  const el = new Audio(); el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = true;
+  const dest = ctx.createMediaStreamDestination(); ctx.createMediaElementSource(el).connect(dest);
+  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 }), parts = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const done = new Promise((r) => { rec.onstop = r; });
+  let scene = { title }, t0 = performance.now(), live = true;
+  const brand = `Symposium · ${NAME}`;
+  (function draw() {
+    if (!live) return;
+    g.drawImage(bg, 0, 0);
+    if (scene.title) reelText(g, scene.title, REEL.h / 2, 88, 700, "#faf8ff", REEL.w - 160);
+    else if (scene.seg) {
+      const s = scene.seg, frac = el.duration ? Math.min(0.999, el.currentTime / el.duration) : 0;
+      const lens = s.chunks.map((c) => c.length), sum = lens.reduce((a, b) => a + b, 0); let acc = 0, k = 0;
+      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
+      const top = reelText(g, s.chunks[k], REEL.h / 2, 64, 600, "#f5f3ff", REEL.w - 200);
+      g.font = "500 40px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = s.who === "You" ? "#ffd68c" : "#a0d2ff";
+      g.fillText(s.who, REEL.w / 2, top - 60);
+    }
+    g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
+    g.fillText(brand, REEL.w / 2, REEL.h - 150);
+    const sec = Math.min(total, (performance.now() - t0) / 1000), mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+    say(`Recording… ${mm(sec)} of ${mm(total)}. Keep this screen open.`);
+    requestAnimationFrame(draw);
+  })();
+  const pause = (s) => new Promise((r) => setTimeout(r, s * 1000));
+  try {
+    await ctx.resume(); rec.start(1000); t0 = performance.now();
+    if (title) await pause(REEL.title);
+    for (const s of segs) {
+      scene = { seg: s }; el.src = s.url; el.playbackRate = REEL.speed;
+      await new Promise((res, rej) => { el.onended = res; el.onerror = () => rej(new Error("a clip wouldn't play")); el.play().then(() => { el.playbackRate = REEL.speed; }, rej); });
+      await pause(REEL.gap);
+    }
+  } catch (e) { say(`The video stopped (${e.message}).`); }
+  rec.stop(); await done; live = false; ctx.close(); segs.forEach((s) => URL.revokeObjectURL(s.url));
+  const ext = type.startsWith("video/mp4") ? "mp4" : "webm", a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(parts, { type: type.split(";")[0] })); a.download = `${char.id}-reel.${ext}`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  say(ext === "mp4" ? "Done: the video is in your downloads." : "Done: the video is in your downloads (WebM: this browser can't make MP4).");
+  $("reel-make").disabled = false;
+}
+
 function download(name, text, type = "text/markdown") {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
@@ -1031,7 +1189,10 @@ document.addEventListener("keyup", (e) => {
 $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
-$("reel").onclick = () => reelKit().catch((e) => notice(`The reel kit couldn't be made (${e.message}).`));
+$("reel").onclick = () => reelOpen();
+$("reel-make").onclick = () => reelVideo().catch((e) => { $("reel-status").textContent = `The video couldn't be made (${e.message}).`; $("reel-make").disabled = false; });
+$("reel-zip").onclick = () => reelKit().catch((e) => notice(`The clips couldn't be made (${e.message}).`));
+$("reel-cancel").onclick = () => $("reel-dlg").close();
 $("save-pdf").onclick = () => {
   const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;

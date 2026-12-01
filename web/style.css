@@ -228,3 +228,7 @@ ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 
 #log li.insight p { margin: 2px 0; }
 #log li.insight p.ins-item { padding-left: 14px; position: relative; }
 #log li.insight p.ins-item::before { content: "–"; position: absolute; left: 0; color: var(--gold); }
+#reel-lines textarea { width: 100%; min-height: 4.5em; font: .95rem var(--sans); }
+#reel-lines .orig { margin: 2px 0 12px; }
+#reel-canvas { display: block; width: 180px; height: 320px; margin: 10px auto; border-radius: 10px; }
+#reel-canvas[hidden] { display: none; }

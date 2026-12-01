@@ -29,6 +29,8 @@ Inside an encrypted msg, the browser sends JSON:
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
   {"type": "speak", "text": "...", "as": "person"}   one of the person's own lines, in a second voice (the reel kit)
+  {"type": "tidy"}   the person's lines tidied for a reel, with a title: {"ok", "title", "lines"}; a tidied line may
+                     then be read in the second voice
   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
@@ -353,6 +355,12 @@ def handle_inner(st, m, user_id, stored, side):
         return voice.token()
     if t == "speak":
         return _speak(st, s, str(m.get("text", "")), m.get("as") == "person")
+    if t == "tidy":
+        out = s.tidy_for_reel()
+        if not out:
+            return {"error": "nothing to tidy"}
+        st.setdefault("tidied", set()).update(out["lines"])   # so the second voice may read them (_speak)
+        return {"ok": True, **out}
     if t == "summary":
         text = s.summary()
         st.setdefault("said", set()).add(text)
@@ -408,7 +416,7 @@ def _speak(st, s, text, person=False):
     if not tts.available():
         return {"error": "spoken replies are off"}
     if person:
-        said = {t for _, who, t in s.convo if who == "User"}
+        said = {t for _, who, t in s.convo if who == "User"} | st.get("tidied", set())
     else:
         said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
     if not text.strip() or text not in said:
