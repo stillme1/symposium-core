@@ -960,7 +960,8 @@ async function reelKit() {
 // "Make a reel": the person's lines come back tidied from the enclave (slips of speech fixed, meaning kept) for them
 // to check and change; then this page makes a 9:16 video of the conversation, on this device: a title card, both
 // sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
-// is recorded as it plays, so it takes about as long as it lasts. Nothing is uploaded.
+// is recorded as it plays, so it takes about as long as it lasts. Two drawn figures face the viewer: the speaker lit,
+// mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
 const REEL = { speed: 1.25, gap: 0.3, title: 2.2, w: 1080, h: 1920 };
 let reelTidy = null;
 async function reelOpen() {
@@ -1015,11 +1016,11 @@ function wav(buf) {
   for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 0x7fff, true); o += 2; }
   return new Blob([v.buffer], { type: "audio/wav" });
 }
-function reelChunks(text) {                    // caption pieces of up to about 9 words, sentence by sentence
+function reelChunks(text) {                    // caption pieces of up to about 16 words, sentence by sentence
   const out = [];
   for (const s of text.split(/(?<=[.?!])\s+/)) {
     const w = s.split(/\s+/).filter(Boolean); if (!w.length) continue;
-    const size = Math.ceil(w.length / Math.max(1, Math.round(w.length / 9)));
+    const size = Math.ceil(w.length / Math.max(1, Math.round(w.length / 16)));
     for (let i = 0; i < w.length; i += size) out.push(w.slice(i, i + size).join(" "));
   }
   return out.length ? out : [text];
@@ -1042,6 +1043,90 @@ function reelText(g, text, y, size, weight, color, maxw) {
   g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
   lines.forEach((l, i) => g.fillText(l, REEL.w / 2, top + i * lh + lh / 2));
   return top;
+}
+// The reel's figures: original flat drawings, made in code. s: scale (1 = head about 300 px wide). mouth: 0..1 open. blink: 0..1 closed.
+function ell(g, x, y, rx, ry, fill, rot = 0) { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); }
+function eyes(g, x, y, s, gap, blink, look, brow, browW, browTilt) {
+  for (const d of [-1, 1]) {
+    const ex = x + d * gap * s, open = Math.max(0.08, 1 - blink);
+    ell(g, ex, y, 15 * s, 15 * s * open, "#fdfaf3");
+    if (open > 0.3) ell(g, ex + look * 5 * s, y + 1 * s, 8 * s, 8 * s * open, "#1b1420");
+    g.save(); g.translate(ex, y - 34 * s); g.rotate(d * browTilt); g.fillStyle = brow;
+    g.beginPath(); g.roundRect(-browW * s / 2, -6 * s, browW * s, 12 * s, 6 * s); g.fill(); g.restore();
+  }
+}
+function mouthShape(g, x, y, s, open, w, lip) {
+  const h = 4 * s + open * 26 * s;
+  g.beginPath(); g.ellipse(x, y, w * s, h, 0, 0, Math.PI * 2); g.fillStyle = "#3a1720"; g.fill();
+  if (open > 0.25) ell(g, x, y + h * 0.45, w * 0.6 * s, h * 0.35, "#c9566a");
+  g.lineWidth = 3 * s; g.strokeStyle = lip; g.stroke();
+}
+function drawSocrates(g, x, y, s, st) {
+  const skin = "#e7b38d", skinD = "#c98f6c", hair = "#ece9e4", hairD = "#cfcac2";
+  // toga and shoulders
+  g.beginPath(); g.moveTo(x - 260 * s, y + 520 * s); g.bezierCurveTo(x - 250 * s, y + 300 * s, x - 150 * s, y + 250 * s, x, y + 245 * s);
+  g.bezierCurveTo(x + 150 * s, y + 250 * s, x + 250 * s, y + 300 * s, x + 260 * s, y + 520 * s); g.closePath(); g.fillStyle = "#f2ece0"; g.fill();
+  g.beginPath(); g.moveTo(x - 200 * s, y + 520 * s); g.bezierCurveTo(x - 80 * s, y + 380 * s, x + 60 * s, y + 300 * s, x + 170 * s, y + 270 * s);
+  g.lineTo(x + 215 * s, y + 300 * s); g.bezierCurveTo(x + 90 * s, y + 350 * s, x - 20 * s, y + 430 * s, x - 110 * s, y + 520 * s); g.closePath(); g.fillStyle = "#d9cfbd"; g.fill();
+  g.fillStyle = skinD; g.fillRect(x - 55 * s, y + 140 * s, 110 * s, 120 * s);           // neck
+  ell(g, x - 140 * s, y + 10 * s, 26 * s, 40 * s, skinD); ell(g, x + 140 * s, y + 10 * s, 26 * s, 40 * s, skinD);   // ears
+  ell(g, x, y - 10 * s, 145 * s, 175 * s, skin);                                     // head
+  ell(g, x, y - 120 * s, 110 * s, 60 * s, "rgba(255,255,255,.18)");                // shine on the bald crown
+  for (const d of [-1, 1]) for (let i = 0; i < 4; i++) ell(g, x + d * (128 - i * 4) * s, y - (40 - i * 26) * s, 26 * s, 24 * s, i % 2 ? hairD : hair);   // side hair
+  eyes(g, x, y - 20 * s, s, 52, st.blink, st.look, hair, 62, 0.12);
+  ell(g, x, y + 40 * s, 40 * s, 30 * s, skinD); ell(g, x, y + 32 * s, 34 * s, 28 * s, "#ef9f80");   // the famous snub nose
+  // beard: a cloud of curls around the mouth and chin
+  const curls = [[-118, 70], [-100, 120], [-70, 160], [-30, 185], [10, 190], [50, 178], [85, 150], [112, 110], [125, 66], [-60, 205], [0, 225], [60, 210], [-100, 165], [100, 170], [-25, 235], [30, 232]];
+  for (const [cx, cy] of curls) ell(g, x + cx * s, y + cy * s + 10 * s, 38 * s, 36 * s, hairD);
+  for (const [cx, cy] of curls) ell(g, x + cx * s - 4 * s, y + cy * s + 4 * s, 32 * s, 30 * s, hair);
+  ell(g, x - 45 * s, y + 92 * s, 50 * s, 18 * s, hair, -0.15); ell(g, x + 45 * s, y + 92 * s, 50 * s, 18 * s, hair, 0.15);   // moustache
+  mouthShape(g, x, y + 118 * s, s, st.mouth, 30, "#b77b62");
+}
+function drawPerson(g, x, y, s, st) {
+  const skin = "#b9825c", skinD = "#9c6a49", hair = "#1d1621";
+  g.beginPath(); g.moveTo(x - 250 * s, y + 520 * s); g.bezierCurveTo(x - 245 * s, y + 310 * s, x - 150 * s, y + 245 * s, x, y + 240 * s);
+  g.bezierCurveTo(x + 150 * s, y + 245 * s, x + 245 * s, y + 310 * s, x + 250 * s, y + 520 * s); g.closePath(); g.fillStyle = "#2f7d86"; g.fill();   // hoodie
+  g.beginPath(); g.moveTo(x - 110 * s, y + 255 * s); g.quadraticCurveTo(x, y + 360 * s, x + 110 * s, y + 255 * s); g.lineWidth = 22 * s; g.strokeStyle = "#276970"; g.stroke();
+  g.fillStyle = "#f1e9dc"; g.fillRect(x - 32 * s, y + 330 * s, 8 * s, 90 * s); g.fillRect(x + 24 * s, y + 330 * s, 8 * s, 90 * s);   // hoodie strings
+  g.fillStyle = skinD; g.fillRect(x - 50 * s, y + 130 * s, 100 * s, 125 * s);
+  ell(g, x - 132 * s, y + 10 * s, 24 * s, 36 * s, skinD); ell(g, x + 132 * s, y + 10 * s, 24 * s, 36 * s, skinD);
+  ell(g, x, y - 5 * s, 135 * s, 165 * s, skin);
+  g.beginPath(); g.ellipse(x, y - 70 * s, 145 * s, 120 * s, 0, Math.PI * 1.02, Math.PI * 1.98); g.lineTo(x + 140 * s, y - 40 * s);
+  g.quadraticCurveTo(x + 40 * s, y - 120 * s, x - 60 * s, y - 95 * s); g.quadraticCurveTo(x - 120 * s, y - 80 * s, x - 140 * s, y - 40 * s); g.closePath(); g.fillStyle = hair; g.fill();   // hair
+  eyes(g, x, y - 5 * s, s, 50, st.blink, st.look, hair, 56, -0.06);
+  g.beginPath(); g.moveTo(x - 4 * s, y + 10 * s); g.quadraticCurveTo(x - 22 * s, y + 55 * s, x + 6 * s, y + 62 * s); g.lineWidth = 6 * s; g.strokeStyle = skinD; g.stroke();   // nose
+  mouthShape(g, x, y + 100 * s, s, st.mouth, 32, "#8e5540");
+}
+function drawZarathustra(g, x, y, s, st) {
+  const skin = "#d39a72", skinD = "#b07a55", hair = "#3a2a22", hairL = "#53402f";
+  g.beginPath(); g.moveTo(x - 265 * s, y + 520 * s); g.bezierCurveTo(x - 255 * s, y + 290 * s, x - 150 * s, y + 235 * s, x, y + 230 * s);
+  g.bezierCurveTo(x + 150 * s, y + 235 * s, x + 255 * s, y + 290 * s, x + 265 * s, y + 520 * s); g.closePath(); g.fillStyle = "#6b4a2e"; g.fill();   // cloak
+  g.beginPath(); g.moveTo(x - 120 * s, y + 240 * s); g.lineTo(x, y + 520 * s); g.lineTo(x + 120 * s, y + 240 * s); g.closePath(); g.fillStyle = "#57391f"; g.fill();
+  ell(g, x - 165 * s, y + 70 * s, 70 * s, 190 * s, hair, 0.12); ell(g, x + 165 * s, y + 70 * s, 70 * s, 190 * s, hair, -0.12);   // long hair behind
+  g.fillStyle = skinD; g.fillRect(x - 52 * s, y + 140 * s, 104 * s, 110 * s);
+  ell(g, x, y - 10 * s, 138 * s, 172 * s, skin);
+  g.beginPath(); g.ellipse(x, y - 85 * s, 150 * s, 115 * s, 0, Math.PI * 1.0, Math.PI * 2.0); g.lineTo(x + 150 * s, y - 20 * s);
+  g.quadraticCurveTo(x + 70 * s, y - 110 * s, x, y - 100 * s); g.quadraticCurveTo(x - 70 * s, y - 110 * s, x - 150 * s, y - 20 * s); g.closePath(); g.fillStyle = hair; g.fill();
+  ell(g, x - 55 * s, y - 150 * s, 50 * s, 22 * s, hairL, -0.3);
+  eyes(g, x, y - 15 * s, s, 50, st.blink, st.look, hair, 70, -0.2);
+  g.beginPath(); g.moveTo(x - 6 * s, y - 5 * s); g.lineTo(x - 20 * s, y + 55 * s); g.lineTo(x + 10 * s, y + 60 * s); g.lineWidth = 7 * s; g.strokeStyle = skinD; g.stroke();   // a straight, strong nose
+  g.beginPath(); g.moveTo(x - 120 * s, y + 50 * s); g.quadraticCurveTo(x - 110 * s, y + 230 * s, x, y + 260 * s); g.quadraticCurveTo(x + 110 * s, y + 230 * s, x + 120 * s, y + 50 * s);
+  g.quadraticCurveTo(x + 60 * s, y + 85 * s, x, y + 80 * s); g.quadraticCurveTo(x - 60 * s, y + 85 * s, x - 120 * s, y + 50 * s); g.closePath(); g.fillStyle = hair; g.fill();   // full dark beard
+  ell(g, x - 42 * s, y + 88 * s, 46 * s, 16 * s, hair, -0.2); ell(g, x + 42 * s, y + 88 * s, 46 * s, 16 * s, hair, 0.2);
+  mouthShape(g, x, y + 118 * s, s, st.mouth, 30, "#7a4a36");
+}
+function reelBubble(g, text, who, tailX) {      // the caption, in a speech bubble pointing at whoever speaks
+  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif";
+  const lines = []; let cur = "";
+  for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= 820 || !cur) cur = t; else { lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  const lh = 76, h = lines.length * lh + 120, top = 880 - h, x = 80, w = REEL.w - 160;
+  g.fillStyle = "rgba(255,255,255,.94)"; g.beginPath(); g.roundRect(x, top, w, h, 40); g.fill();
+  g.beginPath(); g.moveTo(tailX - 40, top + h - 2); g.lineTo(tailX, top + h + 70); g.lineTo(tailX + 40, top + h - 2); g.fill();
+  g.textAlign = "left"; g.textBaseline = "alphabetic";
+  g.font = "600 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = who === "You" ? "#b0701c" : "#2f6aa8"; g.fillText(who, x + 50, top + 60);
+  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif"; g.fillStyle = "#17121f";
+  lines.forEach((l, i) => g.fillText(l, x + 50, top + 125 + i * lh));
 }
 async function reelVideo() {
   const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
@@ -1072,27 +1157,47 @@ async function reelVideo() {
   canvas.hidden = false;
   const total = (title ? REEL.title : 0) + segs.reduce((s, x) => s + x.dur + REEL.gap, 0);
   const el = new Audio(); el.preservesPitch = el.mozPreservesPitch = el.webkitPreservesPitch = true;
-  const dest = ctx.createMediaStreamDestination(); ctx.createMediaElementSource(el).connect(dest);
+  const dest = ctx.createMediaStreamDestination(), src = ctx.createMediaElementSource(el), an = ctx.createAnalyser();
+  src.connect(dest); an.fftSize = 1024; src.connect(an); const wave = new Float32Array(an.fftSize);
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
   const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 }), parts = [];
   rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
   const done = new Promise((r) => { rec.onstop = r; });
   let scene = { title }, t0 = performance.now(), live = true;
   const brand = `Symposium · ${NAME}`;
+  const LEFT = 285, RIGHT = 800, FY = 1230, figure = { You: drawPerson, [NAME]: char.id === "zarathustra" ? drawZarathustra : drawSocrates };
+  const dim = {};                                  // the listener: drawn once, darkened
+  for (const [who, x, look] of [[NAME, LEFT, 1], ["You", RIGHT, -1]]) {
+    const o = document.createElement("canvas"); o.width = REEL.w; o.height = REEL.h; const og = o.getContext("2d");
+    figure[who](og, x, FY, 1, { mouth: 0, blink: 0, look });
+    og.globalCompositeOperation = "source-atop"; og.fillStyle = "rgba(7,6,15,.58)"; og.fillRect(0, 0, REEL.w, REEL.h); dim[who] = o;
+  }
+  let mouth = 0, blinkAt = performance.now() + 2500;
   (function draw() {
     if (!live) return;
     g.drawImage(bg, 0, 0);
-    if (scene.title) reelText(g, scene.title, REEL.h / 2, 88, 700, "#faf8ff", REEL.w - 160);
+    const now = performance.now(), speaking = scene.seg ? scene.seg.who : null;
+    let blink = 0;
+    if (now > blinkAt + 140) blinkAt = now + 2500 + Math.random() * 3000; else if (now > blinkAt) blink = 1;
+    if (speaking) {                                // the mouth follows the voice's loudness
+      an.getFloatTimeDomainData(wave); let e = 0; for (const v of wave) e += v * v;
+      mouth += (Math.min(1, Math.sqrt(e / wave.length) * 6) - mouth) * 0.5;
+    } else mouth = 0;
+    for (const [who, x, look] of [[NAME, LEFT, 1], ["You", RIGHT, -1]]) {
+      if (who !== speaking) { g.drawImage(dim[who], 0, 0); continue; }
+      const rg = g.createRadialGradient(x, FY + 20, 0, x, FY + 20, 460);
+      rg.addColorStop(0, "rgba(255,220,160,.28)"); rg.addColorStop(1, "rgba(255,220,160,0)"); g.fillStyle = rg; g.fillRect(x - 470, FY - 450, 940, 940);
+      figure[who](g, x, FY, 1, { mouth: mouth < 0.08 ? 0 : mouth, blink, look });
+    }
+    if (scene.title) reelText(g, scene.title, 640, 88, 700, "#faf8ff", REEL.w - 160);
     else if (scene.seg) {
       const s = scene.seg, frac = el.duration ? Math.min(0.999, el.currentTime / el.duration) : 0;
       const lens = s.chunks.map((c) => c.length), sum = lens.reduce((a, b) => a + b, 0); let acc = 0, k = 0;
       while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
-      const top = reelText(g, s.chunks[k], REEL.h / 2, 64, 600, "#f5f3ff", REEL.w - 200);
-      g.font = "500 40px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = s.who === "You" ? "#ffd68c" : "#a0d2ff";
-      g.fillText(s.who, REEL.w / 2, top - 60);
+      reelBubble(g, s.chunks[k], s.who, s.who === "You" ? RIGHT : LEFT);
     }
     g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
-    g.fillText(brand, REEL.w / 2, REEL.h - 150);
+    g.fillText(brand, REEL.w / 2, REEL.h - 70);
     const sec = Math.min(total, (performance.now() - t0) / 1000), mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
     say(`Recording… ${mm(sec)} of ${mm(total)}. Keep this screen open.`);
     requestAnimationFrame(draw);
