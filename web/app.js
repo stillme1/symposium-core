@@ -1323,7 +1323,7 @@ async function reelEncode(draw, frames, fps, audio, sr, progress) {
   const canvas = $("reel-canvas"); let begin = 0, lastKey = -Infinity, n = 0;
   for (let f = 1; f <= frames; f++) {
     if (failed) throw failed;
-    if (f < frames && draw.key(f) === draw.key(begin)) continue;   // nothing changed: the picture lasts longer
+    if (f < frames && f - begin < fps / 2 && draw.key(f) === draw.key(begin)) continue;   // nothing changed: the picture lasts longer (up to half a second, which every player and upload site reads right)
     draw(begin);
     const vf = new VideoFrame(canvas, { timestamp: Math.round((begin * 1e6) / fps), duration: Math.round(((f - begin) * 1e6) / fps) });
     const key = begin - lastKey >= fps * 2; if (key) lastKey = begin;
