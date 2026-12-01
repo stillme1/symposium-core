@@ -19,6 +19,7 @@ window.MIDWIFE_CONFIG = {
     { pcr0: "0ce80be8a61c0cd60696978166325e859c940aabf84b7566516ec4ff3f595947ac17e56ff52b679a29e55776fb772ad5", commit: "afec45964debb986a3181b9735df31c3b20196b7" },
     { pcr0: "e7091a437e9a369f84bc9672830abc8b9137db99fd764e4edb13c0dd45c61ed7aa15b4518a5a76d97473aa70f6a98ef3", commit: "613cd783791757c63eee3884ae80fad9c87a2ef9" },
     { pcr0: "4c071c7eb3a70654c1dd9a1f81c65a96fa43477b082915a7b0429f46f4a91d2ccc0072f5996156f28b50f9477b89f856", commit: "fe546a015bcb01f986347d1371affbbba8ef30ef" },
+    { pcr0: "0bb088a2318639c435ccf023f0dfdba75d309311dcd6686990e35b4646a5b439a365916cccbf4cd10b8e69a3c2d63ea4", commit: "168c6d1e316adbd9e69384d35e682954e70bea1b" },
   ],
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };
