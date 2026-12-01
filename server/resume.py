@@ -11,7 +11,9 @@ at start, which survives restarts, and, when the dialogue keeps a notebook, also
 notebook dialogue's copy is as hard to open as the notebook; one without a notebook rests on the master key,
 which the operators hold: its safety rests on the copy never leaving the browser except to the enclave.
 The format version, creation time, pack fingerprint, character id and notebook id are authenticated. A copy is refused if
-it was altered, is older than MAX_AGE, came from another pack, or has an unknown version.
+it was altered, is older than MAX_AGE, names another character, or has an unknown version. A copy sealed under an
+earlier version of the same character's pack is accepted (the seal still binds the pack it was made under), so a
+character update doesn't end conversations in progress; it continues under the new instructions.
 
 The state is compressed (zlib) before sealing. Length can leak something about compressed content when an
 attacker can mix chosen text with the secret; here nobody but the person writes into the conversation.
@@ -88,8 +90,6 @@ def open_(blob, master, pack_sha256, user_key=None, user_id=None, now=None, *, c
         raise ResumeError("the saved conversation is too old", "resume_expired")
     if bound != character:
         raise ResumeError("the saved conversation is with another character", "resume_bad")
-    if pack != pack_sha256:
-        raise ResumeError("the character's instructions have changed since", "resume_pack")
     try:
         pt = _key(master, user_key, salt).decrypt(iv, ct, _aad(created, pack, user_id, salt, bound))
         return json.loads(zlib.decompress(pt))
