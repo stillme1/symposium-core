@@ -965,7 +965,7 @@ async function reelKit() {
 // sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
 // is recorded as it plays, so it takes about as long as it lasts. Two drawn figures face the viewer: the speaker lit,
 // mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
-const REEL = { speed: 1.1, gap: 0.4, title: 2.2, w: 1080, h: 1920 };
+const REEL = { speed: 1.1, gap: 0.4, title: 3.5, zoom: 0.05, w: 1080, h: 1920 };
 let reelTidy = null;
 let reelStory = null, reelStoryFor = -1, reelStoryWriting = null;   // the story, the conversation length it's for, one in flight
 const reelMode = () => (document.querySelector('input[name="reel-mode"]:checked') || {}).value || "asis";
@@ -1150,7 +1150,7 @@ function drawZarathustra(g, x, y, s, st) {
   ell(g, x - 42 * s, y + 88 * s, 46 * s, 16 * s, hair, -0.2); ell(g, x + 42 * s, y + 88 * s, 46 * s, 16 * s, hair, 0.2);
   mouthShape(g, x, y + 118 * s, s, st.mouth, 30, "#7a4a36");
 }
-function reelBubble(g, text, who, tailX) {      // the caption, in a speech bubble pointing at whoever speaks
+function reelBubble(g, text, who, tailX, upto = Infinity) {   // the caption, in a speech bubble pointing at whoever speaks; words not yet said are grey
   g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif";
   const lines = []; let cur = "";
   for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= 820 || !cur) cur = t; else { lines.push(cur); cur = w; } }
@@ -1159,9 +1159,13 @@ function reelBubble(g, text, who, tailX) {      // the caption, in a speech bubb
   g.fillStyle = "rgba(255,255,255,.94)"; g.beginPath(); g.roundRect(x, top, w, h, 40); g.fill();
   g.beginPath(); g.moveTo(tailX - 40, top + h - 2); g.lineTo(tailX, top + h + 70); g.lineTo(tailX + 40, top + h - 2); g.fill();
   g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.font = "600 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = who === "You" ? "#b0701c" : "#2f6aa8"; g.fillText(who, x + 50, top + 60);
-  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif"; g.fillStyle = "#17121f";
-  lines.forEach((l, i) => g.fillText(l, x + 50, top + 125 + i * lh));
+  g.font = "600 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = who === "You" ? "#b0701c" : "#2f6aa8";
+  g.fillText(who === "You" ? who : char.reelName || who, x + 50, top + 60);   // a cold viewer knows "Socrates"
+  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif"; const space = g.measureText(" ").width; let n = 0;
+  lines.forEach((l, i) => {
+    let wx = x + 50;
+    for (const w of l.split(" ")) { g.fillStyle = n++ < upto ? "#17121f" : "#a9a4b8"; g.fillText(w, wx, top + 125 + i * lh); wx += g.measureText(w).width + space; }
+  });
 }
 function stretch(x, rate, sr) {              // faster speech, same pitch (WSOLA: overlapping pieces, each placed where it fits)
   if (rate === 1) return x;
@@ -1195,7 +1199,7 @@ async function reelVideo() {
   const title = $("reel-title").value.trim(), edits = [...$("reel-lines").querySelectorAll("textarea")].map((t) => t.value.trim());
   const aiVoice = $("reel-ai-voice").checked, ctx = new OfflineAudioContext(1, 1, SR);
   // 1. the sound: each line's audio, pauses cut, sped up, on one timeline with a title and a gap between speakers
-  const segs = []; let t = title ? REEL.title : 0.3, story = reelMode() === "story";
+  const segs = []; let t = 0.3, story = reelMode() === "story";   // the voice from the first second; the title sits on top meanwhile
   const add = async (who, text, blob) => {
     if (!blob || !blob.size) return;
     const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
@@ -1261,17 +1265,21 @@ async function reelVideo() {
     mouth += (level - mouth) * (level > mouth ? 0.7 : 0.4);
     const m = mouth > 0.06 ? Math.round(mouth * 20) / 20 : 0, blink = s && f % 110 < 4 ? 1 : 0;
     const cap = s || segs.find((x) => now >= x.end && now < x.end + REEL.gap);   // the bubble stays through the gap
-    let k = -1;
+    let k = -1, upto = Infinity;
     if (cap) {
       const frac = Math.min(0.999, (now - cap.start) / (cap.end - cap.start));
       const lens = cap.chunks.map((c) => c.length), sum = lens.reduce((x, y) => x + y, 0); let acc = 0; k = 0;
       while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
+      if (s) upto = Math.ceil(((frac * sum - acc) / lens[k]) * cap.chunks[k].split(" ").length);   // words said so far, by time
     }
-    const t = !s && !!title && now < REEL.title;
-    st.push({ s, cap, k, m, blink, t, key: `${s ? s.who : ""}|${m}|${blink}|${segs.indexOf(cap)}|${k}|${t}` });
+    const t = !!title && now < REEL.title;
+    const z = s ? 1 + Math.round(REEL.zoom * Math.min(1, (now - s.start) / Math.max(1, s.end - s.start)) * 400) / 400 : 1;   // a slow push-in on the speaker
+    st.push({ s, cap, k, upto, m, blink, t, z, key: `${s ? s.who : ""}|${m}|${blink}|${segs.indexOf(cap)}|${k}|${upto}|${t}|${z}` });
   }
   function draw(f) {                               // frame f, from the timeline alone: the same on any device
     const x = st[f], speaking = x.s ? x.s.who : null;
+    g.save();
+    if (x.z !== 1) { const cx = art[speaking].x, cy = FY - 250; g.translate(cx, cy); g.scale(x.z, x.z); g.translate(-cx, -cy); }
     g.drawImage(bg, 0, 0);
     for (const who of [NAME, "You"]) {
       const a = art[who];
@@ -1279,8 +1287,9 @@ async function reelVideo() {
       g.drawImage(x.blink ? a.shut : a.open, 0, 0);
       if (x.m) mouthShape(g, a.x, FY + a.mouth[0], 1, x.m, a.mouth[1], a.mouth[2]);
     }
-    if (x.t) reelText(g, title, 640, 88, 700, "#faf8ff", W - 160);
-    if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT);
+    g.restore();
+    if (x.t) reelText(g, title, 250, 64, 700, "#faf8ff", W - 160);
+    if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT, x.upto);
     g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
     g.fillText(brand, W / 2, H - 70);
     if (story) g.fillText("Extracted from a real chat", W / 2, 110);

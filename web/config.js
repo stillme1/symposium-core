@@ -3,7 +3,7 @@
 window.MIDWIFE_CONFIG = {
   // The characters this server offers; the first is picked unless ?c=<id> in the page's address picks another.
   characters: [
-    { id: "midwife", name: "Midwife",
+    { id: "midwife", name: "Midwife", reelName: "Socrates",
       blurb: "Midwife asks questions to help you see what you think, and why." },
     { id: "zarathustra", name: "Zarathustra",
       blurb: "Zarathustra dares you to make the values you live by your own." },
