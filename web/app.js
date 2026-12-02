@@ -967,27 +967,35 @@ async function reelKit() {
 // mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
 const REEL = { speed: 1.1, gap: 1.0, title: 2.2, w: 1080, h: 1920 };
 let reelTidy = null;
-let reelStory = null;
+let reelStory = null, reelStoryFor = -1, reelStoryWriting = null;   // the story, the conversation length it's for, one in flight
 const reelMode = () => (document.querySelector('input[name="reel-mode"]:checked') || {}).value || "asis";
 async function reelOpen() {
   if (!reel.length) return;
   $("reel-status").textContent = "Tidying your lines…"; $("reel-make").disabled = true;
   $("reel-canvas").hidden = true; $("reel-lines").textContent = ""; $("reel-dlg").showModal();
   document.querySelector('input[name="reel-mode"][value="asis"]').checked = true;
-  reelTidy = null; reelStory = null;
+  reelTidy = null;
+  if (reelStoryFor !== reel.length) { reelStory = null; reelStoryWriting = null; }   // a story costs: kept until the chat grows
   try { reelTidy = await channel.send({ type: "tidy" }); } catch (e) { /* the originals, as said */ }
   const tidied = new Map((reelTidy && reelTidy.said || []).map((t, i) => [t, reelTidy.lines[i]]));
   for (const turn of reel) turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
   $("reel-ai-voice").checked = !reel.every((t) => t.me.blob);   // all spoken: their own voice; else one voice throughout
   reelShow();
 }
+function reelStoryStep(r) { if (r.progress) { reelStoryStep.last = r.progress; if (reelStoryStep.show) reelStoryStep.show(r); } }
 async function reelShow() {                       // the lines to check, for the chosen mode
   const story = reelMode() === "story";
   $("reel-lines").textContent = ""; $("reel-ai-voice-row").hidden = story; $("reel-make").disabled = true;
   if (story && !reelStory) {
     $("reel-status").textContent = "Writing the story… this takes several minutes.";
     const step = (r) => { if (r.progress && reelMode() === "story") $("reel-status").textContent = `${r.progress}… this takes several minutes.`; };
-    try { reelStory = await channel.send({ type: "story" }, undefined, step); }
+    if (!reelStoryWriting) {                       // never a second paid run while one is being written
+      const n = reel.length; reelStoryStep.last = null;
+      reelStoryWriting = channel.send({ type: "story" }, undefined, (r) => reelStoryStep(r));
+      reelStoryWriting.then((r) => { reelStory = r; reelStoryFor = n; }, () => {}).finally(() => { reelStoryWriting = null; });
+    } else if (reelStoryStep.last) $("reel-status").textContent = `${reelStoryStep.last}… this takes several minutes.`;
+    reelStoryStep.show = step;
+    try { reelStory = await reelStoryWriting; }
     catch (e) { $("reel-status").textContent = `The story couldn't be written (${e.message}). Try again, or use the conversation as it happened.`; return; }
     if (reelMode() !== "story") return;           // they switched back meanwhile
   }
