@@ -1,6 +1,6 @@
 {
-  "name": "Midwife",
-  "short_name": "Midwife",
+  "name": "Ayigora",
+  "short_name": "Ayigora",
   "description": "Think out loud with Socrates or Zarathustra. Your conversation is encrypted to a verified server.",
   "start_url": "./",
   "scope": "./",

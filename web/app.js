@@ -1,4 +1,4 @@
-// Midwife web chat. Flow: verify the enclave -> open or create the user's notebook (name + passphrase)
+// Ayigora web chat. Flow: verify the enclave -> open or create the user's notebook (name + passphrase)
 // -> encrypted chat -> end: today's page; notebook saved sealed; training text kept only if the user says yes.
 "use strict";
 
@@ -114,7 +114,7 @@ function packFingerprints(userData) {
 // ---------------------------------------------------------------- the character
 function pickChar(id) {
   char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
-  document.title = NAME; $("title").textContent = NAME;
+  document.title = `Ayigora · ${NAME}`; $("title").textContent = NAME;
   $("blurb").hidden = !char.blurb;
   if (char.blurb) $("blurb").textContent = char.blurb;
   document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
@@ -1228,7 +1228,7 @@ async function reelVideo() {
     s.peak = v[Math.floor(v.length * 0.9)] || 1; s.a = a; s.b = b;
   }
   // 2. the pictures, drawn ahead: background, each figure lit (eyes open and shut) and dimmed
-  const W = REEL.w, H = REEL.h, LEFT = 285, RIGHT = 800, FY = 1230, brand = `Symposium · ${NAME}`;
+  const W = REEL.w, H = REEL.h, LEFT = 285, RIGHT = 800, FY = 1230, brand = `Ayigora · ${NAME}`;
   const fig = { You: drawPerson, [NAME]: char.id === "zarathustra" ? drawZarathustra : drawSocrates };
   const place = { [NAME]: [LEFT, 1], You: [RIGHT, -1] }, layer = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
   const bg = reelBackground(), art = {};
@@ -1441,7 +1441,7 @@ $("reel-zip").onclick = () => reelKit().catch((e) => notice(`The clips couldn't 
 $("reel-cancel").onclick = () => $("reel-dlg").close();
 for (const r of document.querySelectorAll('input[name="reel-mode"]')) r.onchange = () => reelShow();
 $("save-pdf").onclick = () => {
-  const t = document.title; document.title = `${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
+  const t = document.title; document.title = `Ayigora ${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;
 };
 $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);

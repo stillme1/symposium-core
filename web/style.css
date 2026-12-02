@@ -232,3 +232,5 @@ ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 
 #reel-lines .orig { margin: 2px 0 12px; }
 #reel-canvas { display: block; width: 180px; height: 320px; margin: 10px auto; border-radius: 10px; }
 #reel-canvas[hidden] { display: none; }
+.who-sep { color: var(--faint); font-weight: 400; }
+#title { font-weight: inherit; }
