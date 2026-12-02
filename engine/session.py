@@ -43,9 +43,11 @@ REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the 
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")
 TIDY_MODEL = os.getenv("TIDY_MODEL", "claude-haiku-5-5")       # tidies the person's lines for a reel
 STORY_MODEL = os.getenv("STORY_MODEL", "claude-fable-5-2")     # rewrites a conversation as a short reel script
-STORY_CRITICS = {"viewer": os.getenv("STORY_VIEWER_MODEL", "claude-opus-5-5"),     # the forge's two critics
-                 "mind": os.getenv("STORY_MIND_MODEL", "claude-sonnet-5-5")}
-STORY_ROUNDS = int(os.getenv("STORY_ROUNDS", "4"))               # the forge's most structural rounds
+# Story mode's forge: the writer and its two critics (Opus writer and one round: owner, on cost, 2026-12-02)
+STORY_FORGE = {"writer": os.getenv("STORY_WRITER_MODEL", "claude-opus-5-5"),
+               "viewer": os.getenv("STORY_VIEWER_MODEL", "claude-opus-5-5"),
+               "mind": os.getenv("STORY_MIND_MODEL", "claude-sonnet-5-5")}
+STORY_ROUNDS = int(os.getenv("STORY_ROUNDS", "1"))               # the forge's most structural rounds (cost)
 INSIGHT_MODEL = os.getenv("INSIGHT_MODEL", "claude-opus-5-5")   # the "Insight" button: an outside reader (a pack may name another)    # default; a pack may name another (tension())
 TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
 MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
@@ -723,9 +725,9 @@ class Session:
     def story_for_reel(self, progress=lambda text: None):
         """A short reel script drawn from the conversation (at most about 450 words, the 180-second cap).
         With the forge's prompts ("reel_brief", "reel_first", "reel_spine", "reel_polish", "reel_viewer", "reel_mind"):
-        a first draft; then rounds where two critics score it out of 10 each and a fresh writer rebuilds the best so
-        far around one spine (never patching notes on), stopping after two rounds in a row without a gain; then a line
-        edit, kept only if it scores no lower. Without them, one "reel_story" call. progress(text) names each step.
+        a first draft (by STORY_FORGE's writer); then rounds where two critics score it out of 10 each and a fresh
+        writer rebuilds the best so far around one spine (never patching notes on), at most STORY_ROUNDS, stopping
+        after two in a row without a gain; then a line edit, kept only if it scores no lower. Without them, one "reel_story" call. progress(text) names each step.
         {"title", "lines": [{"who": "me" or "ai", "text"}]}; None if not offered or the answer isn't usable."""
         if not self.user_messages():
             return None
@@ -852,13 +854,13 @@ def _forge(pack, name, seed, progress):
             parts.append(f"=== THE CURRENT SCRIPT ===\n{script}")
         if notes:
             parts += [f"=== CRITIC: REELS AND VIEWERS ===\n{notes[0]}", f"=== CRITIC: PHILOSOPHY ===\n{notes[1]}"]
-        return "".join(call_stream(STORY_MODEL, pack.text(f"reel_{kind}"),
+        return "".join(call_stream(STORY_FORGE["writer"], pack.text(f"reel_{kind}"),
                                    [{"role": "user", "content": "\n\n".join(parts)}], CAPS["story"])).strip()
 
     def critique(script):
         text = f"{brief}\n\n=== THE SCRIPT ===\n{script}"
         with ThreadPoolExecutor(2) as ex:
-            v, m = ex.map(lambda k: "".join(call_stream(STORY_CRITICS[k], pack.text(f"reel_{k}"),
+            v, m = ex.map(lambda k: "".join(call_stream(STORY_FORGE[k], pack.text(f"reel_{k}"),
                                                         [{"role": "user", "content": text}], CAPS["story_critic"])),
                           ("viewer", "mind"))
         return (v, m), _score(v) + _score(m)
