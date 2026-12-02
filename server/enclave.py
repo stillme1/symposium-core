@@ -52,6 +52,7 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import re
 import socket
 import sys
@@ -256,6 +257,41 @@ def _say(s, text):
            "closed": last.get("closed", False)}
 
 
+def _story(st, s):
+    """Story mode: the forge takes minutes, so the step it is on streams as {"progress"} records, repeated every
+    STORY_BEAT seconds so no read along the way times out; the script ends it."""
+    q = queue.Queue()
+
+    def run():
+        try:
+            q.put({"end": s.story_for_reel(lambda text: q.put({"progress": text}))})
+        except Exception as e:                                 # noqa: BLE001 (any failure ends the stream with an error)
+            q.put({"end": None, "why": type(e).__name__})
+    threading.Thread(target=run, daemon=True).start()
+    last = {"progress": "Starting"}
+    while True:
+        try:
+            r = q.get(timeout=STORY_BEAT)
+        except queue.Empty:
+            yield last
+            continue
+        if "end" not in r:
+            last = r
+            yield r
+            continue
+        out = r["end"]
+        if not out:
+            yield {"error": "the story couldn't be written; try again, or use the conversation as it happened"}
+            return
+        for x in out["lines"]:                                 # so both voices may read the script's lines
+            st.setdefault("tidied" if x["who"] == "me" else "said", set()).add(x["text"])
+        yield {"ok": True, **out}
+        return
+
+
+STORY_BEAT = 30
+
+
 def _shareable(st):
     """Test mode: the visible conversation, as the person saw it, for them to send to the builder."""
     s, name = st["session"], st["session"].name
@@ -364,12 +400,7 @@ def handle_inner(st, m, user_id, stored, side):
         st.setdefault("tidied", set()).update(out["lines"])   # so the second voice may read them (_speak)
         return {"ok": True, **out}
     if t == "story":
-        out = s.story_for_reel()
-        if not out:
-            return {"error": "the story couldn't be written; try again, or use the conversation as it happened"}
-        for x in out["lines"]:                                 # so both voices may read the script's lines
-            st.setdefault("tidied" if x["who"] == "me" else "said", set()).add(x["text"])
-        return {"ok": True, **out}
+        return _story(st, s)
     if t == "summary":
         text = s.summary()
         st.setdefault("said", set()).add(text)

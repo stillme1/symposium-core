@@ -985,8 +985,9 @@ async function reelShow() {                       // the lines to check, for the
   const story = reelMode() === "story";
   $("reel-lines").textContent = ""; $("reel-ai-voice-row").hidden = story; $("reel-make").disabled = true;
   if (story && !reelStory) {
-    $("reel-status").textContent = "Writing the story… this can take a minute.";
-    try { reelStory = await channel.send({ type: "story" }); }
+    $("reel-status").textContent = "Writing the story… this takes several minutes.";
+    const step = (r) => { if (r.progress && reelMode() === "story") $("reel-status").textContent = `${r.progress}… this takes several minutes.`; };
+    try { reelStory = await channel.send({ type: "story" }, undefined, step); }
     catch (e) { $("reel-status").textContent = `The story couldn't be written (${e.message}). Try again, or use the conversation as it happened.`; return; }
     if (reelMode() !== "story") return;           // they switched back meanwhile
   }
