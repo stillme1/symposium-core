@@ -965,7 +965,7 @@ async function reelKit() {
 // sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
 // is recorded as it plays, so it takes about as long as it lasts. Two drawn figures face the viewer: the speaker lit,
 // mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
-const REEL = { speed: 1.1, gap: 1.0, title: 2.2, w: 1080, h: 1920 };
+const REEL = { speed: 1.1, gap: 0.4, title: 2.2, w: 1080, h: 1920 };
 let reelTidy = null;
 let reelStory = null, reelStoryFor = -1, reelStoryWriting = null;   // the story, the conversation length it's for, one in flight
 const reelMode = () => (document.querySelector('input[name="reel-mode"]:checked') || {}).value || "asis";
