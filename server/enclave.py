@@ -28,11 +28,6 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
-  {"type": "speak", "text": "...", "as": "person"}   one of the person's own lines, in a second voice (the reel kit)
-  {"type": "tidy"}   the person's lines tidied for a reel, with a title: {"ok", "title", "lines"}; a tidied line may
-                     then be read in the second voice
-  {"type": "story"}  the conversation rewritten as a short reel script: {"ok", "title", "lines": [{"who", "text"}]};
-                     its lines may then be read aloud, the person's in the second voice
   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
@@ -52,7 +47,6 @@ import base64
 import hashlib
 import json
 import os
-import queue
 import re
 import socket
 import sys
@@ -257,41 +251,6 @@ def _say(s, text):
            "closed": last.get("closed", False)}
 
 
-def _story(st, s):
-    """Story mode: the forge takes minutes, so the step it is on streams as {"progress"} records, repeated every
-    STORY_BEAT seconds so no read along the way times out; the script ends it."""
-    q = queue.Queue()
-
-    def run():
-        try:
-            q.put({"end": s.story_for_reel(lambda text: q.put({"progress": text}))})
-        except Exception as e:                                 # noqa: BLE001 (any failure ends the stream with an error)
-            q.put({"end": None, "why": type(e).__name__})
-    threading.Thread(target=run, daemon=True).start()
-    last = {"progress": "Starting"}
-    while True:
-        try:
-            r = q.get(timeout=STORY_BEAT)
-        except queue.Empty:
-            yield last
-            continue
-        if "end" not in r:
-            last = r
-            yield r
-            continue
-        out = r["end"]
-        if not out:
-            yield {"error": "the story couldn't be written; try again, or use the conversation as it happened"}
-            return
-        for x in out["lines"]:                                 # so both voices may read the script's lines
-            st.setdefault("tidied" if x["who"] == "me" else "said", set()).add(x["text"])
-        yield {"ok": True, **out}
-        return
-
-
-STORY_BEAT = 30
-
-
 def _shareable(st):
     """Test mode: the visible conversation, as the person saw it, for them to send to the builder."""
     s, name = st["session"], st["session"].name
@@ -392,15 +351,7 @@ def handle_inner(st, m, user_id, stored, side):
     if t == "voice_token":
         return voice.token()
     if t == "speak":
-        return _speak(st, s, str(m.get("text", "")), m.get("as") == "person")
-    if t == "tidy":
-        out = s.tidy_for_reel()
-        if not out:
-            return {"error": "nothing to tidy"}
-        st.setdefault("tidied", set()).update(out["lines"])   # so the second voice may read them (_speak)
-        return {"ok": True, **out}
-    if t == "story":
-        return _story(st, s)
+        return _speak(st, s, str(m.get("text", "")))
     if t == "summary":
         text = s.summary()
         st.setdefault("said", set()).add(text)
@@ -439,31 +390,26 @@ def handle_inner(st, m, user_id, stored, side):
     return {"error": "unknown type"}
 
 
-def _voice(st, person=False):
+def _voice(st):
     ch = _char(st.get("character"))
-    meta = ch[1]["pack"].meta if ch else {}
-    return tts.voice_of(meta, "person_voice", tts.PERSON_VOICE) if person else tts.voice_of(meta)
+    return tts.voice_of(ch[1]["pack"].meta if ch else {})
 
 
 def _budget(st):
     return st.setdefault("budget", tts.Budget())
 
 
-def _speak(st, s, text, person=False):
-    """A line read aloud, whole: only something said in this dialogue, so the voice can't be used to read anything
-    else. Normally one of the character's replies; with person, one of the person's own lines, in a second voice
-    (the page's reel kit). The audio comes as records (server/tts.py), then {"ok"}."""
+def _speak(st, s, text):
+    """One of the character's lines read aloud, whole: only something it said in this dialogue, so the voice can't
+    be used to read anything else. The audio comes as records (server/tts.py), then {"ok"}."""
     if not tts.available():
         return {"error": "spoken replies are off"}
-    if person:
-        said = {t for _, who, t in s.convo if who == "User"} | st.get("tidied", set())
-    else:
-        said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
+    said = {t for _, who, t in s.convo if who != "User"} | st.get("said", set())
     if not text.strip() or text not in said:
         return {"error": "only lines said in this conversation can be read aloud"}
     try:
         _budget(st).take(text)
-        audio = tts.synthesize(text, _voice(st, person))
+        audio = tts.synthesize(text, _voice(st))
     except RuntimeError as e:
         return {"error": str(e), "code": "speak"}
     return iter([*tts.records(0, audio), {"ok": True}])

@@ -24,7 +24,6 @@ from concurrent.futures import ThreadPoolExecutor
 REGION = "ap-southeast-2"                              # fixed in the image, like the proxy that reaches it
 HOST = f"polly.{REGION}.amazonaws.com"
 DEFAULT_VOICE = {"provider": "polly", "id": "Kenneth", "engine": "generative"}
-PERSON_VOICE = {"provider": "polly", "id": "Nate", "engine": "generative"}   # the person's lines, for a reel
 ENGINES = ("generative", "neural", "standard")
 MAX_CALL = 3000             # Polly's limit on billed characters per SynthesizeSpeech call
 SESSION_CAP = 20000         # characters spoken per conversation (generative: about $30 per million, so about $0.60)
@@ -61,15 +60,14 @@ def available():
         return bool(_creds) and _expiry(_creds) > time.time()
 
 
-def voice_of(meta, key="voice", default=DEFAULT_VOICE):
-    """The pack's voice (or, with key="person_voice", the voice for the person's own lines), or the default. Only
-    Polly voices: anything else falls back to the default."""
-    v = (meta or {}).get(key)
+def voice_of(meta):
+    """The pack's voice, or the default. Only Polly voices: anything else falls back to the default."""
+    v = (meta or {}).get("voice")
     if not isinstance(v, dict) or v.get("provider", "polly") != "polly":
-        return dict(default)
+        return dict(DEFAULT_VOICE)
     vid, eng = str(v.get("id", "")), str(v.get("engine", "generative"))
     if not re.fullmatch(r"[A-Z][a-zA-Z]{1,19}", vid) or eng not in ENGINES:
-        return dict(default)
+        return dict(DEFAULT_VOICE)
     return {"provider": "polly", "id": vid, "engine": eng}
 
 

@@ -307,9 +307,6 @@ function audioStream() {
     end() { done = true; wake(); },
     fail(e) { failed = failed || e.message; wake(); },
     get gen() { return gen; },
-    blob() {                                    // the whole reply's audio, once it has all arrived (the reel kit)
-      return new Blob(parts.filter((p) => p && p.ended).flatMap((p) => p.chunks), { type: "audio/mpeg" });
-    },
     async part(i) {                             // part i's audio, whole, or null once there are no more
       for (;;) {
         const p = parts[i];
@@ -335,15 +332,14 @@ function audioStream() {
 
 let speakerUsed = false;
 const audioCache = new Map();               // reply -> its audio: made once (the whole reply in one voice), replayed at once
-function audioFor(text, person = false) {   // person: one of the person's own lines, in a second voice (reel kit)
-  const key = person ? "\u0000person:" + text : text;
-  if (!audioCache.has(key)) {
+function audioFor(text) {
+  if (!audioCache.has(text)) {
     const s = audioStream();
-    channel.send(person ? { type: "speak", text, as: "person" } : { type: "speak", text }, undefined, (r) => s.record(r))
-      .then(() => s.end(), (e) => { s.fail(e); audioCache.delete(key); });   // a failed one can be tried again
-    audioCache.set(key, s);
+    channel.send({ type: "speak", text }, undefined, (r) => s.record(r))
+      .then(() => s.end(), (e) => { s.fail(e); audioCache.delete(text); });   // a failed one can be tried again
+    audioCache.set(text, s);
   }
-  return audioCache.get(key);
+  return audioCache.get(text);
 }
 function prefetch(text) { if (speakOn && speakerUsed && text) audioFor(text); }
 
@@ -585,14 +581,14 @@ function dropRecording(r) {
 async function pressStart() {
   if (!talkOn || rec) return;
   stopSpeaking();
-  const r = rec = { ws: null, mr: null, stream: null, heard: "", interim: "", held: [], all: [], locked: false, closed: false };
+  const r = rec = { ws: null, mr: null, stream: null, heard: "", interim: "", held: [], locked: false, closed: false };
   talkState("recording"); caption("", true);
   try {
     const tokenP = voiceToken();
     const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     if (r.closed) { stream.getTracks().forEach((x) => x.stop()); return; }
     const mr = r.mr = new MediaRecorder(stream);
-    mr.ondataavailable = (e) => { if (!e.data.size) return; r.all.push(e.data); if (r.ws && r.ws.readyState === 1) r.ws.send(e.data); else r.held.push(e.data); };
+    mr.ondataavailable = (e) => { if (!e.data.size) return; if (r.ws && r.ws.readyState === 1) r.ws.send(e.data); else r.held.push(e.data); };
     mr.start(100);
     const ws = r.ws = new WebSocket(DG_TALK, ["bearer", await tokenP]);
     ws.onopen = () => { while (r.held.length) ws.send(r.held.shift()); if (r.sending) ws.send(JSON.stringify({ type: "CloseStream" })); };
@@ -624,13 +620,12 @@ async function pressEnd() {
   const text = (r.heard + r.interim).trim();
   if (!talkOn) return;
   if (!text) { talkState(busy ? "thinking" : "idle"); return; }
-  talkTurn(text, r.all.length ? new Blob(r.all, { type: (r.mr && r.mr.mimeType) || "audio/webm" }) : null);
+  talkTurn(text);
 }
-async function talkTurn(text, clip) {
+async function talkTurn(text) {
   busy = true; talkState("thinking");
   const r = await send(text, "talk");
   busy = false;
-  if (r.reply && clip) keepForReel(text, clip, r.reply, r.audio);
   if (!talkOn) return;
   if (r.error || r.closed) { stopTalk(r.error ? `Talk stopped (${r.error}).` : ""); return; }
   if (rec) return;                                    // they're already talking again: its voice was skipped
@@ -744,9 +739,6 @@ async function resumeSaved() {
     pickChar(res.character);
     show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
     for (const [who, text] of res.log || []) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
-    reel = []; let mine = null;                  // the reel keeps the whole conversation (recordings made before the reload are gone)
-    for (const [who, text] of res.log || []) { if (who === "me") mine = text; else if (mine !== null) { reel.push({ me: { text: mine, blob: null }, ai: { text, blob: null } }); mine = null; } }
-    $("reel").hidden = !reel.length;
     ready(res);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; }
     else $("input").focus();
@@ -759,7 +751,7 @@ async function resumeSaved() {
 
 async function start(memory) {
   show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
-  forget(); memoryChat = memory; reel = []; $("reel").hidden = true;
+  forget(); memoryChat = memory;
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
@@ -816,7 +808,6 @@ async function send(text, how) {
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
-    if (res.reply && !audio) { reel.push({ me: { text, blob: null }, ai: { text: res.reply, blob: null } }); $("reel").hidden = false; }
     if (res.warning) notice(res.warning);
     if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; out.closed = true; return out; }
     const t = res.timing_ms;
@@ -885,497 +876,6 @@ async function keepTraining() {
     await channel.send({ type: "keep_training" });
     $("ph-status").textContent = "Kept. Thank you.";
   } catch (e) { $("ph-status").textContent = `Not kept (${e.message}).`; $("ph-send").disabled = false; }
-}
-
-// ---------------------------------------------------------------- reel kit
-// The page keeps, in this tab's memory only, each turn. In Talk mode that is the person's own recording and the
-// character's spoken reply; for a typed turn, the kit has both sides read aloud, the person's in a second voice. "Reel kit" downloads them as numbered clips with the gaps between turns already gone,
-// plus a transcript and captions timed as if the clips were laid end to end, for an editor such as CapCut.
-// Nothing is sent anywhere; leaving the conversation drops it.
-let reel = [];
-function keepForReel(text, clip, reply, audio) {
-  const turn = { me: { text, blob: clip }, ai: { text: reply, blob: null } };
-  reel.push(turn); $("reel").hidden = false;
-  if (audio) audio.part(0).then(async () => { for (let i = 0; await audio.part(i); i++); turn.ai.blob = audio.blob(); }).catch(() => {});
-}
-async function clipSeconds(blob) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close(); return buf.duration;
-  } catch (e) { return 0; }
-}
-function srtTime(s) {
-  const ms = Math.round(s * 1000), p = (n, w) => String(n).padStart(w, "0");
-  return `${p(Math.floor(ms / 3600000), 2)}:${p(Math.floor(ms / 60000) % 60, 2)}:${p(Math.floor(ms / 1000) % 60, 2)},${p(ms % 1000, 3)}`;
-}
-function captionLines(text, start, dur, who, out) {      // ~6 words a line, timed by share of words
-  const words = text.split(/\s+/).filter(Boolean); if (!words.length || !dur) return;
-  for (let i = 0; i < words.length; i += 6) {
-    const chunk = words.slice(i, i + 6);
-    const a = start + dur * (i / words.length), b = start + dur * (Math.min(i + 6, words.length) / words.length);
-    out.push(`${out.length + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${who}: ${chunk.join(" ")}\n`);
-  }
-}
-const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-function zip(files) {                                    // [{name, data: Uint8Array}] -> Blob (stored, no compression)
-  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
-  for (const f of files) {
-    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
-    const h = new DataView(new ArrayBuffer(30));
-    [[0, 0x04034b50, 4], [4, 20, 2], [8, 0, 2], [14, crc, 4], [18, n, 4], [22, n, 4], [26, name.length, 2]].forEach(([o, v, w]) => w === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
-    parts.push(new Uint8Array(h.buffer), name, f.data);
-    const c = new DataView(new ArrayBuffer(46));
-    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [16, crc, 4], [20, n, 4], [24, n, 4], [28, name.length, 2], [42, off, 4]].forEach(([o, v, w]) => w === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
-    central.push(new Uint8Array(c.buffer), name);
-    off += 30 + name.length + n;
-  }
-  const size = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
-  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, off, 4]].forEach(([o, v, w]) => w === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
-  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
-}
-async function reelKit() {
-  const files = [], srt = [], lines = []; let t = 0, k = 0;
-  const ext = (b) => (/mp4|m4a|aac/.test(b.type) ? "m4a" : /ogg/.test(b.type) ? "ogg" : /mpeg/.test(b.type) ? "mp3" : "webm");
-  for (const turn of reel) {
-    for (const [who, side] of [["You", turn.me], [NAME, turn.ai]]) {
-      lines.push(`${who}: ${side.text}`);
-      if (!side.blob) {                                   // a typed turn: both sides read aloud, in two voices
-        try { const s = audioFor(side.text, who === "You"); for (let i = 0; await s.part(i); i++); side.blob = s.blob(); }
-        catch (e) { notice(`One line couldn't be read aloud for the reel (${e.message}).`); }
-      }
-      if (!side.blob || !side.blob.size) continue;
-      k++;
-      const dur = await clipSeconds(side.blob);
-      files.push({ name: `${String(k).padStart(2, "0")}_${who === "You" ? "you" : "ai"}.${ext(side.blob)}`, data: new Uint8Array(await side.blob.arrayBuffer()) });
-      captionLines(side.text, t, dur, who, srt); t += dur;
-    }
-  }
-  const enc = new TextEncoder();
-  files.push({ name: "transcript.txt", data: enc.encode(lines.join("\n\n") + "\n") });
-  files.push({ name: "captions.srt", data: enc.encode(srt.join("\n")) });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(zip(files)); a.download = `${char.id}-reel-kit.zip`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-// ---------------------------------------------------------------- reel video
-// "Make a reel": the person's lines come back tidied from the enclave (slips of speech fixed, meaning kept) for them
-// to check and change; then this page makes a 9:16 video of the conversation, on this device: a title card, both
-// sides' audio with long pauses cut, at 1.25x (the browser keeps the pitch), captions timed to the audio. The video
-// is recorded as it plays, so it takes about as long as it lasts. Two drawn figures face the viewer: the speaker lit,
-// mouth moving with the voice; the listener dimmed; the caption in a speech bubble. Nothing is uploaded.
-const REEL = { speed: 1.1, gap: 0.4, title: 3.5, zoom: 0.05, w: 1080, h: 1920 };
-let reelTidy = null;
-let reelStory = null, reelStoryFor = -1, reelStoryWriting = null;   // the story, the conversation length it's for, one in flight
-const reelMode = () => (document.querySelector('input[name="reel-mode"]:checked') || {}).value || "asis";
-async function reelOpen() {
-  if (!reel.length) return;
-  $("reel-status").textContent = "Tidying your lines…"; $("reel-make").disabled = true;
-  $("reel-canvas").hidden = true; $("reel-lines").textContent = ""; $("reel-dlg").showModal();
-  document.querySelector('input[name="reel-mode"][value="asis"]').checked = true;
-  reelTidy = null;
-  if (reelStoryFor !== reel.length) { reelStory = null; reelStoryWriting = null; }   // a story costs: kept until the chat grows
-  try { reelTidy = await channel.send({ type: "tidy" }); } catch (e) { /* the originals, as said */ }
-  const tidied = new Map((reelTidy && reelTidy.said || []).map((t, i) => [t, reelTidy.lines[i]]));
-  for (const turn of reel) turn.me.tidy = tidied.get(turn.me.text) || turn.me.text;
-  $("reel-ai-voice").checked = !reel.every((t) => t.me.blob);   // all spoken: their own voice; else one voice throughout
-  reelShow();
-}
-function reelStoryStep(r) { if (r.progress) { reelStoryStep.last = r.progress; if (reelStoryStep.show) reelStoryStep.show(r); } }
-async function reelShow() {                       // the lines to check, for the chosen mode
-  const story = reelMode() === "story";
-  $("reel-lines").textContent = ""; $("reel-ai-voice-row").hidden = story; $("reel-make").disabled = true;
-  if (story && !reelStory) {
-    $("reel-status").textContent = "Writing the story… this takes several minutes.";
-    const step = (r) => { if (r.progress && reelMode() === "story") $("reel-status").textContent = `${r.progress}… this takes several minutes.`; };
-    if (!reelStoryWriting) {                       // never a second paid run while one is being written
-      const n = reel.length; reelStoryStep.last = null;
-      reelStoryWriting = channel.send({ type: "story" }, undefined, (r) => reelStoryStep(r));
-      reelStoryWriting.then((r) => { reelStory = r; reelStoryFor = n; }, () => {}).finally(() => { reelStoryWriting = null; });
-    } else if (reelStoryStep.last) $("reel-status").textContent = `${reelStoryStep.last}… this takes several minutes.`;
-    reelStoryStep.show = step;
-    try { reelStory = await reelStoryWriting; }
-    catch (e) { $("reel-status").textContent = `The story couldn't be written (${e.message}). Try again, or use the conversation as it happened.`; return; }
-    if (reelMode() !== "story") return;           // they switched back meanwhile
-  }
-  if (story) {
-    $("reel-title").value = reelStory.title || "";
-    for (const line of reelStory.lines) {
-      const who = document.createElement("p"); who.className = "small orig"; who.textContent = line.who === "me" ? "You" : NAME;
-      const t = document.createElement("textarea"); t.value = line.text; t.dataset.who = line.who; t.dataset.orig = line.text;
-      $("reel-lines").append(who, t);
-    }
-  } else {
-    $("reel-title").value = (reelTidy && reelTidy.title) || "";
-    for (const turn of reel) {
-      const t = document.createElement("textarea"); t.value = turn.me.tidy;
-      const o = document.createElement("p"); o.className = "small orig";
-      o.textContent = turn.me.tidy === turn.me.text ? "As you said it." : `You said: ${turn.me.text}`;
-      $("reel-lines").append(t, o);
-    }
-  }
-  $("reel-status").textContent = ""; $("reel-make").disabled = false;
-}
-async function fullAudio(text, person) {
-  const s = audioFor(text, person); for (let i = 0; await s.part(i); i++); return s.blob();
-}
-function trimPauses(ctx, buf) {               // pauses over 0.45 s shrink to 0.25 s; ends trimmed to 0.1 s
-  const d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(sr * 0.02), n = Math.floor(d.length / win);
-  const loud = [];
-  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * win; k < (i + 1) * win; k++) e += d[k] * d[k]; loud.push(Math.sqrt(e / win) > 0.0126); }
-  const keep = []; let i = 0;
-  while (i < n) {
-    let j = i; while (j < n && loud[j] === loud[i]) j++;
-    const len = j - i, edge = i === 0 || j === n;
-    keep.push([i, loud[i] ? len : Math.min(len, Math.round((edge ? 0.1 : len > 22 ? 0.25 : len * 0.02) / 0.02))]);
-    i = j;
-  }
-  const total = keep.reduce((s, [, l]) => s + l, 0) * win;
-  if (!total) return buf;
-  const out = ctx.createBuffer(buf.numberOfChannels, total, sr);
-  for (let c = 0; c < buf.numberOfChannels; c++) {
-    const src = buf.getChannelData(c), dst = out.getChannelData(c); let o = 0;
-    for (const [start, l] of keep) { dst.set(src.subarray(start * win, (start + l) * win), o); o += l * win; }
-  }
-  return out;
-}
-function wav(buf) {
-  const ch = buf.numberOfChannels, n = buf.length, v = new DataView(new ArrayBuffer(44 + n * ch * 2));
-  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  str(0, "RIFF"); v.setUint32(4, 36 + n * ch * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, buf.sampleRate, true);
-  v.setUint32(28, buf.sampleRate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
-  str(36, "data"); v.setUint32(40, n * ch * 2, true);
-  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c)); let o = 44;
-  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { v.setInt16(o, Math.max(-1, Math.min(1, data[c][i])) * 0x7fff, true); o += 2; }
-  return new Blob([v.buffer], { type: "audio/wav" });
-}
-function reelChunks(text) {                    // caption pieces of up to about 16 words, sentence by sentence
-  const out = [];
-  for (const s of text.split(/(?<=[.?!])\s+/)) {
-    const w = s.split(/\s+/).filter(Boolean); if (!w.length) continue;
-    const size = Math.ceil(w.length / Math.max(1, Math.round(w.length / 16)));
-    for (let i = 0; i < w.length; i += size) out.push(w.slice(i, i + size).join(" "));
-  }
-  return out.length ? out : [text];
-}
-function reelBackground() {
-  const c = document.createElement("canvas"); c.width = REEL.w; c.height = REEL.h; const g = c.getContext("2d");
-  g.fillStyle = "#07060f"; g.fillRect(0, 0, REEL.w, REEL.h);
-  for (const [x, y, r, col] of [[250, 350, 900, "rgba(70,40,120,.75)"], [900, 1650, 900, "rgba(20,70,110,.7)"]]) {
-    const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, "rgba(7,6,15,0)");
-    g.fillStyle = rg; g.fillRect(0, 0, REEL.w, REEL.h);
-  }
-  return c;
-}
-function reelText(g, text, y, size, weight, color, maxw) {
-  g.font = `${weight} ${size}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-  const lines = []; let cur = "";
-  for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= maxw || !cur) cur = t; else { lines.push(cur); cur = w; } }
-  if (cur) lines.push(cur);
-  const lh = size * 1.32, top = y - (lines.length * lh) / 2;
-  g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
-  lines.forEach((l, i) => g.fillText(l, REEL.w / 2, top + i * lh + lh / 2));
-  return top;
-}
-// The reel's figures: original flat drawings, made in code. s: scale (1 = head about 300 px wide). mouth: 0..1 open. blink: 0..1 closed.
-function ell(g, x, y, rx, ry, fill, rot = 0) { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); }
-function eyes(g, x, y, s, gap, blink, look, brow, browW, browTilt) {
-  for (const d of [-1, 1]) {
-    const ex = x + d * gap * s, open = Math.max(0.08, 1 - blink);
-    ell(g, ex, y, 15 * s, 15 * s * open, "#fdfaf3");
-    if (open > 0.3) ell(g, ex + look * 5 * s, y + 1 * s, 8 * s, 8 * s * open, "#1b1420");
-    g.save(); g.translate(ex, y - 34 * s); g.rotate(d * browTilt); g.fillStyle = brow;
-    g.beginPath(); g.roundRect(-browW * s / 2, -6 * s, browW * s, 12 * s, 6 * s); g.fill(); g.restore();
-  }
-}
-function mouthShape(g, x, y, s, open, w, lip) {
-  const h = 4 * s + open * 26 * s;
-  g.beginPath(); g.ellipse(x, y, w * s, h, 0, 0, Math.PI * 2); g.fillStyle = "#3a1720"; g.fill();
-  if (open > 0.25) ell(g, x, y + h * 0.45, w * 0.6 * s, h * 0.35, "#c9566a");
-  g.lineWidth = 3 * s; g.strokeStyle = lip; g.stroke();
-}
-function drawSocrates(g, x, y, s, st) {
-  const skin = "#e7b38d", skinD = "#c98f6c", hair = "#ece9e4", hairD = "#cfcac2";
-  // toga and shoulders
-  g.beginPath(); g.moveTo(x - 260 * s, y + 520 * s); g.bezierCurveTo(x - 250 * s, y + 300 * s, x - 150 * s, y + 250 * s, x, y + 245 * s);
-  g.bezierCurveTo(x + 150 * s, y + 250 * s, x + 250 * s, y + 300 * s, x + 260 * s, y + 520 * s); g.closePath(); g.fillStyle = "#f2ece0"; g.fill();
-  g.beginPath(); g.moveTo(x - 200 * s, y + 520 * s); g.bezierCurveTo(x - 80 * s, y + 380 * s, x + 60 * s, y + 300 * s, x + 170 * s, y + 270 * s);
-  g.lineTo(x + 215 * s, y + 300 * s); g.bezierCurveTo(x + 90 * s, y + 350 * s, x - 20 * s, y + 430 * s, x - 110 * s, y + 520 * s); g.closePath(); g.fillStyle = "#d9cfbd"; g.fill();
-  g.fillStyle = skinD; g.fillRect(x - 55 * s, y + 140 * s, 110 * s, 120 * s);           // neck
-  ell(g, x - 140 * s, y + 10 * s, 26 * s, 40 * s, skinD); ell(g, x + 140 * s, y + 10 * s, 26 * s, 40 * s, skinD);   // ears
-  ell(g, x, y - 10 * s, 145 * s, 175 * s, skin);                                     // head
-  ell(g, x, y - 120 * s, 110 * s, 60 * s, "rgba(255,255,255,.18)");                // shine on the bald crown
-  for (const d of [-1, 1]) for (let i = 0; i < 4; i++) ell(g, x + d * (128 - i * 4) * s, y - (40 - i * 26) * s, 26 * s, 24 * s, i % 2 ? hairD : hair);   // side hair
-  eyes(g, x, y - 20 * s, s, 52, st.blink, st.look, hair, 62, 0.12);
-  ell(g, x, y + 40 * s, 40 * s, 30 * s, skinD); ell(g, x, y + 32 * s, 34 * s, 28 * s, "#ef9f80");   // the famous snub nose
-  // beard: a cloud of curls around the mouth and chin
-  const curls = [[-118, 70], [-100, 120], [-70, 160], [-30, 185], [10, 190], [50, 178], [85, 150], [112, 110], [125, 66], [-60, 205], [0, 225], [60, 210], [-100, 165], [100, 170], [-25, 235], [30, 232]];
-  for (const [cx, cy] of curls) ell(g, x + cx * s, y + cy * s + 10 * s, 38 * s, 36 * s, hairD);
-  for (const [cx, cy] of curls) ell(g, x + cx * s - 4 * s, y + cy * s + 4 * s, 32 * s, 30 * s, hair);
-  ell(g, x - 45 * s, y + 92 * s, 50 * s, 18 * s, hair, -0.15); ell(g, x + 45 * s, y + 92 * s, 50 * s, 18 * s, hair, 0.15);   // moustache
-  mouthShape(g, x, y + 118 * s, s, st.mouth, 30, "#b77b62");
-}
-function drawPerson(g, x, y, s, st) {
-  const skin = "#b9825c", skinD = "#9c6a49", hair = "#1d1621";
-  g.beginPath(); g.moveTo(x - 250 * s, y + 520 * s); g.bezierCurveTo(x - 245 * s, y + 310 * s, x - 150 * s, y + 245 * s, x, y + 240 * s);
-  g.bezierCurveTo(x + 150 * s, y + 245 * s, x + 245 * s, y + 310 * s, x + 250 * s, y + 520 * s); g.closePath(); g.fillStyle = "#2f7d86"; g.fill();   // hoodie
-  g.beginPath(); g.moveTo(x - 110 * s, y + 255 * s); g.quadraticCurveTo(x, y + 360 * s, x + 110 * s, y + 255 * s); g.lineWidth = 22 * s; g.strokeStyle = "#276970"; g.stroke();
-  g.fillStyle = "#f1e9dc"; g.fillRect(x - 32 * s, y + 330 * s, 8 * s, 90 * s); g.fillRect(x + 24 * s, y + 330 * s, 8 * s, 90 * s);   // hoodie strings
-  g.fillStyle = skinD; g.fillRect(x - 50 * s, y + 130 * s, 100 * s, 125 * s);
-  ell(g, x - 132 * s, y + 10 * s, 24 * s, 36 * s, skinD); ell(g, x + 132 * s, y + 10 * s, 24 * s, 36 * s, skinD);
-  ell(g, x, y - 5 * s, 135 * s, 165 * s, skin);
-  g.beginPath(); g.ellipse(x, y - 70 * s, 145 * s, 120 * s, 0, Math.PI * 1.02, Math.PI * 1.98); g.lineTo(x + 140 * s, y - 40 * s);
-  g.quadraticCurveTo(x + 40 * s, y - 120 * s, x - 60 * s, y - 95 * s); g.quadraticCurveTo(x - 120 * s, y - 80 * s, x - 140 * s, y - 40 * s); g.closePath(); g.fillStyle = hair; g.fill();   // hair
-  eyes(g, x, y - 5 * s, s, 50, st.blink, st.look, hair, 56, -0.06);
-  g.beginPath(); g.moveTo(x - 4 * s, y + 10 * s); g.quadraticCurveTo(x - 22 * s, y + 55 * s, x + 6 * s, y + 62 * s); g.lineWidth = 6 * s; g.strokeStyle = skinD; g.stroke();   // nose
-  mouthShape(g, x, y + 100 * s, s, st.mouth, 32, "#8e5540");
-}
-function drawZarathustra(g, x, y, s, st) {
-  const skin = "#d39a72", skinD = "#b07a55", hair = "#3a2a22", hairL = "#53402f";
-  g.beginPath(); g.moveTo(x - 265 * s, y + 520 * s); g.bezierCurveTo(x - 255 * s, y + 290 * s, x - 150 * s, y + 235 * s, x, y + 230 * s);
-  g.bezierCurveTo(x + 150 * s, y + 235 * s, x + 255 * s, y + 290 * s, x + 265 * s, y + 520 * s); g.closePath(); g.fillStyle = "#6b4a2e"; g.fill();   // cloak
-  g.beginPath(); g.moveTo(x - 120 * s, y + 240 * s); g.lineTo(x, y + 520 * s); g.lineTo(x + 120 * s, y + 240 * s); g.closePath(); g.fillStyle = "#57391f"; g.fill();
-  ell(g, x - 165 * s, y + 70 * s, 70 * s, 190 * s, hair, 0.12); ell(g, x + 165 * s, y + 70 * s, 70 * s, 190 * s, hair, -0.12);   // long hair behind
-  g.fillStyle = skinD; g.fillRect(x - 52 * s, y + 140 * s, 104 * s, 110 * s);
-  ell(g, x, y - 10 * s, 138 * s, 172 * s, skin);
-  g.beginPath(); g.ellipse(x, y - 85 * s, 150 * s, 115 * s, 0, Math.PI * 1.0, Math.PI * 2.0); g.lineTo(x + 150 * s, y - 20 * s);
-  g.quadraticCurveTo(x + 70 * s, y - 110 * s, x, y - 100 * s); g.quadraticCurveTo(x - 70 * s, y - 110 * s, x - 150 * s, y - 20 * s); g.closePath(); g.fillStyle = hair; g.fill();
-  ell(g, x - 55 * s, y - 150 * s, 50 * s, 22 * s, hairL, -0.3);
-  eyes(g, x, y - 15 * s, s, 50, st.blink, st.look, hair, 70, -0.2);
-  g.beginPath(); g.moveTo(x - 6 * s, y - 5 * s); g.lineTo(x - 20 * s, y + 55 * s); g.lineTo(x + 10 * s, y + 60 * s); g.lineWidth = 7 * s; g.strokeStyle = skinD; g.stroke();   // a straight, strong nose
-  g.beginPath(); g.moveTo(x - 120 * s, y + 50 * s); g.quadraticCurveTo(x - 110 * s, y + 230 * s, x, y + 260 * s); g.quadraticCurveTo(x + 110 * s, y + 230 * s, x + 120 * s, y + 50 * s);
-  g.quadraticCurveTo(x + 60 * s, y + 85 * s, x, y + 80 * s); g.quadraticCurveTo(x - 60 * s, y + 85 * s, x - 120 * s, y + 50 * s); g.closePath(); g.fillStyle = hair; g.fill();   // full dark beard
-  ell(g, x - 42 * s, y + 88 * s, 46 * s, 16 * s, hair, -0.2); ell(g, x + 42 * s, y + 88 * s, 46 * s, 16 * s, hair, 0.2);
-  mouthShape(g, x, y + 118 * s, s, st.mouth, 30, "#7a4a36");
-}
-function reelBubble(g, text, who, tailX, upto = Infinity) {   // the caption, in a speech bubble pointing at whoever speaks; words not yet said are grey
-  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif";
-  const lines = []; let cur = "";
-  for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width <= 820 || !cur) cur = t; else { lines.push(cur); cur = w; } }
-  if (cur) lines.push(cur);
-  const lh = 76, h = lines.length * lh + 120, top = 880 - h, x = 80, w = REEL.w - 160;
-  g.fillStyle = "rgba(255,255,255,.94)"; g.beginPath(); g.roundRect(x, top, w, h, 40); g.fill();
-  g.beginPath(); g.moveTo(tailX - 40, top + h - 2); g.lineTo(tailX, top + h + 70); g.lineTo(tailX + 40, top + h - 2); g.fill();
-  g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.font = "600 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = who === "You" ? "#b0701c" : "#2f6aa8";
-  g.fillText(who === "You" ? who : char.reelName || who, x + 50, top + 60);   // a cold viewer knows "Socrates"
-  g.font = "600 58px ui-sans-serif, system-ui, -apple-system, sans-serif"; const space = g.measureText(" ").width; let n = 0;
-  lines.forEach((l, i) => {
-    let wx = x + 50;
-    for (const w of l.split(" ")) { g.fillStyle = n++ < upto ? "#17121f" : "#a9a4b8"; g.fillText(w, wx, top + 125 + i * lh); wx += g.measureText(w).width + space; }
-  });
-}
-function stretch(x, rate, sr) {              // faster speech, same pitch (WSOLA: overlapping pieces, each placed where it fits)
-  if (rate === 1) return x;
-  const N = Math.round(sr * 0.03) & ~1, hopS = N / 2, hopA = hopS * rate, tol = Math.round(sr * 0.008);
-  const win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
-  const len = Math.ceil(x.length / rate) + N, out = new Float32Array(len), norm = new Float32Array(len);
-  let prev = 0;
-  for (let k = 0; ; k++) {
-    const target = Math.round(k * hopA); if (target + N + tol >= x.length || k * hopS + N > len) break;
-    let best = target;
-    if (k) {
-      const nat = prev + hopS; let bc = -Infinity;
-      for (let d = -tol; d <= tol; d += 2) {
-        const p = target + d; if (p < 0) continue; let c = 0;
-        for (let i = 0; i < hopS; i += 4) c += x[p + i] * x[nat + i];
-        if (c > bc) { bc = c; best = p; }
-      }
-    }
-    const o = k * hopS;
-    for (let i = 0; i < N; i++) { out[o + i] += x[best + i] * win[i]; norm[o + i] += win[i]; }
-    prev = best;
-  }
-  let end = len; while (end > 0 && norm[end - 1] < 1e-3) end--;
-  for (let i = 0; i < end; i++) if (norm[i] > 1e-3) out[i] /= norm[i];
-  return out.subarray(0, end);
-}
-const MOUTH = { drawSocrates: [118, 30, "#b77b62"], drawZarathustra: [118, 30, "#7a4a36"], drawPerson: [100, 32, "#8e5540"] };
-async function reelVideo() {
-  const SR = 48000, FPS = 30, say = (t) => { $("reel-status").textContent = t; };
-  $("reel-make").disabled = true;
-  const title = $("reel-title").value.trim(), edits = [...$("reel-lines").querySelectorAll("textarea")].map((t) => t.value.trim());
-  const aiVoice = $("reel-ai-voice").checked, ctx = new OfflineAudioContext(1, 1, SR);
-  // 1. the sound: each line's audio, pauses cut, sped up, on one timeline with a title and a gap between speakers
-  const segs = []; let t = 0.3, story = reelMode() === "story";   // the voice from the first second; the title sits on top meanwhile
-  const add = async (who, text, blob) => {
-    if (!blob || !blob.size) return;
-    const buf = trimPauses(ctx, await ctx.decodeAudioData(await blob.arrayBuffer()));
-    const pcm = stretch(buf.getChannelData(0), REEL.speed, SR);
-    segs.push({ who, text, pcm, start: t, end: t + pcm.length / SR, chunks: reelChunks(text) });
-    t += pcm.length / SR + REEL.gap;
-  };
-  try {
-    if (story) {                                   // the script: both sides read aloud; an edited line the voice won't read falls back to the script's
-      const boxes = [...$("reel-lines").querySelectorAll("textarea")];
-      for (const [i, box] of boxes.entries()) {
-        say(`Getting the audio… ${i + 1} of ${boxes.length}`);
-        const me = box.dataset.who === "me", text = box.value.trim() || box.dataset.orig;
-        let blob; try { blob = await fullAudio(text, me); } catch (e) { blob = await fullAudio(box.dataset.orig, me); }
-        await add(me ? "You" : NAME, text, blob);
-      }
-    } else for (const [i, turn] of reel.entries()) {
-      say(`Getting the audio… ${i + 1} of ${reel.length}`);
-      const mine = edits[i] || turn.me.tidy || turn.me.text;
-      let me = aiVoice ? null : turn.me.blob;
-      if (!me) {                                   // typed, or they chose the AI voice: the second voice reads it, tidied
-        try { me = await fullAudio(mine, true); } catch (e) { me = await fullAudio(turn.me.tidy || turn.me.text, true); }
-      }
-      await add("You", mine, me);
-      await add(NAME, turn.ai.text, turn.ai.blob || await fullAudio(turn.ai.text, false));
-    }
-  } catch (e) { say(`The audio couldn't be gathered (${e.message}).`); $("reel-make").disabled = false; return; }
-  const total = t - REEL.gap + 0.6, audio = new Float32Array(Math.ceil(total * SR));
-  for (const s of segs) audio.set(s.pcm, Math.round(s.start * SR));
-  // the mouth: the voice's loudness at each frame, scaled to each speaker's own range
-  const frames = Math.ceil(total * FPS), env = new Float32Array(frames), half = Math.round(SR / FPS);
-  for (let f = 0; f < frames; f++) {
-    const c = Math.round((f / FPS) * SR); let e = 0, n = 0;
-    for (let k = Math.max(0, c - half); k < Math.min(audio.length, c + half); k += 2) { e += audio[k] * audio[k]; n++; }
-    env[f] = n ? Math.sqrt(e / n) : 0;
-  }
-  for (const s of segs) {
-    const a = Math.floor(s.start * FPS), b = Math.ceil(s.end * FPS), v = [...env.slice(a, b)].sort((x, y) => x - y);
-    s.peak = v[Math.floor(v.length * 0.9)] || 1; s.a = a; s.b = b;
-  }
-  // 2. the pictures, drawn ahead: background, each figure lit (eyes open and shut) and dimmed
-  const W = REEL.w, H = REEL.h, LEFT = 285, RIGHT = 800, FY = 1230, brand = `Ayigora · ${NAME}`;
-  const fig = { You: drawPerson, [NAME]: char.id === "zarathustra" ? drawZarathustra : drawSocrates };
-  const place = { [NAME]: [LEFT, 1], You: [RIGHT, -1] }, layer = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
-  const bg = reelBackground(), art = {};
-  for (const who of [NAME, "You"]) {
-    const [x, look] = place[who], [open, shut, dim] = [layer(), layer(), layer()];
-    const glow = open.getContext("2d"), rg = glow.createRadialGradient(x, FY + 20, 0, x, FY + 20, 460);
-    rg.addColorStop(0, "rgba(255,220,160,.28)"); rg.addColorStop(1, "rgba(255,220,160,0)");
-    for (const [c, blink, lit] of [[open, 0, 1], [shut, 1, 1], [dim, 0, 0]]) {
-      const g2 = c.getContext("2d");
-      if (lit) { g2.fillStyle = rg; g2.fillRect(x - 470, FY - 450, 940, 940); }
-      fig[who](g2, x, FY, 1, { mouth: 0, blink, look });
-      if (!lit) { g2.globalCompositeOperation = "source-atop"; g2.fillStyle = "rgba(7,6,15,.58)"; g2.fillRect(0, 0, W, H); }
-    }
-    art[who] = { open, shut, dim, x, mouth: MOUTH[fig[who].name] };
-  }
-  const canvas = $("reel-canvas"), g = canvas.getContext("2d"); canvas.hidden = false;
-  const st = []; let mouth = 0;                   // what each frame shows, worked out first; frames that match share one picture
-  for (let f = 0; f < frames; f++) {
-    const now = f / FPS, s = segs.find((x) => now >= x.start && now < x.end);
-    const level = s ? Math.max(0, Math.min(1, (env[f] / s.peak) * 1.1 - 0.12)) : 0;
-    mouth += (level - mouth) * (level > mouth ? 0.7 : 0.4);
-    const m = mouth > 0.06 ? Math.round(mouth * 20) / 20 : 0, blink = s && f % 110 < 4 ? 1 : 0;
-    const cap = s || segs.find((x) => now >= x.end && now < x.end + REEL.gap);   // the bubble stays through the gap
-    let k = -1, upto = Infinity;
-    if (cap) {
-      const frac = Math.min(0.999, (now - cap.start) / (cap.end - cap.start));
-      const lens = cap.chunks.map((c) => c.length), sum = lens.reduce((x, y) => x + y, 0); let acc = 0; k = 0;
-      while (k < lens.length - 1 && (acc + lens[k]) / sum <= frac) acc += lens[k++];
-      if (s) upto = Math.ceil(((frac * sum - acc) / lens[k]) * cap.chunks[k].split(" ").length);   // words said so far, by time
-    }
-    const t = !!title && now < REEL.title;
-    const z = s ? 1 + Math.round(REEL.zoom * Math.min(1, (now - s.start) / Math.max(1, s.end - s.start)) * 400) / 400 : 1;   // a slow push-in on the speaker
-    st.push({ s, cap, k, upto, m, blink, t, z, key: `${s ? s.who : ""}|${m}|${blink}|${segs.indexOf(cap)}|${k}|${upto}|${t}|${z}` });
-  }
-  function draw(f) {                               // frame f, from the timeline alone: the same on any device
-    const x = st[f], speaking = x.s ? x.s.who : null;
-    g.save();
-    if (x.z !== 1) { const cx = art[speaking].x, cy = FY - 250; g.translate(cx, cy); g.scale(x.z, x.z); g.translate(-cx, -cy); }
-    g.drawImage(bg, 0, 0);
-    for (const who of [NAME, "You"]) {
-      const a = art[who];
-      if (who !== speaking) { g.drawImage(a.dim, 0, 0); continue; }
-      g.drawImage(x.blink ? a.shut : a.open, 0, 0);
-      if (x.m) mouthShape(g, a.x, FY + a.mouth[0], 1, x.m, a.mouth[1], a.mouth[2]);
-    }
-    g.restore();
-    if (x.t) reelText(g, title, 250, 64, 700, "#faf8ff", W - 160);
-    if (x.cap) reelBubble(g, x.cap.chunks[x.k], x.cap.who, x.cap.who === "You" ? RIGHT : LEFT, x.upto);
-    g.font = "500 36px ui-sans-serif, system-ui, sans-serif"; g.fillStyle = "#aaa5c8"; g.textAlign = "center";
-    g.fillText(brand, W / 2, H - 70);
-    if (story) g.fillText("Extracted from a real chat", W / 2, 110);
-  }
-  draw.key = (f) => st[f].key;
-  const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
-  let file;
-  try { file = await reelEncode(draw, frames, FPS, audio, SR, (f) => say(`Making the video… ${Math.round((100 * f) / frames)}%`)); }
-  catch (e) { file = null; }
-  if (!file) file = await reelRecord(draw, frames, FPS, audio, SR, (f) => say(`Recording… ${mm(f / FPS)} of ${mm(total)}. Keep this screen open.`));
-  if (!file) { say("This browser can't make videos; you can download the clips instead."); $("reel-make").disabled = false; return; }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(file.blob); a.download = `${char.id}-reel.${file.ext}`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  say(file.ext === "mp4" ? "Done: the video is in your downloads." : "Done: the video is in your downloads (WebM: this browser can't make MP4).");
-  $("reel-make").disabled = false;
-}
-// Frame by frame, faster than real time, exactly in step (WebCodecs, put in an MP4 by mp4-muxer). null if the browser can't.
-async function reelEncode(draw, frames, fps, audio, sr, progress) {
-  if (!window.VideoEncoder || !window.AudioEncoder || !window.Mp4Muxer) return null;
-  const W = REEL.w, H = REEL.h;
-  let vcfg = null;
-  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
-    for (const hw of ["prefer-hardware", "no-preference"]) {     // the computer's video chip, where there is one
-      const c = { codec, width: W, height: H, bitrate: 6000000, framerate: fps, hardwareAcceleration: hw };
-      if ((await VideoEncoder.isConfigSupported(c).catch(() => ({})))?.supported) { vcfg = c; break; }
-    }
-    if (vcfg) break;
-  }
-  let acfg = null, acodec = null;
-  for (const [codec, name] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
-    const c = { codec, sampleRate: sr, numberOfChannels: 1, bitrate: 128000 };
-    if ((await AudioEncoder.isConfigSupported(c)).supported) { acfg = c; acodec = name; break; }
-  }
-  if (!vcfg || !acfg) return null;
-  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), fastStart: "in-memory",
-    video: { codec: "avc", width: W, height: H }, audio: { codec: acodec, sampleRate: sr, numberOfChannels: 1 } });
-  let failed = null;
-  const ve = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { failed = e; } });
-  const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { failed = e; } });
-  ve.configure(vcfg); ae.configure(acfg);
-  for (let i = 0; i < audio.length; i += 4800) {
-    const part = audio.slice(i, i + 4800);
-    const d = new AudioData({ format: "f32-planar", sampleRate: sr, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((i / sr) * 1e6), data: part });
-    ae.encode(d); d.close();
-  }
-  // Yields through a message, not a timer: a timer slows to a crawl when the tab is in the background.
-  const ch = new MessageChannel(), pause = () => new Promise((r) => { ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
-  const roomy = () => new Promise((r) => ("ondequeue" in ve ? ve.addEventListener("dequeue", r, { once: true }) : pause().then(r)));
-  const canvas = $("reel-canvas"); let begin = 0, lastKey = -Infinity, n = 0;
-  for (let f = 1; f <= frames; f++) {
-    if (failed) throw failed;
-    if (f < frames && f - begin < fps / 2 && draw.key(f) === draw.key(begin)) continue;   // nothing changed: the picture lasts longer (up to half a second, which every player and upload site reads right)
-    draw(begin);
-    const vf = new VideoFrame(canvas, { timestamp: Math.round((begin * 1e6) / fps), duration: Math.round(((f - begin) * 1e6) / fps) });
-    const key = begin - lastKey >= fps * 2; if (key) lastKey = begin;
-    ve.encode(vf, { keyFrame: key }); vf.close(); begin = f;
-    while (ve.encodeQueueSize > 4) await roomy();
-    if (++n % 10 === 0) { progress(f); await pause(); }
-  }
-  await ve.flush(); await ae.flush(); if (failed) throw failed;
-  muxer.finalize(); ve.close(); ae.close();
-  return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4" };
-}
-// Older browsers: play the finished sound and record the canvas as it goes, drawing each frame for the sound's time.
-async function reelRecord(draw, frames, fps, audio, sr, progress) {
-  const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
-  const type = window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type || !HTMLCanvasElement.prototype.captureStream) return null;
-  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: sr }), buf = ctx.createBuffer(1, audio.length, sr);
-  buf.copyToChannel(audio, 0);
-  const src = ctx.createBufferSource(), dest = ctx.createMediaStreamDestination(); src.buffer = buf; src.connect(dest);
-  const stream = new MediaStream([...$("reel-canvas").captureStream(fps).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 }), parts = [];
-  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-  const done = new Promise((r) => { rec.onstop = r; });
-  await ctx.resume(); rec.start(1000); const t0 = ctx.currentTime + 0.05; src.start(t0);
-  await new Promise((res) => {
-    (function tick() {
-      const f = Math.floor((ctx.currentTime - t0) * fps);
-      if (f >= frames) return res();
-      if (f >= 0) { draw(f); progress(f); }
-      requestAnimationFrame(tick);
-    })();
-  });
-  rec.stop(); await done; ctx.close();
-  return { blob: new Blob(parts, { type: type.split(";")[0] }), ext: type.startsWith("video/mp4") ? "mp4" : "webm" };
 }
 
 function download(name, text, type = "text/markdown") {
@@ -1453,11 +953,6 @@ document.addEventListener("keyup", (e) => {
 $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
-$("reel").onclick = () => reelOpen();
-$("reel-make").onclick = () => reelVideo().catch((e) => { $("reel-status").textContent = `The video couldn't be made (${e.message}).`; $("reel-make").disabled = false; });
-$("reel-zip").onclick = () => reelKit().catch((e) => notice(`The clips couldn't be made (${e.message}).`));
-$("reel-cancel").onclick = () => $("reel-dlg").close();
-for (const r of document.querySelectorAll('input[name="reel-mode"]')) r.onchange = () => reelShow();
 $("save-pdf").onclick = () => {
   const t = document.title; document.title = `Ayigora ${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;

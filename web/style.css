@@ -91,7 +91,6 @@ input[type=radio], input[type=checkbox] { width: auto; margin: 0 8px 0 0; paddin
 dialog { color: var(--ink); width: calc(100% - 32px); max-width: 640px; }
 dialog::backdrop { background: rgba(0,0,0,.55); }
 dialog.panel { margin: auto; max-height: calc(100% - 32px); overflow: auto; background: rgba(16,13,30,.94); }
-#reel-mode label { display: block; margin: 6px 0; }
 input:focus, textarea:focus { border-color: rgba(246,197,107,.6); box-shadow: 0 0 0 4px rgba(246,197,107,.12); }
 label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .switch input { position: absolute; opacity: 0; width: 1px; }
@@ -233,9 +232,5 @@ ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 
 #log li.insight p { margin: 2px 0; }
 #log li.insight p.ins-item { padding-left: 14px; position: relative; }
 #log li.insight p.ins-item::before { content: "–"; position: absolute; left: 0; color: var(--gold); }
-#reel-lines textarea { width: 100%; min-height: 4.5em; font: .95rem var(--sans); }
-#reel-lines .orig { margin: 2px 0 12px; }
-#reel-canvas { display: block; width: 180px; height: 320px; margin: 10px auto; border-radius: 10px; }
-#reel-canvas[hidden] { display: none; }
 .who-sep { color: var(--faint); font-weight: 400; }
 #title { font-weight: inherit; }

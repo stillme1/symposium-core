@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-lO+40YGuU8i+Cx5JpJd17oTLZ11heXdtfF4p34r86b9fHG18Mqlxumf65T49gNwa" rel="stylesheet">
+<link href="style.css" integrity="sha384-onQ2ircZeSyNtDdLP53hLjtA+PtLWzTA0ghB97RbKrDAhMWJw2R/HUYmJKViTvWL" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -90,7 +90,7 @@
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="talk" class="link" hidden>Talk</button><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="reel" class="link" hidden title="A short video of this conversation, made on this device: your voice and the replies, gaps cut, with captions.">Make a reel</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End the dialogue</button></div>
+    <div class="actions"><button id="talk" class="link" hidden>Talk</button><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End the dialogue</button></div>
     </div>
   </section>
 
@@ -130,23 +130,11 @@
   <button id="share-send">Send</button> <button id="share-cancel" class="link">Cancel</button>
   <p id="share-status" class="small"></p>
 </dialog>
-<dialog id="reel-dlg" class="panel glass">
-  <h2>Make a reel</h2>
-  <p class="small">Your lines are tidied for the captions; change anything you like. Your own voice stays as you said it, unless you choose the AI voice below; a typed line is always read in the tidied version. The video is made on this device and nothing is uploaded.</p>
-  <p id="reel-mode"><label><input type="radio" name="reel-mode" value="asis" checked> As it happened</label> <label><input type="radio" name="reel-mode" value="story"> Story: a sharper dialogue drawn from this chat, by our best model, written and critiqued in rounds (several minutes)</label></p>
-  <label>Title <input id="reel-title" maxlength="80"></label>
-  <label id="reel-ai-voice-row"><input type="checkbox" id="reel-ai-voice"> An AI voice reads my lines (otherwise my own recordings, where I spoke)</label>
-  <div id="reel-lines"></div>
-  <canvas id="reel-canvas" width="1080" height="1920" hidden></canvas>
-  <p id="reel-status" class="small" aria-live="polite"></p>
-  <button id="reel-make">Make the video</button> <button id="reel-zip" class="link">Clips instead (zip)</button> <button id="reel-cancel" class="link">Close</button>
-</dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-Wu9R0X2kRbi7dJQBEMSZyM5/ofeDAEiKlfvW+V+Xm7b59o7Z1mqES/bLgMHlndhK"></script>
+<script src="config.js" integrity="sha384-c2+0MSPxtJky+gEZGoLv1Sr9cqQo0YKuKe9FW4b2StNHjVbgGpaf7dN1M8IkflRj"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-2k2nzvDne4ZGFTDLvbDnatj5E1BTvUXRL7E2C4RQ1MKuwB1uBHHRU/xV0+wv2DZL"></script>
-<script src="mp4-muxer.js" integrity="sha384-PAtCOTRvXPe4rED1/23BCzjtlk8loCxrzLkjO4/f6T0cLwaim+ZdX58gahFS6Uq0"></script>
-<script src="app.js" integrity="sha384-QeWYMc7+Gr8hXrvKq6H6kv4+DsHYMJfSaHrCK0S0KI4UaWPgBtVP94BN+uaOl56E"></script>
+<script src="app.js" integrity="sha384-9NGbCoq0bhpMhlKrpPTwBKFp5Gi4fAVi05t+wfHdyzQYmCGriEPqL6GlXX8GJNkl"></script>
 </body>
 </html>

@@ -41,13 +41,6 @@ CRITIC_MODEL = os.getenv("CRITIC_MODEL", "claude-haiku-5-5")     # reviews each 
 GUARD_MODEL = os.getenv("GUARD_MODEL", "claude-haiku-5-5")        # first look at every message
 REVIEW_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")     # reviews the strikes before a timeout
 TENSION_MODEL = os.getenv("TENSION_MODEL", "claude-fable-5-2")
-TIDY_MODEL = os.getenv("TIDY_MODEL", "claude-haiku-5-5")       # tidies the person's lines for a reel
-STORY_MODEL = os.getenv("STORY_MODEL", "claude-fable-5-2")     # rewrites a conversation as a short reel script
-# Story mode's forge: the writer and its two critics (Opus writer and one round: owner, on cost, 2026-12-02)
-STORY_FORGE = {"writer": os.getenv("STORY_WRITER_MODEL", "claude-opus-5-5"),
-               "viewer": os.getenv("STORY_VIEWER_MODEL", "claude-opus-5-5"),
-               "mind": os.getenv("STORY_MIND_MODEL", "claude-sonnet-5-5")}
-STORY_ROUNDS = int(os.getenv("STORY_ROUNDS", "1"))               # the forge's most structural rounds (cost)
 INSIGHT_MODEL = os.getenv("INSIGHT_MODEL", "claude-opus-5-5")   # the "Insight" button: an outside reader (a pack may name another)    # default; a pack may name another (tension())
 TENSION_EVERY, TENSION_GAP = 10, 5   # defaults: a check every 10 exchanges; earlier on a verified signal, at most once per 5
 MODEL_ID = re.compile(r"^claude-[a-z0-9.-]{1,60}$")
@@ -58,7 +51,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
-        "takeaway": 600, "placeholder": 1000, "tension": 4000, "tidy": 3000, "story": 12000, "story_critic": 3000}   # tension: room for a model that thinks first
+        "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -704,47 +697,6 @@ class Session:
         self.insight_note = text
         return text
 
-    def tidy_for_reel(self):
-        """The person's lines tidied for a reel video, when the pack has a "reel_tidy" prompt: slips of speech and
-        grammar fixed, their meaning and voice kept; plus a short title. {"title", "lines", "said"}: one line per person
-        message in order; a line that comes back missing or much longer is left as they said it. None if not offered."""
-        mine = self.user_messages()
-        if not self.pack.has("reel_tidy") or not mine:
-            return None
-        text = ("THE DIALOGUE:\n" + transcript(self.convo, 400) + "\n\nTHE PERSON'S LINES, in order, as JSON:\n"
-                + json.dumps(mine, ensure_ascii=False))
-        try:
-            out = _json(ask(TIDY_MODEL, self.pack.text("reel_tidy"), text, CAPS["tidy"]))
-        except (AttributeError, ValueError):
-            out = {}
-        got = out.get("lines") if isinstance(out.get("lines"), list) and len(out["lines"]) == len(mine) else mine
-        lines = [t if t and len(t.split()) <= len(m.split()) * 1.2 + 3 else m
-                 for t, m in zip((str(x).strip() for x in got), mine)]
-        return {"title": str(out.get("title") or "").strip()[:80], "lines": lines, "said": mine}
-
-    def story_for_reel(self, progress=lambda text: None):
-        """A short reel script drawn from the conversation (at most about 450 words, the 180-second cap).
-        With the forge's prompts ("reel_brief", "reel_first", "reel_spine", "reel_polish", "reel_viewer", "reel_mind"):
-        a first draft (by STORY_FORGE's writer); then rounds where two critics score it out of 10 each and a fresh
-        writer rebuilds the best so far around one spine (never patching notes on), at most STORY_ROUNDS, stopping
-        after two in a row without a gain; then a line edit, kept only if it scores no lower. Without them, one "reel_story" call. progress(text) names each step.
-        {"title", "lines": [{"who": "me" or "ai", "text"}]}; None if not offered or the answer isn't usable."""
-        if not self.user_messages():
-            return None
-        name = self.pack.meta.get("name") or self.name
-        if self.pack.has("reel_brief"):
-            return _forge(self.pack, name, transcript(self.convo, 400), progress)
-        if not self.pack.has("reel_story"):
-            return None
-        text = f"THE CHARACTER: {name}\n\nTHE CONVERSATION:\n" + transcript(self.convo, 400)
-        try:
-            out = _json("".join(call_stream(STORY_MODEL, self.pack.text("reel_story"),
-                                            [{"role": "user", "content": text}], CAPS["story"])))
-        except (AttributeError, ValueError):
-            return None
-        return _story_lines(out.get("title"), [("me" if x.get("who") == "person" else "ai", x.get("text"))
-                                                for x in (out.get("lines") or []) if isinstance(x, dict)])
-
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN
 
@@ -814,76 +766,3 @@ def _ngrams(text, n=5):
 def leaks(text, user_messages):
     theirs = set().union(*(_ngrams(m) for m in user_messages)) if user_messages else set()
     return bool(_ngrams(text) & theirs)
-
-
-# ---------------------------------------------------------------- the reel forge (Story mode)
-
-def _story_lines(title, pairs):
-    lines = [{"who": w, "text": str(t or "").strip()[:400]} for w, t in pairs if str(t or "").strip()]
-    if len(lines) < 2 or sum(len(x["text"].split()) for x in lines) > 450:
-        return None
-    return {"title": str(title or "").strip()[:80], "lines": lines}
-
-
-def _parse_script(text, name):
-    """'TITLE: ...' then 'Speaker: line' lines; the character's lines are "ai", every other speaker's "me"."""
-    title, pairs = "", []
-    for ln in (text or "").splitlines():
-        m = re.match(r"\s*\**([^:*]{1,40})\**\s*:\s*(.+)", ln)
-        if not m:
-            continue
-        who, said = m.group(1).strip(), m.group(2).strip()
-        if who.upper() == "TITLE":
-            title = said
-        else:
-            pairs.append(("ai" if who.lower() in (name.lower(), "socrates", "character") else "me", said))
-    return _story_lines(title, pairs)
-
-
-def _score(text):
-    m = re.findall(r"(\d+(?:\.\d+)?)\s*/\s*10", text or "")
-    return min(float(m[-1]), 10.0) if m else 0.0
-
-
-def _forge(pack, name, seed, progress):
-    brief = pack.text("reel_brief")
-
-    def write(kind, script="", notes=None):
-        parts = [brief, f"=== THE SEED CONVERSATION ===\n{seed}"]
-        if script:
-            parts.append(f"=== THE CURRENT SCRIPT ===\n{script}")
-        if notes:
-            parts += [f"=== CRITIC: REELS AND VIEWERS ===\n{notes[0]}", f"=== CRITIC: PHILOSOPHY ===\n{notes[1]}"]
-        return "".join(call_stream(STORY_FORGE["writer"], pack.text(f"reel_{kind}"),
-                                   [{"role": "user", "content": "\n\n".join(parts)}], CAPS["story"])).strip()
-
-    def critique(script):
-        text = f"{brief}\n\n=== THE SCRIPT ===\n{script}"
-        with ThreadPoolExecutor(2) as ex:
-            v, m = ex.map(lambda k: "".join(call_stream(STORY_FORGE[k], pack.text(f"reel_{k}"),
-                                                        [{"role": "user", "content": text}], CAPS["story_critic"])),
-                          ("viewer", "mind"))
-        return (v, m), _score(v) + _score(m)
-
-    progress("Writing a first draft")
-    best = write("first")
-    progress("Two critics are reading it")
-    notes, best_s = critique(best)
-    misses = 0
-    for r in range(1, STORY_ROUNDS + 1):
-        progress(f"Rebuilding it around one spine (round {r})")
-        script = write("spine", best, notes)
-        progress(f"The critics are reading round {r}")
-        n, s = critique(script)
-        if s > best_s and _parse_script(script, name):
-            best, best_s, notes, misses = script, s, n, 0
-        else:                                   # no gain (scores carry about +-0.5 of noise): two in a row ends it
-            misses += 1
-            if misses >= 2:
-                break
-    progress("A last line edit")
-    polished = write("polish", best, notes)
-    progress("The critics are reading the line edit")
-    if _parse_script(polished, name) and critique(polished)[1] >= best_s:
-        best = polished
-    return _parse_script(best, name)
