@@ -414,6 +414,7 @@ class Session:
         self.explained = []               # the turn after which each recent "Explain" press came (the EXPLAIN note)
         self.review = ""                  # the reviewer's notes on the last reply, for the next turn (run_critic)
         self.insight_note = ""            # what an "Insight" press showed them, for the next turn (insight)
+        self.auto_insight, self.pending_insight = "", None   # Insight on its own every N turns, unseen (auto_insight)
         self.spoken = False               # this turn's reply will be read aloud (Talk mode): the SPOKEN note
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
         self.tension_at, self.pending_tension, self.tension = 0, None, ""   # the tension check (see run_tension)
@@ -457,7 +458,8 @@ class Session:
         n = len(self.explained)
         return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else []) \
             + ([f"REVIEW:\n{self.review}"] if getattr(self, "review", "") else []) \
-            + ([f"INSIGHT (an outside reader showed them this; not your words):\n{self.insight_note}"] if getattr(self, "insight_note", "") else [])
+            + ([f"INSIGHT (an outside reader showed them this; not your words):\n{self.insight_note}"] if getattr(self, "insight_note", "") else []) \
+            + ([f"OUTSIDE READ (an outside reader's private note to you; they haven't seen it):\n{self.auto_insight}"] if getattr(self, "auto_insight", "") else [])
 
     def settle(self, wait=None):
         """Takes in the last turn's background checks (reader, guard). wait: seconds at most, for both (None: until
@@ -535,12 +537,21 @@ class Session:
         if self.pending_tension and self.pending_tension.done():     # never waits: a late check lands a turn later
             self.tension, self.pending_tension = self.pending_tension.result(), None
         found, self.tension = self.tension, ""
+        if self.pending_insight and self.pending_insight.done():     # never waits: a late one lands a turn later
+            try:
+                self.auto_insight = self.pending_insight.result() or ""
+            except Exception:
+                self.auto_insight = ""
+            self.pending_insight = None
         entry = {"turn": turn, "outcome": "", "tension_sent": bool(found)}
         carry = self.carry
         timing = entry["timing_ms"] = {}
         notes = ([found] if found else []) + self.private_lines()
         self.review = ""                                 # a reviewer's notes reach the persona once
         self.insight_note = ""
+        if self.auto_insight:
+            entry["auto_insight_sent"] = True
+        self.auto_insight = ""
         stream = PersonaStream(self.system(), _cached(self.history, [
             {"role": "user", "content": composer.turn(user, notes)}]))
         filt = StreamFilter()
@@ -590,13 +601,18 @@ class Session:
             self.tension_at = turn                     # on the reader's signal, earlier: see _apply_reader
             entry["tension_check"] = "scheduled"
             self.pending_tension = pool.submit(run_tension, self.pack, self.convo[:])
+        every = int((self.pack.meta.get("insight") or {}).get("every", 0))
+        if every and self.pack.has("insight_auto") and turn % every == 0 and not self.pending_insight:
+            entry["auto_insight"] = "scheduled"
+            self.pending_insight = pool.submit(self.auto_insight_note, self.convo[:])
 
     # ------------------------------------------------------------ snapshot, to survive a restart
     # Everything a dialogue needs to continue, as plain JSON. The pack is not in it: it is the server's, and the
     # caller checks the pack is the same one (server/resume.py).
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "kept", "ledger", "log", "truncs", "started", "explains", "explained",
-               "flagged", "closed", "tension_at", "tension", "user", "carry", "review", "insight_note")
+               "flagged", "closed", "tension_at", "tension", "user", "carry", "review", "insight_note",
+               "auto_insight")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
@@ -608,6 +624,8 @@ class Session:
                 state["tension"] = self.pending_tension.result() or self.tension
             else:
                 state["tension_at"] = self.turn - tension(self.pack)[0]
+        if self.pending_insight and self.pending_insight.done():   # an unfinished one is dropped: it's only advice
+            state["auto_insight"] = self.pending_insight.result() or self.auto_insight
         state["summed_at"] = getattr(self, "summed_at", None)
         return json.loads(json.dumps({"v": self.SNAPSHOT_VERSION, **state}, ensure_ascii=False))
 
@@ -696,6 +714,17 @@ class Session:
         text = ask(model, self.pack.text("insight"), "THE DIALOGUE:\n" + transcript(self.convo, 400), CAPS["insight"]).strip()
         self.insight_note = text
         return text
+
+    def auto_insight_note(self, convo):
+        """Insight on its own (the pack's "insight": {"every": N}): an outside reader looks at the dialogue alone (never
+        an earlier Insight: those aren't in convo) and writes a private note for the character's next turn, which the
+        person never sees. Its own prompt ("insight_auto") says what it may say. "" on any failure."""
+        model = (self.pack.meta.get("insight") or {}).get("model") or INSIGHT_MODEL
+        try:
+            text = ask(model, self.pack.text("insight_auto"), "THE DIALOGUE:\n" + transcript(convo, 400), CAPS["insight"]).strip()
+            return "" if text == "NOTHING" else text
+        except Exception:
+            return ""
 
     def can_explain(self):
         return self.pack.has("explain_request") and self.explains < MAX_EXPLAIN
