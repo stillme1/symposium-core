@@ -50,9 +50,9 @@ async function verify() {
     const { out, dev } = await attest();
     badge.className = "badge " + (dev ? "warn" : "ok");
     $("badge-text").textContent = dev ? "Dev mode: not sealed" : "Sealed";
-    $("proof-text").textContent = dev
-      ? "Not sealed. This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
-      : `Sealed. Checked on this device at ${new Date().toLocaleTimeString()}: the server proved, with a document signed by AWS's hardware, that it runs a published build inside a sealed enclave.`;
+    verdict(dev ? "warn" : "ok", dev ? "Not sealed" : "Sealed", dev
+      ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
+      : "The server proved, with a document signed by AWS's hardware, that it runs the published code inside sealed hardware we can't open.");
     $("proof-details").innerHTML = "";
     const packs = packFingerprints(out.userData);
     const build = dev ? null : C.builds.find((b) => b.pcr0.toLowerCase() === out.pcr0.toLowerCase());
@@ -71,12 +71,18 @@ async function verify() {
     if (!(await resumeSaved())) show("setup");
   } catch (e) {
     if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "Asleep"; status("");
-      $("proof-text").textContent = "It may still be starting. Try again in a minute."; show("retry"); show("proof"); return; }
+      verdict("warn", "Asleep", "The server may still be starting. Try again in a minute."); show("retry"); show("proof"); return; }
     badge.className = "badge bad";
     $("badge-text").textContent = "Not sealed: don't use";
-    $("proof-text").textContent = `This server could NOT prove it runs the published code in an enclave (${e.name}: ${e.message}). Don't talk to it.`;
+    verdict("bad", "Not sealed", `This server could NOT prove it runs the published code in an enclave (${e.name}: ${e.message}). Don't talk to it.`);
     show("proof");
   }
+}
+
+// The proof's verdict: ok, warn or bad; a word; and why.
+function verdict(cls, word, why) {
+  $("verdict").className = "group " + cls; $("proof-big").textContent = word; $("proof-text").textContent = why;
+  $("proof-when").textContent = cls === "ok" ? `Checked on this device at ${new Date().toLocaleTimeString()}` : "";
 }
 
 const helloOnce = (nonce) => fetch(C.apiBase + "/api/hello", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -126,7 +132,7 @@ function buildChooser() {
     r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
     r.onchange = () => {                     // another character keeps another notebook: open it again
       pickChar(c.id);
-      if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); $("exp-error").textContent = ""; }
+      if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); show("no-memory-box"); $("exp-error").textContent = ""; }
     };
     const part = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; return e; };
     l.append(r, part("nm", c.name));
@@ -174,7 +180,7 @@ async function expGo() {
 }
 
 function notebookReady() {
-  show("exp-form", false); show("exp-create-instead", false); show("exp-ready"); show("exp-entries", false);
+  show("exp-form", false); show("exp-create-instead", false); show("exp-ready"); show("exp-entries", false); show("no-memory-box", false);
   show("exp-view", !me.create); show("exp-delete-all", !me.create);
 }
 
@@ -216,7 +222,7 @@ async function deleteAll() {
   if (!confirm(`Delete your notebook with ${NAME}, everything in it, and every backup? Nothing of you will be remembered. This can't be undone.`)) return;
   try {
     await expCall({ type: "experience_delete_all" });
-    me = null; show("exp-ready", false); status("Everything is deleted.");
+    me = null; show("exp-ready", false); show("exp-form"); show("no-memory-box"); status("Everything is deleted.");
   } catch (e) { status(`Couldn't delete: ${e.message}`); }
 }
 
@@ -671,11 +677,20 @@ async function insightNow(btn) {             // not the character: shown apart, 
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
 
+// The first paragraph is the reading, set large; a line that starts with a label ("Held:", "Open:", "Probe next:")
+// becomes a tile; the rest are plain lines.
 function showInsight(text) {
   const body = $("insight-body"); body.innerHTML = "";
-  text.replace(/\*\*/g, "").split(/\n+/).forEach((line) => {
-    const p = document.createElement("p"); p.className = /^\s*[-•]\s/.test(line) ? "ins-item" : "ins-line";
-    p.textContent = line.replace(/^\s*[-•]\s*/, ""); body.append(p);
+  text.replace(/\*\*/g, "").split(/\n+/).map((l) => l.trim()).filter(Boolean).forEach((line, i) => {
+    line = line.replace(/^[-•]\s*/, "");
+    const m = line.match(/^([A-Z][\w' ]{1,24}):\s+(.+)$/);
+    const p = document.createElement("p");
+    if (m) {
+      p.className = "tile";
+      const l = document.createElement("span"); l.className = "label" + (/held|strong/i.test(m[1]) ? " ok" : /open|probe|next|weak/i.test(m[1]) ? " open" : "");
+      l.textContent = m[1]; p.append(l, m[2].replace(/^./, (c) => c.toUpperCase()));
+    } else { p.className = i === 0 ? "said" : "line"; p.textContent = line; }
+    body.append(p);
   });
   $("insight-sheet").showModal();
 }
@@ -858,7 +873,16 @@ async function end() {
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
   const lines = (res.page || "").replace(/\*\*|^#+\s*/gm, "").trim().split("\n");   // first line: a short title
-  show("page-box", !!res.page); $("page-title").textContent = lines[0] || ""; $("page").textContent = lines.slice(1).join("\n").trim();
+  show("page-box", !!res.page); show("page-download", !!res.page); $("page-title").textContent = lines[0] || "";
+  // What is still open is set apart, under its own label, when the page names it.
+  const rest = lines.slice(1).join("\n").trim(), at = rest.search(/(^|\n|\.\s)(What is |What's )?still open\b/i);
+  $("page").innerHTML = "";
+  const para = (text, label) => { const p = document.createElement("p"); if (label) { const b = document.createElement("b"); b.textContent = label; p.append(b); } p.append(text); $("page").append(p); };
+  if (at > 0) {
+    const cut = rest.slice(at).replace(/^[.\s]+/, "");
+    para(rest.slice(0, at + (rest[at] === "." ? 1 : 0)).trim());
+    para(cut.replace(/^(What is |What's )?still open\b[:,]?\s*(is\s+)?/i, "").replace(/^./, (c) => c.toUpperCase()), "Still open");
+  } else para(rest);
   show("exp-saved", !!res.saved);
   training = res.placeholder;
   show("ph-box", !!training); $("placeholder").textContent = training ? training.text : "";
@@ -914,9 +938,12 @@ function openPage() {
   $(id).scrollIntoView({ behavior: "smooth", block: "start" });
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
+$("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
+$("choose").onclick = () => { if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();
-document.querySelectorAll("[data-open]").forEach((a) => { a.onclick = (e) => { e.preventDefault(); show(a.dataset.open); $(a.dataset.open).scrollIntoView({ behavior: "smooth" }); }; });
+document.querySelectorAll("[data-open]").forEach((a) => { a.onclick = (e) => { e.preventDefault(); show("pricing", false); show(a.dataset.open); scrollTo({ top: 0, behavior: "smooth" }); }; });
 $("no-memory").onclick = () => start(false);
 $("exp-go").onclick = expGo;
 $("exp-create-instead").onclick = () => { me = unfound; unfound = null; $("exp-error").textContent = ""; notebookReady(); };
@@ -989,6 +1016,6 @@ $("save-pdf").onclick = () => {
 $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
-$("again").onclick = () => { channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("setup"); $("ph-send").disabled = false; };
+$("again").onclick = () => { channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
 window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden) e.preventDefault(); });
 verify();
