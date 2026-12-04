@@ -12,9 +12,11 @@ pack.json:
     "experience": {"diary" | "relationship": {rules, see experience.py}},   how the user's notebook is built
     "crisis": {"patterns": [regex, ...], "line": "..."},
     "tension": {"every": 10, "model": "claude-..."}   optional: the tension check (engine/session.py)
+    "insight": {"model": "claude-...", "every": 8}    optional: the Insight model; with "every" and an insight_auto
+                                                       prompt, Insight also runs every N turns, privately, for the persona
   }
 Helper prompts the engine uses when present: guard, guard_review, reader, tension, explain_request,
-summary_request, takeaway, placeholder. Prompt files may use {{channel}}, {{length}}, {{max_words}} and
+summary_request, takeaway, placeholder, insight, insight_auto. Prompt files may use {{channel}}, {{length}}, {{max_words}} and
 {{name}} for any other prompt (one level deep), e.g. a helper prompt that embeds {{character}}.
 """
 import hashlib
