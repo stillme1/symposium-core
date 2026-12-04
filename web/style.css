@@ -232,5 +232,13 @@ ol.rules { margin: 6px 0 18px; padding-left: 1.3em; } ol.rules li { margin: 8px 
 #log li.insight p { margin: 2px 0; }
 #log li.insight p.ins-item { padding-left: 14px; position: relative; }
 #log li.insight p.ins-item::before { content: "–"; position: absolute; left: 0; color: var(--gold); }
-.who-sep { color: var(--faint); font-weight: 400; }
 #title { font-weight: inherit; }
+
+/* ---------- pricing, terms, privacy (panels of the page) ---------- */
+.legal h3 { margin-top: 1.4em; }
+.legal ul { padding-left: 1.2em; }
+.legal .plan { border: 1px solid rgba(246,197,107,.25); border-radius: var(--r); padding: 18px 20px; margin: 16px 0; background: var(--glass-2); }
+.legal .price { font-size: 2.6rem; line-height: 1; margin: 8px 0 4px; }
+.legal .price span { font: .9rem var(--sans); color: var(--muted); margin-left: 6px; }
+.legal .tag { display: inline-block; font: 600 .68rem var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(246,197,107,.4); border-radius: 999px; padding: 4px 10px; }
+.legal { scroll-margin-top: 84px; }

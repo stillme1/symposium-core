@@ -1,9 +1,0 @@
-:root{--bg:#07060f;--ink:#ece8f6;--mute:#a59fbd;--line:#2a2540;--accent:#f2c879}
-@media (prefers-color-scheme: light){:root{--bg:#faf8f3;--ink:#1d1a2b;--mute:#5d5772;--line:#e3ddd0;--accent:#8a5a00}}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,"Noto Serif",serif}
-main{max-width:680px;margin:0 auto;padding:40px 16px 80px}
-nav{font:14px/1.4 system-ui,sans-serif;margin-bottom:32px}nav a{color:var(--mute);margin-right:16px}
-h1{font-size:30px;margin:0 0 8px}h2{font-size:20px;margin:32px 0 8px}
-p,li{color:var(--ink)}.small{color:var(--mute);font-size:14px}a{color:var(--accent)}
-.plan h2{margin-top:0}.plan{border:1px solid var(--line);border-radius:12px;padding:20px;margin:24px 0}
-.price{font-size:34px;margin:4px 0}.price span{font-size:16px;color:var(--mute)}

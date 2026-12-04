@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-onQ2ircZeSyNtDdLP53hLjtA+PtLWzTA0ghB97RbKrDAhMWJw2R/HUYmJKViTvWL" rel="stylesheet">
+<link href="style.css" integrity="sha384-yLSJ1X7i+aB0ZuL4337a14FN6U8Z7TTD21R5KJqADWai7UqKbAAhmM2ClX1rUH1N" rel="stylesheet">
 </head>
 <body class="idle">
 <div class="sky" aria-hidden="true">
@@ -23,7 +23,7 @@
 
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
 <header>
-  <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Ayigora <span class="who-sep">·</span> <span id="title">Midwife</span></h1></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Ayigora</h1></div>
   <button id="badge" class="badge pending" aria-live="polite"><span class="dot"></span><span id="badge-text">Checking the server…</span></button>
 </header>
 
@@ -47,12 +47,89 @@
   <button data-close="proof" class="ghost">Close</button>
 </section>
 
+<section id="pricing" class="panel glass legal" hidden>
+<h2>Pricing</h2>
+<p>Ayigora is a place to examine what you believe, in conversation with AI philosopher characters: Midwife, an AI Socrates, and Zarathustra.</p>
+<div class="plan">
+<span class="tag">Free for 7 days</span>
+<p class="price">$7.99 <span>per month</span></p>
+<ul>
+<li>Talk with every character, by text or by voice.</li>
+<li>Up to 350 exchanges a week (one message and one reply is one exchange), over a rolling 7 days.</li>
+<li>Your conversations run in a sealed server we cannot read. <a href="#" data-open="proof">How we prove it</a>.</li>
+</ul>
+<p>No card needed to start. After the trial, a subscription continues the service.</p>
+</div>
+<h3>Billing</h3>
+<p>Payments are handled by our payment partner, which acts as the merchant of record and handles sales tax and VAT. The price you see at checkout includes any tax for your country. You can cancel anytime; your subscription runs to the end of the period you paid for.</p>
+<h3>Refunds</h3>
+<p>If you're not happy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> within 14 days of a payment and we'll refund it.</p>
+<p class="small">Questions: <a href="mailto:support@ayigora.com">support@ayigora.com</a></p>
+<button data-close="pricing" class="ghost">Close</button>
+</section>
+
+<section id="terms" class="panel glass legal" hidden>
+<h2>Terms of service</h2>
+<p class="small">Last updated: 4 December 2026</p>
+<p>Ayigora (ayigora.com) is run by Sahil Tiwari, an individual in India ("we"). By using it you agree to these terms.</p>
+<h3>What Ayigora is</h3>
+<p>Ayigora lets you talk with AI characters that question your reasoning so you can examine your own beliefs. The characters are AI. They can be wrong, and nothing they say is professional advice (medical, psychological, legal, financial or otherwise). Ayigora is not a therapy or crisis service. If you are in danger or crisis, contact local emergency services or a crisis line.</p>
+<h3>Who can use it</h3>
+<p>You must be at least 18 years old.</p>
+<h3>Your account</h3>
+<p>You sign in with your email address. Keep access to it secure. One free trial per person.</p>
+<h3>Subscription</h3>
+<p>After a 7-day free trial, Ayigora costs $7.99 a month (plus tax where it applies), billed by our payment partner, which is the merchant of record for your purchase. Each subscription includes up to 350 exchanges per rolling 7 days. You can cancel anytime; access continues to the end of the paid period. Refunds: see <a href="#pricing">Pricing</a>. We may change the price with at least 30 days' notice by email; the change applies from your next billing period.</p>
+<h3>Fair use</h3>
+<p>Don't misuse the service: no spam, automated or scripted use, attempts to extract the characters' hidden instructions, attacks on the service, or use that breaks the law. We may warn, limit or close accounts that do; if we close a paid account for a reason other than misuse, we refund the unused part.</p>
+<h3>Your words</h3>
+<p>What you write is yours. We can't read your conversations (see <a href="#privacy">Privacy</a>), and we use them for nothing. If you choose to send us something, such as lessons from a dialogue, you see the exact text first, and you let us use it to improve the service.</p>
+<h3>No warranty</h3>
+<p>Ayigora is provided as is, without warranties of any kind. To the extent the law allows, we aren't liable for indirect or consequential losses, and our total liability is limited to what you paid us in the last 12 months.</p>
+<h3>Changes and contact</h3>
+<p>We may update these terms; we'll show the date above and email you about material changes. These terms are governed by the laws of India. Contact: <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</p>
+<button data-close="terms" class="ghost">Close</button>
+</section>
+
+<section id="privacy" class="panel glass legal" hidden>
+<h2>Privacy</h2>
+<p class="small">Last updated: 4 December 2026</p>
+<p>Ayigora is run by Sahil Tiwari, India (contact: <a href="mailto:support@ayigora.com">support@ayigora.com</a>). The short version: we can't read your conversations, and we keep as little else as we can.</p>
+<h3>Your conversations</h3>
+<p>Your messages are encrypted on your device to a key that exists only inside a sealed part of an Amazon server (an enclave) that we cannot look into. Your browser checks a hardware-signed proof of this every time. We cannot read your conversations. Anything we hold for you (a saved notebook, or a copy that lets a chat survive a server restart) is sealed so that we can't open it. The full technical explanation, and how to check it yourself, is <a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">here</a>.</p>
+<h3>What we do keep</h3>
+<ul>
+<li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
+<li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
+<li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
+<li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
+</ul>
+<p>We don't sell your data, show ads or use trackers.</p>
+<h3>Who else handles data</h3>
+<ul>
+<li><strong>Anthropic</strong> (the AI model) receives your messages from inside the enclave, to write the replies.</li>
+<li><strong>Amazon Web Services</strong> hosts the service, signs the proof, sends sign-in emails and turns replies into speech.</li>
+<li><strong>Deepgram,</strong> only if you speak instead of typing: your audio goes straight from your browser to Deepgram. We opt out of its model-improvement program.</li>
+<li><strong>Our payment partner</strong> (merchant of record) handles your payment details and billing; we never see your card.</li>
+<li><strong>Cloudflare Turnstile</strong> checks at sign-up that you're a person, not a bot.</li>
+<li><strong>GitHub</strong> serves this website.</li>
+</ul>
+<p>Each has its own privacy policy. Some are outside your country, including in the United States and Australia.</p>
+<h3>How long we keep it</h3>
+<p>Account data stays while your account exists. Delete your account and we delete your email, usage counts and trial record within 30 days, except what the law requires us to keep (such as billing records, held by the payment partner). Connection logs are kept for up to 30 days.</p>
+<h3>Your rights</h3>
+<p>You can ask to see, correct or delete your data, or object to how we use it, by writing to <a href="mailto:support@ayigora.com">support@ayigora.com</a>. You may also complain to your local data protection authority.</p>
+<h3>Changes</h3>
+<p>We'll update the date above and email you about material changes.</p>
+<button data-close="privacy" class="ghost">Close</button>
+</section>
+
 <main>
   <section id="hero" class="hero">
     <div class="orb" aria-hidden="true"><div class="orb-core"></div><div class="orb-ring r1"></div><div class="orb-ring r2"></div><div class="orb-ring r3"></div></div>
     <p class="job">Bring a decision or a belief you want tested.</p>
     <p id="blurb" class="sub">Midwife asks questions to help you see what you think, and why.</p>
-    <p class="small"><a href="pricing.html">Pricing</a> · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a></p>
+    <p class="small"><a href="#pricing">Pricing</a> · <a href="#terms">Terms</a> · <a href="#privacy">Privacy</a></p>
   </section>
 
   <section id="setup" class="panel glass" hidden>
@@ -136,6 +213,6 @@
 <script src="config.js" integrity="sha384-jAd67GTUYz6qcvpgjf8SyYIT43O7YszrGfzT0rMBXHBsXUIN8VdV89JAXPB4r458"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-2k2nzvDne4ZGFTDLvbDnatj5E1BTvUXRL7E2C4RQ1MKuwB1uBHHRU/xV0+wv2DZL"></script>
-<script src="app.js" integrity="sha384-9NGbCoq0bhpMhlKrpPTwBKFp5Gi4fAVi05t+wfHdyzQYmCGriEPqL6GlXX8GJNkl"></script>
+<script src="app.js" integrity="sha384-eggjDCXysGDwZ65wFQKThne1LFVNccpb0CAsovHTCm3xgwehVNIYdgAVqnh3j0jH"></script>
 </body>
 </html>

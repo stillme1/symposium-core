@@ -114,7 +114,7 @@ function packFingerprints(userData) {
 // ---------------------------------------------------------------- the character
 function pickChar(id) {
   char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
-  document.title = `Ayigora · ${NAME}`; $("title").textContent = NAME;
+  document.title = "Ayigora";
   $("blurb").hidden = !char.blurb;
   if (char.blurb) $("blurb").textContent = char.blurb;
   document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
@@ -887,7 +887,21 @@ function download(name, text, type = "text/markdown") {
 // ---------------------------------------------------------------- wiring
 $("retry").onclick = () => location.reload();
 $("badge").onclick = () => show("proof", $("proof").hidden);
-document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => show(b.dataset.close, false); });
+document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => {
+  show(b.dataset.close, false);
+  if (location.hash === "#" + b.dataset.close) history.replaceState(null, "", location.pathname + location.search);
+}; });
+// Pricing, terms and privacy are panels of this page, opened by #pricing, #terms, #privacy (old /pricing.html etc. redirect here).
+const PAGES = ["pricing", "terms", "privacy"];
+function openPage() {
+  const id = location.hash.slice(1);
+  if (!PAGES.includes(id)) return;
+  PAGES.concat("proof").forEach((p) => show(p, p === id));
+  $(id).scrollIntoView({ behavior: "smooth", block: "start" });
+}
+addEventListener("hashchange", openPage);
+openPage();
+document.querySelectorAll("[data-open]").forEach((a) => { a.onclick = (e) => { e.preventDefault(); show(a.dataset.open); $(a.dataset.open).scrollIntoView({ behavior: "smooth" }); }; });
 $("no-memory").onclick = () => start(false);
 $("exp-go").onclick = expGo;
 $("exp-create-instead").onclick = () => { me = unfound; unfound = null; $("exp-error").textContent = ""; notebookReady(); };
