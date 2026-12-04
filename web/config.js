@@ -3,10 +3,12 @@
 window.MIDWIFE_CONFIG = {
   // The characters this server offers; the first is picked unless ?c=<id> in the page's address picks another.
   characters: [
-    { id: "midwife", name: "Midwife",
-      blurb: "Midwife asks questions to help you see what you think, and why." },
-    { id: "zarathustra", name: "Zarathustra",
-      blurb: "Zarathustra dares you to make the values you live by your own." },
+    { id: "midwife", name: "Midwife", after: "After Plato's Socrates",
+      quote: "I don't know the answer. I think you might.",
+      about: "Asks, and tests what you say against your own life." },
+    { id: "zarathustra", name: "Zarathustra", after: "After Nietzsche",
+      quote: "I'll say where I stand. Then you choose, and you pay for it.",
+      about: "Blunt. Hard on your reasons, never on your choice." },
   ],
   apiBase: "https://15-135-6-65.sslip.io",      // the server (host relay); "" = the origin that served the page
   // The server sleeps when idle; if it doesn't answer, the page POSTs here to start it ("" = no waking)

@@ -49,10 +49,10 @@ async function verify() {
   try {
     const { out, dev } = await attest();
     badge.className = "badge " + (dev ? "warn" : "ok");
-    $("badge-text").textContent = dev ? "Dev mode: NOT private" : "Verified: operators can't read this";
+    $("badge-text").textContent = dev ? "Dev mode: not sealed" : "Sealed";
     $("proof-text").textContent = dev
-      ? "This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
-      : "Yes, it's verified that they can't. The server proved it runs a published build inside an AWS Nitro Enclave.";
+      ? "Not sealed. This server isn't running in an enclave yet. Its proof is signed by a test key, so it proves nothing: the people running it could read what you write. Don't share anything private here."
+      : `Sealed. Checked on this device at ${new Date().toLocaleTimeString()}: the server proved, with a document signed by AWS's hardware, that it runs a published build inside a sealed enclave.`;
     $("proof-details").innerHTML = "";
     const packs = packFingerprints(out.userData);
     const build = dev ? null : C.builds.find((b) => b.pcr0.toLowerCase() === out.pcr0.toLowerCase());
@@ -70,10 +70,10 @@ async function verify() {
     }
     if (!(await resumeSaved())) show("setup");
   } catch (e) {
-    if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "The server didn't wake up"; status("");
+    if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "Asleep"; status("");
       $("proof-text").textContent = "It may still be starting. Try again in a minute."; show("retry"); show("proof"); return; }
     badge.className = "badge bad";
-    $("badge-text").textContent = "Not verified: don't use";
+    $("badge-text").textContent = "Not sealed: don't use";
     $("proof-text").textContent = `This server could NOT prove it runs the published code in an enclave (${e.name}: ${e.message}). Don't talk to it.`;
     show("proof");
   }
@@ -114,23 +114,25 @@ function packFingerprints(userData) {
 // ---------------------------------------------------------------- the character
 function pickChar(id) {
   char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
-  document.title = "Ayigora";
-  $("blurb").hidden = !char.blurb;
-  if (char.blurb) $("blurb").textContent = char.blurb;
+  document.body.dataset.char = char.id;         // the character's colour and mark (style.css)
   document.querySelectorAll(".cname").forEach((e) => { e.textContent = NAME; });
   const r = document.querySelector(`#who input[value="${char.id}"]`); if (r) r.checked = true;
 }
 function buildChooser() {
   if (CHARS.length < 2) return;
-  $("who").append("Talk with:");
   for (const c of CHARS) {
     const l = document.createElement("label"), r = document.createElement("input");
+    l.dataset.id = c.id;
     r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
     r.onchange = () => {                     // another character keeps another notebook: open it again
       pickChar(c.id);
       if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); $("exp-error").textContent = ""; }
     };
-    l.append(r, " " + c.name);
+    const part = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; return e; };
+    l.append(r, part("nm", c.name));
+    if (c.quote) l.append(part("q", `\u201c${c.quote}\u201d`));
+    if (c.about) l.append(part("ab", c.about));
+    if (c.after) l.append(part("af", c.after));
     $("who").append(l);
   }
 }
@@ -641,7 +643,7 @@ function notice(text) {                    // from the service, not from the cha
 async function explainLast(btn) {
   btn.remove(); $("send").disabled = true; stopSpeaking();
   const li = addLine("…", "socrates thinking");
-  try { const r = await talk({ type: "explain" }); keep(r); explainMore = r.explain === true; settle(li, r.reply); prefetch(r.reply); }
+  try { const r = await talk({ type: "explain" }); keep(r); explainMore = r.explain === true; settle(li, r.reply); li.classList.add("explained"); prefetch(r.reply); }
   catch (e) { settle(li, `(Couldn't explain: ${e.message})`, "socrates thinking"); }
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
 }
@@ -660,16 +662,22 @@ async function insightNow(btn) {             // not the character: shown apart, 
   try {
     const r = await talk({ type: "insight" }); keep(r);
     if (!r.reply) throw new Error(r.error || "nothing yet");
+    // Shown on a sheet over the dialogue; the dialogue keeps a line that opens it again.
     li.className = "insight"; li.textContent = ""; mood(null);
-    const h = document.createElement("div"); h.className = "insight-label"; h.textContent = "Insight · an outside view";
-    const body = document.createElement("div");
-    r.reply.replace(/\*\*/g, "").split(/\n+/).forEach((line) => {
-      const p = document.createElement("p"); p.className = /^\s*[-•]\s/.test(line) ? "ins-item" : "ins-line";
-      p.textContent = line.replace(/^\s*[-•]\s*/, ""); body.append(p);
-    });
-    li.append(h, body); toBottom();
+    const again = document.createElement("button"); again.className = "link"; again.type = "button";
+    again.textContent = "◇ An outside reader's note"; again.onclick = () => showInsight(r.reply);
+    li.append(again); toBottom(); showInsight(r.reply);
   } catch (e) { li.remove(); mood(null); notice(`Couldn't get an insight: ${e.message}`); }
   if (!$("input").disabled) { $("send").disabled = false; $("input").focus(); }
+}
+
+function showInsight(text) {
+  const body = $("insight-body"); body.innerHTML = "";
+  text.replace(/\*\*/g, "").split(/\n+/).forEach((line) => {
+    const p = document.createElement("p"); p.className = /^\s*[-•]\s/.test(line) ? "ins-item" : "ins-line";
+    p.textContent = line.replace(/^\s*[-•]\s*/, ""); body.append(p);
+  });
+  $("insight-sheet").showModal();
 }
 
 // ---------------------------------------------------------------- surviving a server restart
@@ -702,7 +710,7 @@ async function talk(obj, onDelta, onRecord) {
   try { await attest(); }
   catch (e) {                              // asleep: the copy is kept, to try again later; anything else is a failed proof
     status("");
-    if (!e.asleep) { $("badge").className = "badge bad"; $("badge-text").textContent = "Not verified: don't use"; cantResume(e); }
+    if (!e.asleep) { $("badge").className = "badge bad"; $("badge-text").textContent = "Not sealed: don't use"; cantResume(e); }
     throw e;
   }
   try { await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, memoryChat ? me.userId : null), saved); }
@@ -834,19 +842,23 @@ async function sumUp() {
 // ---------------------------------------------------------------- 4. end
 async function end() {
   stopTalk();
-  show("chat", false); show("ended"); document.body.classList.remove("talking"); status("Writing up today's page…"); mood("thinking");
+  const exchanges = document.querySelectorAll("#log li.me").length;
+  $("ended-meta").textContent = `${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" })} · ${exchanges} exchange${exchanges === 1 ? "" : "s"}`;
+  show("chat", false); show("ended"); document.body.classList.remove("talking"); document.body.classList.add("ending");
+  status("Writing up where this ended…"); mood("thinking");
   let res;
   try { res = await talk({ type: "end" }); } catch (e) { mood(null); status(`Couldn't finish: ${e.message}`); return; }
   mood(null);
   if (res.retry) {                         // the notebook couldn't be updated: the dialogue stays open, to end again
-    show("ended", false); show("chat"); document.body.classList.add("talking"); status("");
+    show("ended", false); show("chat"); document.body.classList.remove("ending"); document.body.classList.add("talking"); status("");
     notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End the dialogue" again in a moment.`);
     return;
   }
   forget();
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
-  show("page-box", !!res.page); $("page").textContent = res.page || "";
+  const lines = (res.page || "").replace(/\*\*|^#+\s*/gm, "").trim().split("\n");   // first line: a short title
+  show("page-box", !!res.page); $("page-title").textContent = lines[0] || ""; $("page").textContent = lines.slice(1).join("\n").trim();
   show("exp-saved", !!res.saved);
   training = res.placeholder;
   show("ph-box", !!training); $("placeholder").textContent = training ? training.text : "";
@@ -886,19 +898,22 @@ function download(name, text, type = "text/markdown") {
 
 // ---------------------------------------------------------------- wiring
 $("retry").onclick = () => location.reload();
-$("badge").onclick = () => show("proof", $("proof").hidden);
+$("badge").onclick = () => { const on = $("proof").hidden; show("proof", on); if (on) { show("pricing", false); scrollTo({ top: 0, behavior: "smooth" }); } };
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => {
   show(b.dataset.close, false);
-  if (location.hash === "#" + b.dataset.close) history.replaceState(null, "", location.pathname + location.search);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 }; });
-// Pricing, terms and privacy are panels of this page, opened by #pricing, #terms, #privacy (old /pricing.html etc. redirect here).
-const PAGES = ["pricing", "terms", "privacy"];
+// The arrangement (price, privacy, terms, billing) is one panel of this page: #pricing opens it, and #privacy, #terms
+// and #billing open it at that part.
+const PARTS = ["privacy", "terms", "billing"];
 function openPage() {
   const id = location.hash.slice(1);
-  if (!PAGES.includes(id)) return;
-  PAGES.concat("proof").forEach((p) => show(p, p === id));
+  if (id !== "pricing" && !PARTS.includes(id)) return;
+  show("proof", false); show("pricing");
+  PARTS.forEach((p) => { $(p).open = p === id; });
   $(id).scrollIntoView({ behavior: "smooth", block: "start" });
 }
+$("insight-close").onclick = () => $("insight-sheet").close();
 addEventListener("hashchange", openPage);
 openPage();
 document.querySelectorAll("[data-open]").forEach((a) => { a.onclick = (e) => { e.preventDefault(); show(a.dataset.open); $(a.dataset.open).scrollIntoView({ behavior: "smooth" }); }; });
@@ -974,6 +989,6 @@ $("save-pdf").onclick = () => {
 $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
-$("again").onclick = () => { channel = null; show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("setup"); $("ph-send").disabled = false; };
+$("again").onclick = () => { channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("setup"); $("ph-send").disabled = false; };
 window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden) e.preventDefault(); });
 verify();

@@ -38,6 +38,11 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
       let r;
       try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
       catch (e) { if (e instanceof TypeError) throw new Error("no response from the server"); throw e; }
+      if (!r.ok) {                                  // refused before the enclave (e.g. 429, too many requests): say why
+        const t = await r.text().catch(() => "");
+        let why; try { why = JSON.parse(t).error; } catch (e) { /* not JSON */ }
+        throw Object.assign(new Error(why || `the server answered ${r.status}`), { code: `http_${r.status}` });
+      }
       const reader = r.body.getReader();
       const read = () => reader.read().catch((e) => { if (e instanceof TypeError) throw new Error("the reply was cut off"); throw e; });
       let buf = "", expect = 0;
