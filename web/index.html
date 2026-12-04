@@ -13,37 +13,42 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-vgWQf3cObaZubVQHrFqTOLMULuMQfs/qBSe9jssw9ANp3eJujlRIK/Eq1tIwr4Nq" rel="stylesheet">
+<link href="style.css" integrity="sha384-YwO18rpFuruWFapTdhypKyRvz427EZ9G4LpLUCjYg/+aiq3XyobHWCP1ZaWBjYq0" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
 <header>
   <h1>Ayigora</h1>
   <p id="hdr-char" class="hdr-char" aria-hidden="true"><span class="cname">Midwife</span></p>
-  <button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text">Checking…</span></button>
+  <button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text">Checking…</span></button>
 </header>
 
 <section id="proof" class="sheet" hidden>
-  <h2>Who can read this?</h2>
-  <div class="check">
-    <p id="proof-text"></p>
-    <dl id="proof-details"></dl>
-    <p class="small"><a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">Check it yourself</a> · no account needed</p>
+  <div class="shead"><h2>Who can read this?</h2><button data-close="proof" class="link">Close</button></div>
+  <div id="verdict" class="group">
+    <div class="verdict">
+      <div class="seal"><svg width="22" height="26" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg></div>
+      <p id="proof-big" class="big">Checking</p>
+      <p id="proof-when" class="when"></p>
+      <p id="proof-text" class="why"></p>
+      <button id="retry" class="big" hidden>Try again</button>
+    </div>
+    <details class="fold"><summary>Fingerprints <i>Show ›</i></summary><dl id="proof-details"></dl></details>
+    <a class="fold" href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">Check it yourself <i>No account needed ↗</i></a>
   </div>
-  <h3>Cannot read your words</h3>
-  <dl class="who-reads">
-    <dt>Us</dt><dd>The people who run Ayigora. The server is sealed hardware we can't open, and the proof above shows which code is inside.</dd>
-    <dt>Our storage</dt><dd>A notebook you keep is sealed with your passphrase. We hold it, but can't open it.</dd>
-  </dl>
-  <h3>Still trusted</h3>
-  <dl class="who-reads">
-    <dt>Anthropic</dt><dd>Its model reads your words in order to answer.</dd>
-    <dt>AWS</dt><dd>Makes the sealed hardware and signs the proof.</dd>
-    <dt>Deepgram</dt><dd>Hears you only when you speak.</dd>
-    <dt>GitHub</dt><dd>Serves this page, from the public code.</dd>
-  </dl>
-  <details class="more"><summary>The full detail</summary>
-  <ul class="small detail">
+  <div class="sec"><h3>Cannot read your words</h3>
+    <div class="group">
+      <div class="pr"><span class="g no">✕</span><b>Us</b><span>The people who run Ayigora.</span></div>
+      <div class="pr"><span class="g no">✕</span><b>Our storage</b><span>Holds your notebook; only your passphrase opens it.</span></div>
+    </div></div>
+  <div class="sec"><h3>Still trusted</h3>
+    <div class="group">
+      <div class="pr"><span class="g yes">●</span><b>Anthropic</b><span>Its model reads your words to answer.</span></div>
+      <div class="pr"><span class="g yes">●</span><b>AWS</b><span>Makes the sealed hardware, signs the proof.</span></div>
+      <div class="pr"><span class="g yes">●</span><b>Deepgram</b><span>Hears you only when you speak.</span></div>
+      <div class="pr"><span class="g yes">●</span><b>GitHub</b><span>Serves this page, from the public code.</span></div>
+      <details class="fold"><summary>The full detail <i>Read ›</i></summary>
+      <ul class="small detail">
     <li><strong>The proof.</strong> This page checks a document signed by AWS's hardware: it proves the server runs exactly a published build (the build fingerprint above, built from the commit shown), inside an enclave its operators can't look into, and your messages are encrypted to a key that exists only inside it.</li>
     <li><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public. It accepts only builds that GitHub's public build reproduced from that code.</li>
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you speak instead of typing; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
@@ -54,17 +59,20 @@
     <li><strong>What the operators do see:</strong> your IP address, when you connect, roughly how large your messages are (they're padded to fixed sizes), and which IP opens which notebook id. The id doesn't reveal your name; but if you use your notebook, they can tell the same notebook comes back, and from where.</li>
     <li id="test-note" hidden><strong>Test mode is on</strong> (this page's address ends in ?test=1). A "Send this conversation" button lets you send this conversation to the person building this service. It shows you the exact text first and sends nothing unless you confirm; once sent, the operators can read it. Without ?test=1 the button doesn't exist.</li>
   </ul>
-  </details>
+      </details>
+    </div></div>
   <p class="small">If the proof ever fails, this page says so and you shouldn't talk to it.</p>
-  <button id="retry" hidden>Try again</button>
-  <button data-close="proof" class="ghost">Close</button>
 </section>
 
 <section id="pricing" class="sheet legal" hidden>
-  <p class="label">The arrangement</p>
-  <h2>$7.99 a month, after seven days free.</h2>
-  <p>No card for the seven days. Every character, typing or voice, up to 350 exchanges a week (one message and its reply is one exchange, over a rolling 7 days). Leave whenever you like.</p>
-  <details id="privacy" class="row"><summary><span class="label">What we keep</span>Your email, and whether you've paid. Not your conversations.</summary>
+  <div class="shead"><h3>The arrangement</h3><button data-close="pricing" class="link">Close</button></div>
+  <p class="price"><b>$7.99</b><span>a month</span></p>
+  <span class="pill">7 days free · no card</span>
+  <div class="facts"><div class="fact"><b>All</b><span>characters</span></div><div class="fact"><b>Voice</b><span>or typing</span></div><div class="fact"><b>350</b><span>exchanges a week</span></div></div>
+  <p class="small">An exchange is one message and its reply, counted over a rolling 7 days. Leave whenever you like.</p>
+  <div class="sec"><h3>The small print, in plain words</h3>
+  <div class="group">
+  <details id="privacy" class="lr"><summary><b>What we keep</b><span>Your email, and whether you've paid. Not your conversations.</span><i>›</i></summary><div class="body"><h2>Privacy</h2>
 <p class="small">Last updated: 4 December 2026</p>
 <p>Ayigora is run by Sahil Tiwari, India (contact: <a href="mailto:support@ayigora.com">support@ayigora.com</a>). The short version: we can't read your conversations, and we keep as little else as we can.</p>
 <h3>Your conversations</h3>
@@ -93,8 +101,8 @@
 <p>You can ask to see, correct or delete your data, or object to how we use it, by writing to <a href="mailto:support@ayigora.com">support@ayigora.com</a>. You may also complain to your local data protection authority.</p>
 <h3>Changes</h3>
 <p>We'll update the date above and email you about material changes.</p>
-  </details>
-  <details id="terms" class="row"><summary><span class="label">What you agree to</span>Short, and in plain words.</summary>
+  </div></details>
+  <details id="terms" class="lr"><summary><b>What you agree to</b><span>Short, and in plain words.</span><i>›</i></summary><div class="body"><h2>Terms of service</h2>
 <p class="small">Last updated: 4 December 2026</p>
 <p>Ayigora (ayigora.com) is run by Sahil Tiwari, an individual in India ("we"). By using it you agree to these terms.</p>
 <h3>What Ayigora is</h3>
@@ -113,48 +121,52 @@
 <p>Ayigora is provided as is, without warranties of any kind. To the extent the law allows, we aren't liable for indirect or consequential losses, and our total liability is limited to what you paid us in the last 12 months.</p>
 <h3>Changes and contact</h3>
 <p>We may update these terms; we'll show the date above and email you about material changes. These terms are governed by the laws of India. Contact: <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</p>
-  </details>
-  <details id="billing" class="row"><summary><span class="label">Billing and refunds</span>Cancel anytime. A refund within 14 days, if you ask.</summary>
+  </div></details>
+  <details id="billing" class="lr"><summary><b>Billing and refunds</b><span>Cancel anytime. A refund within 14 days, if you ask.</span><i>›</i></summary><div class="body">
 <h3>Billing</h3>
 <p>Payments are handled by our payment partner, which acts as the merchant of record and handles sales tax and VAT. The price you see at checkout includes any tax for your country. You can cancel anytime; your subscription runs to the end of the period you paid for.</p>
 <h3>Refunds</h3>
 <p>If you're not happy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> within 14 days of a payment and we'll refund it.</p>
 <p class="small">Questions: <a href="mailto:support@ayigora.com">support@ayigora.com</a></p>
-  </details>
-  <div class="row static"><span class="label">What this is not</span>Therapy, advice, or help in a crisis.</div>
-  <button data-close="pricing" class="ghost">Close</button>
+  </div></details>
+  </div>
+  <p class="isnot"><b>This is not</b> therapy, advice, or help in a crisis.</p></div>
 </section>
 
 <main>
   <section id="hero" class="hero">
     <h2 class="display">Say what you think.<br>Someone will ask you why.</h2>
-    <p class="lede">Talk with philosopher characters who question your reasoning until you can see what you actually believe. No flattery, no answers handed over, and it isn't therapy.</p>
-    <ol class="sample" aria-label="An example">
+    <p class="lede">Philosopher characters who question your reasoning. No flattery, no answers handed over.</p>
+    <div class="card sample"><h3>An example</h3>
+    <ol class="turns" aria-label="An example">
       <li class="me">I should quit. I'm tired of being someone who only talks about it.</li>
       <li class="socrates" data-who="Midwife">If you quit and it failed within a year, would you be less tired of yourself, or more?</li>
-    </ol>
+    </ol></div>
+    <div class="cta"><button id="choose" class="big">Choose who questions you</button><p class="small"><a href="#pricing">7 days free, no card. Then $7.99 a month.</a></p></div>
+    <a class="trust" href="#" data-open="proof"><span class="ico"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg></span><span><b>Even we can't read what you say</b><span>Sealed server. See the proof.</span></span><span class="go">›</span></a>
   </section>
 
   <section id="setup" hidden>
     <h2>Who should question you?</h2>
     <div id="who" class="who" role="radiogroup" aria-label="Who to talk with"></div>
-    <p class="small">You can change who you talk to at the start of any dialogue, not in the middle of one.</p>
-    <h3>Two rules</h3>
-    <ol class="rules">
-      <li><strong>You don't have to answer.</strong> Skip any question, as often as you like.</li>
-      <li><strong>Don't lie.</strong> This only works on what you actually think.</li>
-    </ol>
-    <div id="exp-form" class="form">
-      <h3>So <span class="cname">Midwife</span> can remember you</h3>
+    <div class="sec"><h3>Two rules</h3>
+    <div class="rules">
+      <div class="rule"><b>Skip any question.</b><span>You don't have to answer.</span></div>
+      <div class="rule"><b>Don't lie.</b><span>It only works on what you actually think.</span></div>
+    </div></div>
+    <div class="sec"><h3>A notebook, so <span class="cname">Midwife</span> remembers you</h3>
+    <div id="exp-form" class="card form">
       <label>Your name <input id="exp-name" autocomplete="username" maxlength="80"></label>
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
-      <p class="small">Sealed with your passphrase; it can't be recovered, so use a long one you don't use anywhere else. Each character keeps its own notebook.</p>
+      <p class="small">Sealed with it. It can't be recovered: use a long one you use nowhere else. Each character keeps its own.</p>
       <button id="exp-go" class="big">Continue</button>
       <p id="exp-error" class="error"></p>
       <button id="exp-create-instead" class="ghost" hidden>Start fresh with this name</button>
-      <p class="small center"><button id="no-memory" class="link">Begin without a notebook</button> · nothing is remembered</p>
     </div>
-    <div id="exp-ready" class="form" hidden>
+    <div id="no-memory-box"><p class="or">or</p>
+    <button id="no-memory" class="ghost wide">Begin without a notebook</button>
+    <p class="small center">Nothing is remembered.</p></div>
+    <div id="exp-ready" class="card form" hidden>
       <div class="row">
         <button id="exp-view" class="link">See my notebook</button>
         <label class="inline switch"><input type="checkbox" id="exp-share" checked><span></span> Let the AI read who I am</label>
@@ -163,6 +175,7 @@
       <div id="exp-entries" hidden></div>
       <button id="start" class="big">Begin</button>
     </div>
+  </div>
   </section>
 
   <section id="chat" hidden>
@@ -174,38 +187,38 @@
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="talk" class="link" hidden>Talk</button><button id="sum" class="link">Sum up so far</button><span id="timing" class="small"></span><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><button id="end" class="link">End</button></div>
+    <div class="actions"><button id="talk" class="link strong" hidden>Talk aloud</button><button id="sum" class="link">Sum up</button><details class="more"><summary>More</summary><div class="menu"><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><span id="timing" class="small"></span></div></details><button id="end" class="link strong">End</button></div>
     </div>
   </section>
 
   <section id="ended" hidden>
-    <p id="ended-meta" class="label"></p>
-    <h2>Where this ended</h2>
-    <div id="page-box" hidden>
-      <h3 id="page-title"></h3>
+    <p id="ended-meta" class="label meta"></p>
+    <div id="page-box" class="card page" hidden>
+      <h3>Where this ended</h3>
+      <h2 id="page-title"></h2>
       <div id="page"></div>
-      <button id="page-download" class="ghost">Save a copy</button>
     </div>
-    <p id="exp-saved" class="small" hidden>Your notebook now includes this dialogue, sealed.</p>
-    <div id="ph-box" hidden>
+    <p id="exp-saved" class="note" hidden><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg> Saved to your notebook, sealed.</p>
+    <div class="stack"><button id="again" class="big">Talk again</button><button id="page-download" class="ghost wide">Save a copy</button></div>
+    <div id="ph-box" class="card" hidden>
       <h3>Help train <span class="cname">Midwife</span>?</h3>
       <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
       <pre id="placeholder"></pre>
       <button id="ph-send">Keep this for training</button> <button id="ph-skip" class="link">Don't keep it</button>
       <p id="ph-status"></p>
     </div>
-    <button id="again" class="big">Talk again</button>
+    
   </section>
 </main>
 <footer id="foot">
-  <p><a href="#pricing">7 days free, no card. Then $7.99 a month.</a></p>
-  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#" data-open="proof">The people who run this can't read what you say</a></p>
+  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a></p>
 </footer>
-<dialog id="insight-sheet" class="sheet">
+<dialog id="insight-sheet" class="bsheet">
+  <div class="grab" aria-hidden="true"></div>
   <p class="label ins-head">◇ An outside reader</p>
-  <p class="small">Not <span class="cname">Midwife</span>. Someone who has only read the dialogue so far.</p>
+  <p class="small">Not <span class="cname">Midwife</span>. Has only read the dialogue so far.</p>
   <div id="insight-body"></div>
-  <button id="insight-close" class="ghost">Back to the dialogue</button>
+  <button id="insight-close" class="ghost wide">Back to the dialogue</button>
 </dialog>
 <div id="call" class="call" role="dialog" aria-label="Voice call" hidden>
   <p class="call-top"><span class="cname">Midwife</span> <span id="call-time"></span></p>
@@ -230,6 +243,6 @@
 <script src="config.js" integrity="sha384-8Fc08tOvnoobDOsC8J0/3NCxm594ynPD9Ieo6j/OwlH+6A4eWKOcT/pS5K/htYIN"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-b5qSzk2qQeyjVHuDgHh1TTOeT7sbLNFsU1hn9TuL9VM1pgbWOdQLwF5pR1kSGy/L"></script>
-<script src="app.js" integrity="sha384-TGYJEE589/khE2o+J3v9i4sRrjdeA/cpdmNlsgdIZNb5YGzToMIQ3vapMiC6wRk5"></script>
+<script src="app.js" integrity="sha384-Np5JCxGHv+wVHXYDx0WiHfgnAxzrcICzw1jgM8bo7lxfHdbBTlJkdTYF5o9awCis"></script>
 </body>
 </html>
