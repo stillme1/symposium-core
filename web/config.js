@@ -10,7 +10,7 @@ window.MIDWIFE_CONFIG = {
       quote: "I'll say where I stand. Then you choose, and you pay for it.",
       about: "Blunt. Hard on your reasons, never on your choice." },
   ],
-  apiBase: "https://15-135-6-65.sslip.io",      // the server (host relay); "" = the origin that served the page
+  apiBase: "https://api.ayigora.com",           // the server (host relay); "" = the origin that served the page
   // The server sleeps when idle; if it doesn't answer, the page POSTs here to start it ("" = no waking)
   wakeUrl: "https://hvp7gi4p3y36kkhvonfnrbpycm0igguk.lambda-url.ap-southeast-2.on.aws/",
   // The enclave builds the page accepts: each PCR0 with the commit of this repository it was built from. The page
