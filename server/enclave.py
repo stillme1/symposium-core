@@ -214,6 +214,11 @@ def _new_user(cid):
 
 UNKNOWN = {"error": "no such character", "code": "unknown_character"}
 CAPPED = {"error": "this week's exchanges are used up", "code": "cap"}   # the host says so (accounts, its weekly cap)
+# Accounts never expire (owner): when the trial is over and there's no subscription, the host sends "lapsed" and every
+# new exchange (any op that calls a model) is refused; reading, continuing to read, downloading and deleting still work.
+LAPSED = {"error": "your free week is over: subscribe to keep talking", "code": "paywall"}
+LAPSED_OPS = ("say", "explain", "summary", "move_on", "insight", "piece_opinion")
+PIECES_CAPPED = {"error": "you've written this month's 5 stories and essays", "code": "piece_cap"}
 COUNTED = ("say", "save", "piece", "piece_opinion")       # exchanges: marked outside the encryption on the last chunk, for the host to count
 
 
@@ -425,6 +430,8 @@ def _piece(st, s, t, m, side):
             return {"error": "this character can't write that"}
         if st.get("capped"):
             return CAPPED
+        if st.get("pieces_capped"):
+            return PIECES_CAPPED
 
         def steps():
             yield {"stage": "drafting"}
@@ -434,6 +441,7 @@ def _piece(st, s, t, m, side):
             yield {"stage": "rebuilding"}
             text = s.piece_rebuild(kind, draft, review)
             st.setdefault("pieces", {})[kind] = {"kind": kind, "spine": draft["spine"], "text": text, "final": False}
+            st["wrote_piece"] = True                  # counted by the host (its monthly limit), outside the encryption
             yield {"piece": text, "kind": kind}
         return steps()
     p = (st.get("pieces") or {}).get(m.get("kind"))
@@ -464,6 +472,9 @@ def _shareable(st):
 
 def handle_inner(st, m, user_id, stored, side):
     t = m.get("type")
+    if st.get("lapsed") and (t in LAPSED_OPS or (t == "start" and not m.get("continue"))
+                             or (t == "piece" and m.get("kind") in ("story", "essay"))):
+        return LAPSED
     if t and t.startswith(("experience_", "history_")):
         try:
             return (_history_op(st, m, user_id, side) if t.startswith("history_") else _experience_op(st, m, user_id, stored, side))
@@ -745,7 +756,8 @@ def msg(req):
             return {"k": k, "iv": attestation.b64(iv), "ct": attestation.b64(ct)}
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")
-        st["capped"] = req.get("capped") is True
+        st["capped"], st["lapsed"] = req.get("capped") is True, req.get("lapsed") is True
+        st["pieces_capped"] = req.get("pieces_capped") is True        # the host's monthly limit on stories and essays
         # the host's sealed history, sent only when the page asks: the index ("" for none), a chat it continues, or
         # chats it reads (history_get)
         st["hist_index"], st["hist_chat"], st["hist_chats"] = (req.get("history_index"), req.get("history_chat"),
@@ -765,6 +777,8 @@ def msg(req):
             final["resume"] = _resume_blob(st)
         if inner.get("type") in COUNTED and "error" not in final:
             side["exchange"] = 1
+        if st.pop("wrote_piece", None) and "error" not in final:
+            side["piece_written"] = 1
         if inner.get("type") in HISTORY_OPS and "error" not in final and not final.get("retry"):
             _put_history(st, inner, final, side)
         st["seen"], st["hist_index"], st["hist_chat"], st["hist_chats"] = time.time(), None, None, None

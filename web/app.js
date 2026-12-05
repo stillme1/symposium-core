@@ -173,10 +173,13 @@ async function landing() {
   if (!ACC) { show("setup"); return; }
   if (!(await signIn())) { $("choose").textContent = "Start your free week"; return; }
   document.body.classList.add("signed"); accountLine();
-  if (account && account.state === "paywall") { payBox(); show("paywall"); return; }
   await enterApp();
+  if (account && account.state === "paywall") paywalled();
 }
-function paywalled() { stopTalk(); show("chat", false); document.body.classList.remove("talking", "app"); document.body.classList.add("signed"); payBox(); show("paywall"); }
+// Accounts never expire (owner): after the free week, chats and notebooks stay readable, downloadable and deletable;
+// only new exchanges wait for a subscription.
+let lapsed = false;
+function paywalled() { lapsed = true; payBox(); show("paywall"); scrollTo({ top: 0, behavior: "smooth" }); }
 function payBox() {                       // the checkout carries the account id back to us in its webhook
   const url = C.checkout;
   show("pay-soon", !url); show("pay-box", !!url);
@@ -184,7 +187,7 @@ function payBox() {                       // the checkout carries the account id
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
-  if (account.state === "ok") { show("paywall", false); landing(); } else $("pay-check").textContent = "Not yet: give it a minute";
+  if (account.state === "ok") { lapsed = false; show("paywall", false); } else $("pay-check").textContent = "Not yet: give it a minute";
 };
 // A notebook dialogue's sealed copy is also kept in this browser while it has unsaved turns, so a closed tab can be
 // saved on the next visit (it opens only with the notebook's key, from the name and passphrase).
@@ -200,9 +203,10 @@ async function saveChat() {
     const r = await talk({ type: "save" }); keep(r);
     if (r.retry) notice(`Not saved (${r.experience_error}). Nothing is lost: try again in a moment.`);
     else { unsaved = false; if (r.saved) me.create = false; keepUnsaved(); notice("Saved to your notebook, sealed."); }
-  } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "http_402") paywalled(); }
+  } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "paywall") paywalled(); }
   $("save-chat").disabled = false;
 }
+const PAY_NOTE = "Your free week is over. Subscribe to keep talking; your chats and notebook stay yours to read, download or delete. You can still End to save this dialogue.";
 const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days). You can still End to save this dialogue.";
 function offerUnsaved() {
   let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
@@ -913,7 +917,7 @@ async function start(memory) {
     if (memory && !APP) me.create = false;   // (the app keeps a new notebook "new" until it's first saved)
     settle(wait, res.reply); $("input").focus();
     return true;
-  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); channel = null; if (e.code === "http_402") paywalled(); return false; }
+  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); channel = null; if (e.code === "paywall") paywalled(); return false; }
 }
 
 let unsent = null;                         // { text, me, li }: the last message whose reply was interrupted
@@ -966,8 +970,11 @@ async function send(text, how) {
     if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
   } catch (e) {
     if (audio) audio.fail(e);
-    if (e.code === "cap") { li.remove(); mine.remove(); notice(CAP_NOTE); $("input").value = text; out.error = e.message; $("send").disabled = false; return out; }
-    if (e.code === "http_402") paywalled();
+    if (e.code === "cap" || e.code === "paywall") {
+      li.remove(); mine.remove(); notice(e.code === "cap" ? CAP_NOTE : PAY_NOTE); $("input").value = text; out.error = e.message; $("send").disabled = false;
+      if (e.code === "paywall") paywalled();
+      return out;
+    }
     settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking");
     $("input").value = text; unsent = { text, me: mine, li }; out.error = e.message;
   }
@@ -1097,7 +1104,7 @@ function intro() {                         // a new chat: who is here, and (lock
 
 function chatView() {                      // an empty dialogue on screen
   stopTalk(); channel = null; chatId = null; forget(); closeDrawer();
-  show("setup", false); show("ended", false); show("paywall", false); show("settings", false); $("ph-send").disabled = false;
+  show("setup", false); show("ended", false); show("paywall", lapsed); show("settings", false); $("ph-send").disabled = false;
   document.body.classList.remove("ending"); document.body.classList.add("talking");
   show("chat"); $("log").innerHTML = ""; show("intro", false); show("pk-save", false);
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false; show("save-chat", false);
@@ -1310,7 +1317,7 @@ async function openChat(e) {               // a past chat, continued: a new dial
     wait.remove(); mood(null); keep(res); ready(res); chatId = res.chat; renderChats();
     for (const [who, text] of res.log) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     toBottom(true); $("input").focus();
-  } catch (err) { settle(wait, `Couldn't open this chat: ${err.message}`, "socrates thinking"); channel = null; if (err.code === "http_402") paywalled(); }
+  } catch (err) { settle(wait, `Couldn't open this chat: ${err.message}`, "socrates thinking"); channel = null; if (err.code === "paywall") paywalled(); }
 }
 
 // Settings: where history is kept, the notebook, the account.
@@ -1360,6 +1367,16 @@ async function deleteEverything() {
   try {
     for (const c of CHARS) await dropNotebook(c.id);
     me = null; show("settings", false); newChat(); status("Everything is deleted.");
+  } catch (e) { status(`Couldn't delete: ${e.message}`); }
+}
+async function deleteAccount() {         // the notebooks and chats first (sealed, so only this page can), then the account
+  if (!idCache && wraps.length) { status("Open your notebook first: it's sealed, so only you can delete it."); return; }
+  if (!confirm("Delete your account, every chat and notebook, with every backup? This can't be undone. A subscription is cancelled separately, in the billing portal.")) return;
+  try {
+    if (idCache) for (const c of CHARS) await dropNotebook(c.id);
+    const paid = account && account.subscribed;
+    await accountCall("/api/account-delete");
+    signedOut(); alert("Your account is deleted." + (paid ? " Cancel your subscription in the billing portal." : "")); location.reload();
   } catch (e) { status(`Couldn't delete: ${e.message}`); }
 }
 async function exportText() {             // switched on by support, once, for a data request: every chat, as text
@@ -1550,6 +1567,7 @@ $("pk-save-go").onclick = addPasskeyHere;
 $("pk-save-no").onclick = () => show("pk-save", false);
 $("pk-add-here").onclick = addPasskeyHere;
 $("delete-everything").onclick = deleteEverything;
+$("delete-account").onclick = deleteAccount;
 document.addEventListener("click", () => document.querySelectorAll(".chat-menu").forEach((m) => m.remove()));
 $("pk-pass-go").onclick = () => unlockAndStart("pass");
 $("unlock-side").onclick = () => unlockAndStart("get");
