@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-ltUQacwCXIJo1UnyZdI8rKc9ZXx9dALc20dFKG9WHxjmqFYSC9ENhZHDFeyTG5XV" rel="stylesheet">
+<link href="style.css" integrity="sha384-RlV/Md26TweDqcirk7f+tQeZu/Nrj0ArWWW1prbbDgnqR16lz5lXXXOfGlvvfJ7X" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -67,13 +67,13 @@
 <section id="pricing" class="sheet legal" hidden>
   <div class="shead"><h3>The arrangement</h3><button data-close="pricing" class="link">Close</button></div>
   <p class="price"><b>$7.99</b><span>a month</span></p>
-  <span class="pill">7 days free · no card</span>
-  <div class="facts"><div class="fact"><b>All</b><span>characters</span></div><div class="fact"><b>Voice</b><span>or typing</span></div><div class="fact"><b>350</b><span>exchanges a week</span></div></div>
-  <p class="small">An exchange is one message and its reply, counted over a rolling 7 days. Leave whenever you like.</p>
+  <span class="pill">No card to start</span>
+  <div class="facts"><div class="fact"><b>All</b><span>characters</span></div><div class="fact"><b>Voice</b><span>or typing</span></div><div class="fact"><b>7 days</b><span>free</span></div></div>
+  <p class="small">Leave whenever you like. Fair use applies (see the terms).</p>
   <div class="sec"><h3>The small print, in plain words</h3>
   <div class="group">
   <details id="privacy" class="lr"><summary><b>What we keep</b><span>Your email, and whether you've paid. Not your conversations.</span><i>›</i></summary><div class="body"><h2>Privacy</h2>
-<p class="small">Last updated: 4 December 2026</p>
+<p class="small">Last updated: 5 December 2026</p>
 <p>Ayigora is run by Sahil Tiwari, India (contact: <a href="mailto:support@ayigora.com">support@ayigora.com</a>). The short version: we can't read your conversations, and we keep as little else as we can.</p>
 <h3>Your conversations</h3>
 <p>Your messages are encrypted on your device to a key that exists only inside a sealed part of an Amazon server (an enclave) that we cannot look into. Your browser checks a hardware-signed proof of this every time. We cannot read your conversations. Anything we hold for you (a saved notebook, or a copy that lets a chat survive a server restart) is sealed so that we can't open it. The full technical explanation, and how to check it yourself, is <a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">here</a>.</p>
@@ -82,6 +82,7 @@
 <li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
 <li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
 <li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
+<li><strong>An encrypted history of your chats,</strong> so you can come back to them. You can ask for a plain-text copy of it (your data, exported) by writing to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
 <p>We don't sell your data, show ads or use trackers.</p>
@@ -91,7 +92,7 @@
 <li><strong>Amazon Web Services</strong> hosts the service, signs the proof, sends sign-in emails and turns replies into speech.</li>
 <li><strong>Deepgram,</strong> only if you speak instead of typing: your audio goes straight from your browser to Deepgram. We opt out of its model-improvement program.</li>
 <li><strong>Our payment partner</strong> (merchant of record) handles your payment details and billing; we never see your card.</li>
-<li><strong>Cloudflare Turnstile</strong> checks at sign-up that you're a person, not a bot.</li>
+<li><strong>Cloudflare Turnstile</strong> checks at sign-in that you're a person, not a bot. It runs only on the sign-in page, never on the page you talk on.</li>
 <li><strong>GitHub</strong> serves this website.</li>
 </ul>
 <p>Each has its own privacy policy. Some are outside your country, including in the United States and Australia.</p>
@@ -103,7 +104,7 @@
 <p>We'll update the date above and email you about material changes.</p>
   </div></details>
   <details id="terms" class="lr"><summary><b>What you agree to</b><span>Short, and in plain words.</span><i>›</i></summary><div class="body"><h2>Terms of service</h2>
-<p class="small">Last updated: 4 December 2026</p>
+<p class="small">Last updated: 5 December 2026</p>
 <p>Ayigora (ayigora.com) is run by Sahil Tiwari, an individual in India ("we"). By using it you agree to these terms.</p>
 <h3>What Ayigora is</h3>
 <p>Ayigora lets you talk with AI characters that question your reasoning so you can examine your own beliefs. The characters are AI. They can be wrong, and nothing they say is professional advice (medical, psychological, legal, financial or otherwise). Ayigora is not a therapy or crisis service. If you are in danger or crisis, contact local emergency services or a crisis line.</p>
@@ -112,9 +113,9 @@
 <h3>Your account</h3>
 <p>You sign in with your email address. Keep access to it secure. One free trial per person.</p>
 <h3>Subscription</h3>
-<p>After a 7-day free trial, Ayigora costs $7.99 a month (plus tax where it applies), billed by our payment partner, which is the merchant of record for your purchase. Each subscription includes up to 350 exchanges per rolling 7 days. You can cancel anytime; access continues to the end of the paid period. Refunds: see <a href="#pricing">Pricing</a>. We may change the price with at least 30 days' notice by email; the change applies from your next billing period.</p>
+<p>After a 7-day free trial, Ayigora costs $7.99 a month (plus tax where it applies), billed by our payment partner, which is the merchant of record for your purchase. You can cancel anytime; access continues to the end of the paid period. Refunds: see <a href="#pricing">Pricing</a>. We may change the price with at least 30 days' notice by email; the change applies from your next billing period.</p>
 <h3>Fair use</h3>
-<p>Don't misuse the service: no spam, automated or scripted use, attempts to extract the characters' hidden instructions, attacks on the service, or use that breaks the law. We may warn, limit or close accounts that do; if we close a paid account for a reason other than misuse, we refund the unused part.</p>
+<p>Use is up to 350 exchanges per rolling 7 days, on the trial and on a subscription. An exchange is one message and its reply; saving a chat to your notebook counts as one. Don't misuse the service: no spam, automated or scripted use, attempts to extract the characters' hidden instructions, attacks on the service, or use that breaks the law. We may warn, limit or close accounts that do; if we close a paid account for a reason other than misuse, we refund the unused part.</p>
 <h3>Your words</h3>
 <p>What you write is yours. We can't read your conversations (see <a href="#privacy">Privacy</a>), and we use them for nothing. If you choose to send us something, such as lessons from a dialogue, you see the exact text first, and you let us use it to improve the service.</p>
 <h3>No warranty</h3>
@@ -139,14 +140,20 @@
     <p class="lede">Philosopher characters who question your reasoning. No flattery, no answers handed over.</p>
     <div class="card sample"><h3>An example</h3>
     <ol class="turns" aria-label="An example">
-      <li class="me">I should quit. I'm tired of being someone who only talks about it.</li>
-      <li class="socrates" data-who="Midwife">If you quit and it failed within a year, would you be less tired of yourself, or more?</li>
+      <li class="me">You're just a bot with a prompt. Why should I trust you?</li>
+      <li class="socrates" data-who="Midwife">You shouldn't, not on my word. I'm a model with instructions. So test me: tell me something you believe, and see whether you leave with more clarity or less, either way. That's my test for me. If it isn't yours, name your own and hold me to it.</li>
     </ol></div>
     <div class="cta"><button id="choose" class="big">Choose who questions you</button><p class="small"><a href="#pricing">7 days free, no card. Then $7.99 a month.</a></p></div>
     <a class="trust" href="#" data-open="proof"><span class="ico"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg></span><span><b>Even we can't read what you say</b><span>Sealed server. See the proof.</span></span><span class="go">›</span></a>
   </section>
 
+  <section id="paywall" class="card" hidden>
+    <h2>Your free week is over</h2>
+    <p>$7.99 a month continues it. Subscribing opens soon: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
+  </section>
+
   <section id="setup" hidden>
+    <p id="acct-line" class="small" hidden></p>
     <h2>Who should question you?</h2>
     <div id="who" class="who" role="radiogroup" aria-label="Who to talk with"></div>
     <div class="sec"><h3>Two rules</h3>
@@ -166,6 +173,11 @@
     <div id="no-memory-box"><p class="or">or</p>
     <button id="no-memory" class="ghost wide">Begin without a notebook</button>
     <p class="small center">Nothing is remembered.</p></div>
+    <div id="unsaved" class="card form" hidden>
+      <p><b>Save your last chat?</b> It closed before it was saved to your notebook.</p>
+      <div class="row"><button id="unsaved-save">Save it</button><button id="unsaved-drop" class="link">Discard</button></div>
+      <p id="unsaved-status" class="small"></p>
+    </div>
     <div id="exp-ready" class="card form" hidden>
       <div class="row">
         <button id="exp-view" class="link">See my notebook</button>
@@ -187,7 +199,7 @@
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="talk" class="link strong" hidden>Talk aloud</button><button id="sum" class="link">Sum up</button><details class="more"><summary>More</summary><div class="menu"><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><span id="timing" class="small"></span></div></details><button id="end" class="link strong">End</button></div>
+    <div class="actions"><button id="talk" class="link strong" hidden>Talk aloud</button><button id="sum" class="link">Sum up</button><button id="save-chat" class="link" hidden>Save</button><details class="more"><summary>More</summary><div class="menu"><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><span id="timing" class="small"></span></div></details><button id="end" class="link strong">End</button></div>
     </div>
   </section>
 
@@ -211,7 +223,7 @@
   </section>
 </main>
 <footer id="foot">
-  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a></p>
+  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a><span id="acct" hidden> · <button id="signout" class="link">Sign out</button></span></p>
 </footer>
 <dialog id="insight-sheet" class="bsheet">
   <div class="grab" aria-hidden="true"></div>
@@ -240,9 +252,9 @@
 </dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-peYYoDAlqOzYsm7Mu2Wwktfo1uquNTmXKdOR0JmuG4Mo94N3PxWD2cjvHzG1lFVY"></script>
+<script src="config.js" integrity="sha384-TOczVU66RYFV5F8cQre3StQvy02AktP7CkbnT/STyzKyRebvLZIOrrzBf8U000FE"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-b5qSzk2qQeyjVHuDgHh1TTOeT7sbLNFsU1hn9TuL9VM1pgbWOdQLwF5pR1kSGy/L"></script>
-<script src="app.js" integrity="sha384-8Uw5CeduzIWV5ol6qat8P2/u+dOGFIco+Lgafuizv0CeXQ/PiMIl9q4DB4vYYuMi"></script>
+<script src="crypto.js" integrity="sha384-g/D5Z+miWjLPPKf4/K+DYVViHhWKPNQuKKkMVij1SM6cDmNbJaU+n4gDXNqOxHFo"></script>
+<script src="app.js" integrity="sha384-yj9zDlz1mpSoAlClUd6LNKXEsucP5jhxdidgmnjPWx8kdygXjF0raya8WyOVKyTL"></script>
 </body>
 </html>

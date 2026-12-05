@@ -29,6 +29,9 @@ Inside an encrypted msg, the browser sends JSON:
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
+  {"type": "save"}   a notebook dialogue: add it so far to the notebook (sealed for the host), and carry on
+             "say" and "save" are exchanges: their last chunk carries "exchange": 1 outside the encryption, for the
+             host to count (accounts); when the host sends "capped": true, both are refused (code "cap")
   {"type": "keep_training"}       after "end": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
   {"type": "share"}               test mode only: release that text, exactly as previewed
@@ -191,6 +194,8 @@ def _new_user(cid):
 
 
 UNKNOWN = {"error": "no such character", "code": "unknown_character"}
+CAPPED = {"error": "this week's exchanges are used up", "code": "cap"}   # the host says so (accounts, its weekly cap)
+COUNTED = ("say", "save")       # exchanges: marked outside the encryption on the last chunk, for the host to count
 
 
 def _latest_notebook(st, stored):
@@ -341,6 +346,8 @@ def handle_inner(st, m, user_id, stored, side):
         side["shared"] = st.pop("share")          # exactly what the page showed; the operator reads it
         return {"ok": True}
     if t == "say":
+        if st.get("capped"):
+            return CAPPED
         text = str(m.get("text", "")).strip()[:4000]
         if not text:
             return {"error": "empty"}
@@ -366,28 +373,45 @@ def handle_inner(st, m, user_id, stored, side):
         text = s.explain()
         st.setdefault("said", set()).add(text)
         return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing more to explain; say which step you don't follow"}
+    if t == "save":                     # a mid-dialogue Save: the notebook gets this dialogue so far; it stays open
+        if st.get("capped"):
+            return CAPPED
+        if not s.user:
+            return {"error": "no notebook to save to"}
+        out = {"saved": False}
+        if not _save_notebook(st, s, stored, side, out):
+            out["retry"] = True
+        return out
     if t == "end":
         out = {"page": None, "placeholder": None, "saved": False}
-        today = date.fromisoformat(st["today"]) if st.get("today") else None
         for k, fn in (("page", s.takeaway), ("placeholder", s.placeholder)):
             try:
                 out[k] = fn()
             except RuntimeError as e:
                 out[k + "_error"] = str(e)
-        if s.user:
-            try:
-                latest = _latest_notebook(st, stored)
-                if latest is not None:          # None: the notebook was erased meanwhile; nothing to bring back
-                    s.user = latest
-                    side["store"] = _seal(st["user_id"], st["user_key"], s.updated_user(today))
-                    out["saved"] = True
-            except (RuntimeError, vault.VaultError) as e:
-                out["experience_error"] = str(e)
-                out["retry"] = True             # the dialogue stays open: "end" can be sent again
-                return out
+        if s.user and not _save_notebook(st, s, stored, side, out):
+            out["retry"] = True             # the dialogue stays open: "end" can be sent again
+            return out
         st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
+
+
+def _save_notebook(st, s, stored, side, out):
+    """Adds the dialogue (what no earlier Save added) to the notebook, sealed for the host to store. False if it
+    failed (out says why); the dialogue is unchanged, so it can be tried again. The notebook's key is the one the
+    page sent at start (st["user_key"]); a per-account key would be handed in the same way."""
+    today = date.fromisoformat(st["today"]) if st.get("today") else None
+    try:
+        latest = _latest_notebook(st, stored)
+        if latest is not None:          # None: the notebook was erased meanwhile; nothing to bring back
+            s.user = latest
+            side["store"] = _seal(st["user_id"], st["user_key"], s.updated_user(today))
+            out["saved"] = True
+        return True
+    except (RuntimeError, vault.VaultError) as e:
+        out["experience_error"] = str(e)
+        return False
 
 
 def _voice(st):
@@ -415,7 +439,7 @@ def _speak(st, s, text):
     return iter([*tts.records(0, audio), {"ok": True}])
 
 
-RESUMABLE = ("start", "resume", "say", "explain", "summary", "move_on")
+RESUMABLE = ("start", "resume", "say", "explain", "summary", "move_on", "save")   # save: the copy knows what was saved
 
 
 def _resume_blob(st):
@@ -487,6 +511,7 @@ def msg(req):
             return {"k": k, "iv": attestation.b64(iv), "ct": attestation.b64(ct)}
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")
+        st["capped"] = req.get("capped") is True
         try:
             out = handle_inner(st, inner, user_id, req.get("stored"), side)
             if isinstance(out, dict):
@@ -500,6 +525,8 @@ def msg(req):
             final = {"error": f"model unavailable: {e}"}
         if inner.get("type") in RESUMABLE and "error" not in final:
             final["resume"] = _resume_blob(st)
+        if inner.get("type") in COUNTED and "error" not in final:
+            side["exchange"] = 1
         st["seen"] = time.time()
         last = {**seal(k, {**final, "done": True}), **side}
         if inner.get("close") and not st.get("session"):     # a one-off request: its channel ends with it

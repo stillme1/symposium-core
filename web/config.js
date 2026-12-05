@@ -28,5 +28,8 @@ window.MIDWIFE_CONFIG = {
     { pcr0: "6f62fa5c99ea403f6c48aa76781a28dc01cdc4563b11ce06d1cdc024ad7e525ccb7c44289289cc98d38fa9579b77a85b", commit: "4bf069a4fb918650724c95543f9748598de13cea" },
     { pcr0: "a9c7ad0dfc8b65f0f86ebe08492c32c57b07225757353c2f8dad1beceda17bb2295a363ec904f9c55a9f14e4cf6d1637", commit: "0da6532f65309e689366cf2fe8f6ee6d0d0b27df" },
   ],
+  // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
+  accounts: false,
+  turnstileSiteKey: "",                         // Cloudflare Turnstile on signin.html ("" = no robot check)
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };

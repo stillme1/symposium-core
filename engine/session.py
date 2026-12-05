@@ -627,6 +627,7 @@ class Session:
         if self.pending_insight and self.pending_insight.done():   # an unfinished one is dropped: it's only advice
             state["auto_insight"] = self.pending_insight.result() or self.auto_insight
         state["summed_at"] = getattr(self, "summed_at", None)
+        state["saved_upto"] = getattr(self, "saved_upto", None)
         return json.loads(json.dumps({"v": self.SNAPSHOT_VERSION, **state}, ensure_ascii=False))
 
     @classmethod
@@ -642,6 +643,8 @@ class Session:
         s.ledger = [tuple(x) for x in s.ledger]
         if state.get("summed_at") is not None:
             s.summed_at = state["summed_at"]
+        if state.get("saved_upto") is not None:
+            s.saved_upto = state["saved_upto"]
         return s
 
     def strike(self, user, entry, reviewed=None):
@@ -758,17 +761,19 @@ class Session:
             return ask(EXPERIENCE_MODEL, system, text, CAPS["experience"])
         user = copy.deepcopy(self.user)
         exp = user.setdefault("experience", {})
-        material = self.exchanges()
+        done_ex, done_kept = getattr(self, "saved_upto", None) or (0, 0)   # what a mid-dialogue Save already added
+        material, kept = self.exchanges()[done_ex:], self.kept[done_kept:]
         for kind in ("diary", "relationship"):
             if kind not in self.pack.experience_kinds():
                 continue
             rec = X.validate(exp.get(kind), kind)
             rules = self.pack.rules(kind)
-            if kind == "diary" and self.kept:
-                X.add_direct(rec, self.kept, rules, asker, today)   # what they asked to keep
+            if kind == "diary" and kept:
+                X.add_direct(rec, kept, rules, asker, today)   # what they asked to keep
             X.add_material(rec, material, rules, asker, today)
             exp[kind] = rec
         self.user = user
+        self.saved_upto = [done_ex + len(material), done_kept + len(kept)]
         return user
 
     def placeholder(self):

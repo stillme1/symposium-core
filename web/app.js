@@ -68,7 +68,8 @@ async function verify() {
       } else dd.textContent = v;
       $("proof-details").append(dt, dd);
     }
-    if (!(await resumeSaved())) show("setup");
+    if (ACC) await signIn();                // before resuming: messages need the session
+    if (!(await resumeSaved())) await landing();
   } catch (e) {
     if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "Asleep"; status("");
       verdict("warn", "Asleep", "The server may still be starting. Try again in a minute."); show("retry"); show("proof"); return; }
@@ -115,6 +116,95 @@ function packFingerprints(userData) {
     const list = Object.entries(JSON.parse(new TextDecoder().decode(userData)).packs || {});
     return list.length ? list : [["instructions", "none loaded"]];
   } catch (e) { return [["instructions", "not reported"]]; }
+}
+
+// ---------------------------------------------------------------- accounts (config.js accounts: true)
+// Sign-in is by an emailed one-time link (signin.html asks for it); the link opens this page at #signin=<token>,
+// traded here for a session the page keeps and sends with every message. The notebook still opens only with the
+// name and passphrase typed below; the account never sees its key.
+const ACC = C.accounts === true;
+const SESSION = "ayigora-session", UNSAVED = "ayigora-unsaved";
+let account = null, unsaved = false;          // unsaved: a notebook dialogue has turns its notebook doesn't have yet
+const local = (k, v) => {                     // localStorage, quietly absent when storage is off
+  try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+  catch (e) { /* storage off */ }
+  return null;
+};
+function device() {                           // a random id for this browser: one free week per device, roughly
+  let d = local("ayigora-device");
+  if (!d) { d = Attest.hex(MCrypto.rand(16)); local("ayigora-device", d); }
+  return d;
+}
+async function accountCall(path, body = {}) {
+  const r = await fetch(C.apiBase + path, { method: "POST", headers: { "Content-Type": "application/json",
+    ...(MCrypto.session ? { Authorization: "Bearer " + MCrypto.session } : {}) }, body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(out.error || `the server answered ${r.status}`), { code: `http_${r.status}` });
+  return out;
+}
+async function signIn() {                     // true if signed in (a link just used, or a session kept from before)
+  const m = location.hash.match(/^#signin=([\w-]+)$/);
+  if (m) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try { const r = await accountCall("/api/session", { signin: m[1], device: device() }); local(SESSION, r.session); account = r.account; }
+    catch (e) { status(`Couldn't sign you in: ${e.message}`); }
+  }
+  MCrypto.session = local(SESSION);
+  if (!MCrypto.session) return false;
+  if (!account) {
+    try { account = (await accountCall("/api/session")).account; }
+    catch (e) { if (e.code === "http_401") { signedOut(); return false; } }
+  }
+  return true;
+}
+function signedOut() { local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed"); show("acct", false); }
+function accountLine() {
+  if (!account) return;
+  const a = account, left = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left · `;
+  $("acct-line").textContent = `${left}${a.used} of ${a.cap} exchanges this week`; show("acct-line");
+}
+// After the proof: without accounts, straight to choosing; with them, the landing until signed in.
+async function landing() {
+  if (!ACC) { show("setup"); return; }
+  if (!(await signIn())) { $("choose").textContent = "Start your free week"; return; }
+  document.body.classList.add("signed"); show("acct");
+  if (account && account.state === "paywall") { show("paywall"); return; }
+  accountLine(); show("setup");
+}
+function paywalled() { stopTalk(); show("chat", false); document.body.classList.remove("talking"); document.body.classList.add("signed"); show("paywall"); }
+// A notebook dialogue's sealed copy is also kept in this browser while it has unsaved turns, so a closed tab can be
+// saved on the next visit (it opens only with the notebook's key, from the name and passphrase).
+function keepUnsaved() {
+  if (!ACC || !memoryChat || !me) return;
+  if (unsaved && saved) local(UNSAVED, JSON.stringify({ blob: saved, userId: me.userId, character: char.id }));
+  else local(UNSAVED, null);
+}
+async function saveChat() {
+  $("save-chat").disabled = true;
+  try {
+    const r = await talk({ type: "save" }); keep(r);
+    if (r.retry) notice(`Not saved (${r.experience_error}). Nothing is lost: try again in a moment.`);
+    else { unsaved = false; keepUnsaved(); notice("Saved to your notebook, sealed."); }
+  } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "http_402") paywalled(); }
+  $("save-chat").disabled = false;
+}
+const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days). You can still End to save this dialogue.";
+function offerUnsaved() {
+  let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
+  show("unsaved", !!(ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id));
+  $("unsaved-status").textContent = "";
+}
+async function saveUnsaved() {
+  const u = JSON.parse(local(UNSAVED));
+  $("unsaved-save").disabled = true; $("unsaved-status").textContent = "Saving…";
+  try {
+    const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
+    await ch.send({ type: "resume", blob: u.blob, user_key: MCrypto.b64(me.key) });
+    const r = await ch.send({ type: "save" });
+    if (r.retry) throw new Error(r.experience_error);
+    local(UNSAVED, null); $("unsaved-status").textContent = "Saved to your notebook."; setTimeout(() => show("unsaved", false), 1500);
+  } catch (e) { $("unsaved-status").textContent = e.code === "cap" ? CAP_NOTE : `Not saved (${e.message}).`; }
+  $("unsaved-save").disabled = false;
 }
 
 // ---------------------------------------------------------------- the character
@@ -182,6 +272,7 @@ async function expGo() {
 function notebookReady() {
   show("exp-form", false); show("exp-create-instead", false); show("exp-ready"); show("exp-entries", false); show("no-memory-box", false);
   show("exp-view", !me.create); show("exp-delete-all", !me.create);
+  offerUnsaved();
 }
 
 async function viewExperience() {
@@ -707,6 +798,7 @@ function keep(res) {
   if (!res || !res.resume) return;
   saved = res.resume;
   if (!memoryChat) try { sessionStorage.setItem(SAVED, saved); } catch (e) { /* storage off: memory only */ }
+  keepUnsaved();
 }
 function forget() { saved = null; try { sessionStorage.removeItem(SAVED); } catch (e) { /* nothing kept */ } }
 const RESTARTED = /unknown session|decrypt failed|cut off|not_configured|no response|enclave unreachable|not started/;
@@ -756,8 +848,9 @@ function ready(res) {
 async function resumeSaved() {
   let blob = null;
   try { blob = sessionStorage.getItem(SAVED); } catch (e) { /* storage off */ }
-  if (!blob) return false;
-  memoryChat = false;
+  if (!blob || (ACC && !MCrypto.session)) return false;
+  memoryChat = false; show("save-chat", false);
+  if (ACC) { document.body.classList.add("signed"); show("acct"); }
   try {
     const res = await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, null), blob);
     pickChar(res.character);
@@ -775,7 +868,7 @@ async function resumeSaved() {
 
 async function start(memory) {
   show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
-  forget(); memoryChat = memory;
+  forget(); memoryChat = memory; unsaved = false; show("save-chat", ACC && memory); show("unsaved", false);
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
@@ -787,7 +880,7 @@ async function start(memory) {
     keep(res); ready(res);
     if (memory) me.create = false;
     settle(wait, res.reply); $("input").focus();
-  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); }
+  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); if (e.code === "http_402") paywalled(); }
 }
 
 let unsent = null;                         // { text, me, li }: the last message whose reply was interrupted
@@ -827,6 +920,7 @@ async function send(text, how) {
       if (audio && talkOn) caption(shown);
     }, audio && ((r) => audio.record(r)));
     if (audio) audio.end();
+    if (memoryChat) unsaved = true;
     keep(res);
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
@@ -838,6 +932,8 @@ async function send(text, how) {
     if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
   } catch (e) {
     if (audio) audio.fail(e);
+    if (e.code === "cap") { li.remove(); mine.remove(); notice(CAP_NOTE); $("input").value = text; out.error = e.message; $("send").disabled = false; return out; }
+    if (e.code === "http_402") paywalled();
     settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking");
     $("input").value = text; unsent = { text, me: mine, li }; out.error = e.message;
   }
@@ -870,7 +966,7 @@ async function end() {
     notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End the dialogue" again in a moment.`);
     return;
   }
-  forget();
+  forget(); unsaved = false; keepUnsaved();
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
   const lines = (res.page || "").replace(/\*\*|^#+\s*/gm, "").trim().split("\n");   // first line: a short title
@@ -940,7 +1036,7 @@ function openPage() {
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
 $("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
-$("choose").onclick = () => { if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+$("choose").onclick = () => { if (ACC && !MCrypto.session) { location.href = "signin.html"; return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
 document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();
@@ -1018,5 +1114,10 @@ $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLoca
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
 $("again").onclick = () => { channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
-window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden) e.preventDefault(); });
+// Leaving mid-dialogue asks first; with accounts, a notebook dialogue asks only while it has unsaved turns.
+window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden && (!ACC || !memoryChat || unsaved)) e.preventDefault(); });
+$("save-chat").onclick = saveChat;
+$("unsaved-save").onclick = saveUnsaved;
+$("unsaved-drop").onclick = () => { local(UNSAVED, null); show("unsaved", false); };
+$("signout").onclick = async () => { try { await accountCall("/api/signout"); } catch (e) { /* signed out here anyway */ } signedOut(); location.reload(); };
 verify();

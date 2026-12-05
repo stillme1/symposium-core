@@ -299,3 +299,8 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
   #log li { color: #000 !important; background: none !important; break-inside: avoid; animation: none !important; }
   #log button, #log .acts { display: none !important; }
 }
+h1 a { color: inherit; text-decoration: none; }
+#turnstile { margin-top: 14px; min-height: 0; }
+#acct-line { margin: 0 0 8px; }
+#unsaved { margin-bottom: 12px; }
+body.signed .hero { display: none; }

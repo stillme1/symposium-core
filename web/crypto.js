@@ -12,6 +12,9 @@ function pad(bytes) {
   const out = new Uint8Array(size).fill(32); out.set(bytes); return out;
 }
 
+// With accounts on (web/config.js), the signed-in session goes with every message; the host checks it.
+const auth = () => (window.MCrypto.session ? { Authorization: "Bearer " + window.MCrypto.session } : {});
+
 async function openChannel(enclaveSpki, apiBase, userId = null) {
   const enclaveKey = await crypto.subtle.importKey("spki", enclaveSpki, { name: "ECDH", namedCurve: "P-256" }, false, []);
   const mine = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
@@ -36,7 +39,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
       if (userId) body.user_id = userId;           // lets the host fetch the user's sealed experience
       // A network failure is named here, so the page never mistakes a bug (any other TypeError) for a restart.
       let r;
-      try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+      try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json", ...auth() }, body: JSON.stringify(body) }); }
       catch (e) { if (e instanceof TypeError) throw new Error("no response from the server"); throw e; }
       if (!r.ok) {                                  // refused before the enclave (e.g. 429, too many requests): say why
         const t = await r.text().catch(() => "");
