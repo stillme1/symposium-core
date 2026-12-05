@@ -51,6 +51,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -212,7 +213,68 @@ def _latest_notebook(st, stored):
     return st["session"].user
 
 
-def _experience_op(m, user_id, stored, side):
+# ---------------------------------------------------------------- chat history
+# One sealed copy per notebook (so per user and character), sealed like the notebook (master key + the user's key),
+# holding the visible conversation of each dialogue. It is replaced after each Save or End. Where it's kept is a
+# setting inside the sealed notebook: "host" (the host stores it at history/<notebook id>.json, the default) or
+# "device" (the page downloads a sealed file of each dialogue at End; the host keeps nothing).
+HISTORY_MODES = ("host", "device")
+HISTORY_MAX = 1_000_000          # characters of the copy: the oldest dialogues go first, so it always fits a request
+
+
+def _hist_id(user_id):
+    return "history|" + user_id
+
+
+def _history_mode(user):
+    return (user or {}).get("settings", {}).get("history", "host")
+
+
+def _history_view(m, user_id, user_key, data, stored_history):
+    """The dialogues, newest first: from the files the person chose (device), else from the host's copy."""
+    files = m.get("files")
+    blobs = [str(f) for f in files[:50]] if isinstance(files, list) else [stored_history] if stored_history else []
+    out = []
+    for b in blobs:
+        h = vault.open_(b, STATE["master"], user_key, _hist_id(user_id))
+        if h.get("character") != data.get("character"):
+            raise vault.VaultError("that history belongs to another notebook")
+        out += h.get("sessions", [])
+    return sorted(out, key=lambda x: (x.get("date") or "", x.get("started") or 0), reverse=True)
+
+
+def _save_history(st, s, out, ending):
+    """Adds this dialogue (as the person saw it) to the history; never blocks the notebook's save."""
+    log = [["me" if who == "User" else "ai", text] for _, who, text in s.convo]
+    if not log or not st.get("user_key"):
+        return None
+    if not st.get("hid"):
+        st["hid"] = secrets.token_hex(8)
+    rec = {"id": st["hid"], "date": st.get("today"), "started": st.setdefault("started", int(time.time())), "log": log}
+    key, hid = st["user_key"], _hist_id(st["user_id"])
+    if _history_mode(s.user) == "device":
+        if ending:
+            out["history_file"] = vault.seal({"character": st["character"], "sessions": [rec]}, STATE["master"], key, hid)
+        return None
+    if not st.get("history_asked"):          # the host didn't send its copy: replacing it would lose the rest
+        out["history_error"] = "the stored history wasn't sent"
+        return None
+    sessions = []
+    try:
+        if st.get("history_stored"):
+            h = vault.open_(st["history_stored"], STATE["master"], key, hid)
+            sessions = [x for x in h.get("sessions", []) if x.get("id") != rec["id"]]
+    except vault.VaultError as e:            # never overwrite a copy that couldn't be read
+        out["history_error"] = str(e)
+        return None
+    sessions.append(rec)
+    while len(sessions) > 1 and len(json.dumps(sessions, ensure_ascii=False)) > HISTORY_MAX:
+        sessions.pop(0)
+    return {"user_id": st["user_id"],
+            "blob": vault.seal({"character": st["character"], "sessions": sessions}, STATE["master"], key, hid)}
+
+
+def _experience_op(m, user_id, stored, side, history=None):
     from engine import experience as X
     t = m.get("type")
     ch = _char(m.get("character"))
@@ -230,11 +292,19 @@ def _experience_op(m, user_id, stored, side):
         side["store"] = _seal(user_id, user_key, data)
         return {"ok": True}
     if t == "experience_settings":
-        data.setdefault("settings", {})["share_diary"] = bool(m.get("share_diary"))
+        settings = data.setdefault("settings", {})
+        if "share_diary" in m:
+            settings["share_diary"] = bool(m.get("share_diary"))
+        if m.get("history") in HISTORY_MODES:
+            settings["history"] = m["history"]
+            if m["history"] == "device":
+                side["delete_history"] = user_id   # device-only: the host keeps no copy from now on
         side["store"] = _seal(user_id, user_key, data)
         return {"ok": True}
+    if t == "experience_history":
+        return {"sessions": _history_view(m, user_id, user_key, data, history)}
     if t == "experience_delete_all":
-        side["delete_user"] = user_id          # the key opened it, so it's theirs to erase
+        side["delete_user"] = user_id          # the key opened it, so it's theirs to erase (its history with it)
         return {"ok": True}
     return {"error": "unknown type"}
 
@@ -267,7 +337,7 @@ def handle_inner(st, m, user_id, stored, side):
     t = m.get("type")
     if t and t.startswith("experience_"):
         try:
-            return _experience_op(m, user_id, stored, side)
+            return _experience_op(m, user_id, stored, side, st.get("history_stored"))
         except vault.VaultError as e:
             return _err(e)
     if t == "start":
@@ -288,6 +358,7 @@ def handle_inner(st, m, user_id, stored, side):
                         return {"error": "missing user id"}
                     user, st["user_key"] = _new_user(cid), _b64d(m.get("user_key"))
                     user["settings"]["share_diary"] = bool(m.get("share_diary", True))
+                    user["settings"]["history"] = m.get("history") if m.get("history") in HISTORY_MODES else "host"
                     st["created"] = True
                 else:
                     user, st["user_key"] = _open_user(m, user_id, stored, cid)
@@ -297,6 +368,7 @@ def handle_inner(st, m, user_id, stored, side):
             st["user_id"] = user_id
         st["session"], st["character"] = engine.Session(char["pack"], user), cid
         st["today"], st["test"] = m.get("today"), m.get("test") is True
+        st["hid"], st["started"] = secrets.token_hex(8), int(time.time())
         return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
     if t == "resume":
@@ -317,7 +389,7 @@ def handle_inner(st, m, user_id, stored, side):
         except (ValueError, KeyError, TypeError):
             return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
         st["session"], st["today"], st["character"], st["test"] = s, state.get("today"), cid, state.get("test") is True
-        st["created"] = state.get("created")
+        st["created"], st["hid"], st["started"] = state.get("created"), state.get("hid"), state.get("started")
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
@@ -381,6 +453,8 @@ def handle_inner(st, m, user_id, stored, side):
         out = {"saved": False}
         if not _save_notebook(st, s, stored, side, out):
             out["retry"] = True
+        elif out["saved"]:
+            side["history"] = _save_history(st, s, out, ending=False)
         return out
     if t == "end":
         out = {"page": None, "placeholder": None, "saved": False}
@@ -392,6 +466,8 @@ def handle_inner(st, m, user_id, stored, side):
         if s.user and not _save_notebook(st, s, stored, side, out):
             out["retry"] = True             # the dialogue stays open: "end" can be sent again
             return out
+        if out["saved"]:
+            side["history"] = _save_history(st, s, out, ending=True)
         st["session"], st["training"] = None, out["placeholder"]
         return out
     return {"error": "unknown type"}
@@ -452,7 +528,7 @@ def _resume_blob(st):
     if not ch:                                    # the character was taken off since this dialogue started
         return None
     return resume.seal({"session": s.snapshot(), "today": st.get("today"), "created": st.get("created"),
-                        "test": st.get("test", False)}, STATE["master"], ch[1]["sha"], user_key,
+                        "hid": st.get("hid"), "started": st.get("started"), "test": st.get("test", False)}, STATE["master"], ch[1]["sha"], user_key,
                        st.get("user_id") if user_key else None, character=ch[0])
 
 
@@ -512,6 +588,8 @@ def msg(req):
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")
         st["capped"] = req.get("capped") is True
+        # the host's copy of the history, sent only when the page asks (Save, End, viewing it); "" when there is none
+        st["history_stored"], st["history_asked"] = req.get("history"), "history" in req
         try:
             out = handle_inner(st, inner, user_id, req.get("stored"), side)
             if isinstance(out, dict):
@@ -527,7 +605,8 @@ def msg(req):
             final["resume"] = _resume_blob(st)
         if inner.get("type") in COUNTED and "error" not in final:
             side["exchange"] = 1
-        st["seen"] = time.time()
+        st["seen"], st["history_stored"] = time.time(), None
+        side = {k: v for k, v in side.items() if v is not None}
         last = {**seal(k, {**final, "done": True}), **side}
         if inner.get("close") and not st.get("session"):     # a one-off request: its channel ends with it
             with lock:

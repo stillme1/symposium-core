@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-RlV/Md26TweDqcirk7f+tQeZu/Nrj0ArWWW1prbbDgnqR16lz5lXXXOfGlvvfJ7X" rel="stylesheet">
+<link href="style.css" integrity="sha384-djH9Cc+VjxRWlvpcbZmAbWO9S9TIkujEBX7Db5DlHNqtus+0YeU8N2sKIQhs5iod" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -39,7 +39,7 @@
   <div class="sec"><h3>Cannot read your words</h3>
     <div class="group">
       <div class="pr"><span class="g no">✕</span><b>Us</b><span>The people who run Ayigora.</span></div>
-      <div class="pr"><span class="g no">✕</span><b>Our storage</b><span>Holds your notebook; only your passphrase opens it.</span></div>
+      <div class="pr"><span class="g no">✕</span><b>Our storage</b><span>Holds your notebook and chat history; only your passkey (or passphrase) opens them.</span></div>
     </div></div>
   <div class="sec"><h3>Still trusted</h3>
     <div class="group">
@@ -53,7 +53,8 @@
     <li><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public. It accepts only builds that GitHub's public build reproduced from that code.</li>
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you speak instead of typing; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
-    <li><strong>Your notebook's lock is your passphrase.</strong> The operators keep the sealed file and could try to guess your passphrase offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
+    <li><strong>Your notebook's lock.</strong> Signed in, it's your passkey: the key comes from it, in your browser, after you unlock it, and is never sent to us, so there's nothing for us to guess. If you delete the passkey, the notebook can't be opened again. Where a browser can't use a passkey this way, or for a notebook made before accounts, it's a passphrase: the operators keep the sealed file and could try to guess it offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
+    <li><strong>Chat history</strong> (signed in, with a notebook): the conversation as you saw it, one sealed copy per character, replaced each time you Save or End, with the same lock as your notebook. By default we store it; or choose "only on this device", and you get a sealed file at the end of each chat and we keep none. A replaced copy lingers in our storage for up to 7 days, still sealed.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you speak instead of typing, your browser sends your audio straight to Deepgram, which also sees your IP address; we opt out of Deepgram's model-improvement program. Replies read aloud are made by Amazon Polly, from inside AWS: the enclave sends the reply's text to Polly and the audio comes back to you encrypted, so no other company hears them.</li>
     <li><strong>What the operators do see:</strong> your IP address, when you connect, roughly how large your messages are (they're padded to fixed sizes), and which IP opens which notebook id. The id doesn't reveal your name; but if you use your notebook, they can tell the same notebook comes back, and from where.</li>
@@ -82,7 +83,7 @@
 <li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
 <li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
 <li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
-<li><strong>An encrypted history of your chats,</strong> so you can come back to them. You can ask for a plain-text copy of it (your data, exported) by writing to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
+<li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": one copy per character, replaced each time you Save or End, locked with your passkey (or passphrase), so we can't open it. You read it under Past chats. Earlier copies are erased within 7 days, and deleting your notebook erases it. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
 <p>We don't sell your data, show ads or use trackers.</p>
@@ -162,6 +163,18 @@
       <div class="rule"><b>Don't lie.</b><span>It only works on what you actually think.</span></div>
     </div></div>
     <div class="sec"><h3>A notebook, so <span class="cname">Midwife</span> remembers you</h3>
+    <div id="pk-box" class="card form" hidden>
+      <p class="small">It's how <span class="cname">Midwife</span> remembers you: written from your conversation when you Save or End, and locked with your passkey, so we can't read it.</p>
+      <button id="pk-go" class="big">Unlock with your passkey</button>
+      <button id="pk-new" class="ghost">Set up your passkey</button>
+      <div id="pk-pass" hidden>
+        <label>Passphrase <input id="pk-pass-in" type="password" autocomplete="current-password" minlength="12"></label>
+        <p class="small">This browser can't lock it with a passkey, so a passphrase does. It can't be recovered: use a long one you use nowhere else.</p>
+        <button id="pk-pass-go" class="big">Continue</button>
+      </div>
+      <p id="pk-error" class="error"></p>
+      <button id="pk-older" class="link">Open an older notebook</button>
+    </div>
     <div id="exp-form" class="card form">
       <label>Your name <input id="exp-name" autocomplete="username" maxlength="80"></label>
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
@@ -185,6 +198,12 @@
         <button id="exp-delete-all" class="link danger">Delete everything</button>
       </div>
       <div id="exp-entries" hidden></div>
+      <div id="hist" class="row" hidden>
+        <button id="hist-view" class="link">Past chats</button>
+        <label class="inline">History <select id="hist-mode"><option value="host">kept by us, sealed</option><option value="device">only on this device</option></select></label>
+        <input id="hist-files" type="file" multiple accept=".chat" hidden>
+      </div>
+      <div id="hist-list" hidden></div>
       <button id="start" class="big">Begin</button>
     </div>
   </div>
@@ -252,9 +271,9 @@
 </dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-TOczVU66RYFV5F8cQre3StQvy02AktP7CkbnT/STyzKyRebvLZIOrrzBf8U000FE"></script>
+<script src="config.js" integrity="sha384-PHGbSrMVegnKBjrsjdTU3eq40nPX8LgW8sK9mWB320yL3zl6P60Bj0CMVFnYfmU0"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-g/D5Z+miWjLPPKf4/K+DYVViHhWKPNQuKKkMVij1SM6cDmNbJaU+n4gDXNqOxHFo"></script>
-<script src="app.js" integrity="sha384-yj9zDlz1mpSoAlClUd6LNKXEsucP5jhxdidgmnjPWx8kdygXjF0raya8WyOVKyTL"></script>
+<script src="crypto.js" integrity="sha384-8EgBtlVaWzV7z8q72y0pna1etQVr95+P2bPYjEYWozy4hQJurwbrc/G87GQMejI5"></script>
+<script src="app.js" integrity="sha384-96q5148EOtNsNMKXVLpaqNzgB6go+6wVVQhoiXxZf32yUgXLQ1v68SFK4bvSS93L"></script>
 </body>
 </html>

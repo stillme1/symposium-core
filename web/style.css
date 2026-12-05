@@ -123,6 +123,9 @@ body.talking .hero, body.talking #foot, body.ending .hero, body.ending #foot { d
 #exp-entries { margin-top: 10px; }
 .entry { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 10px 0; font: 14px var(--sans); color: var(--ink); }
 .entry span { flex: 1; } .entry small { color: var(--muted); font: 12px var(--sans); }
+#hist-list { margin-top: 10px; font: 14px var(--sans); color: var(--ink); }
+.past { border-bottom: 1px solid var(--line); padding: 8px 0; } .past summary { cursor: pointer; }
+.past ol { list-style: none; padding: 0; margin: 8px 0 0; } .past li { padding: 4px 0; white-space: pre-wrap; } .past li.me { color: var(--muted); }
 #foot { padding: 36px 0 24px; text-align: center; font: 13px/20px var(--sans); color: var(--muted); }
 
 /* ---------- the dialogue ---------- */

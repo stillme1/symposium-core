@@ -30,6 +30,6 @@ window.MIDWIFE_CONFIG = {
   ],
   // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
   accounts: false,
-  turnstileSiteKey: "",                         // Cloudflare Turnstile on signin.html ("" = no robot check)
+  turnstileSiteKey: "0x4AAAAAAGgqg32j1HRd7Pxu", // Cloudflare Turnstile on signin.html ("" = no robot check)
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };

@@ -37,6 +37,8 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
       const body = { sid, n: m, iv: b64(iv), ct: b64(ct) };
       if (m === 0) body.pub = b64(pub);
       if (userId) body.user_id = userId;           // lets the host fetch the user's sealed experience
+      // ...and, for a Save, an End or viewing past chats, its sealed chat history (replacing it needs the old copy)
+      if (userId && ["save", "end", "experience_history"].includes(obj.type)) body.history = true;
       // A network failure is named here, so the page never mistakes a bug (any other TypeError) for a restart.
       let r;
       try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json", ...auth() }, body: JSON.stringify(body) }); }
@@ -89,10 +91,7 @@ async function identity(name, pass) {
   const n = name.trim().toLowerCase().normalize("NFC");
   const salt = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("symposium-notebook-salt-v1|" + n))).slice(0, 16);
   const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
-  const hk = await crypto.subtle.importKey("raw", root, "HKDF", false, ["deriveBits"]);
-  const part = async (info) => new Uint8Array(await crypto.subtle.deriveBits(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode(info) }, hk, 256));
-  return { userId: Attest.hex(await part("symposium-notebook-id-v1")), key: await part("symposium-notebook-key-v1") };
+  return fromRoot(root, "symposium-notebook-id-v1", "symposium-notebook-key-v1");
 }
 
 // Each character keeps a separate notebook, stored under its own id (the enclave also checks that a notebook belongs
@@ -102,4 +101,59 @@ async function characterId(userId, character) {
     enc.encode(`symposium-notebook-character-v1|${character}|${userId}`))));
 }
 
-window.MCrypto = { openChannel, identity, characterId, b64, unb64, rand };
+// With accounts on, the notebook's root secret comes from a passkey instead (WebAuthn's PRF extension): the
+// authenticator computes HMAC(a secret that never leaves it, a fixed public salt), after the person unlocks it.
+// Nothing about it is sent to us, and nothing here is checked by a server: the passkey is used as a key, not to sign
+// in (the email link does that). A passkey synced by the person's password manager opens it on their other devices.
+//   prf  = PRF(credential, "ayigora-notebook-v1")              (32 bytes)
+//   id   = hex(HKDF-SHA256(prf, salt="", info="ayigora-passkey-id-v1", 32 bytes)), key = ...info "ayigora-passkey-key-v1"
+const PRF_SALT = enc.encode("ayigora-notebook-v1");
+const noPrf = () => Object.assign(new Error("this browser or passkey can't make a key"), { code: "no_prf" });
+async function fromRoot(root, idInfo, keyInfo) {
+  const hk = await crypto.subtle.importKey("raw", root, "HKDF", false, ["deriveBits"]);
+  const part = async (info) => new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode(info) }, hk, 256));
+  return { userId: Attest.hex(await part(idInfo)), key: await part(keyInfo) };
+}
+// false only when the browser says it can't; unknown counts as maybe (the first use tells)
+async function prfMaybe() {
+  if (!window.PublicKeyCredential || !navigator.credentials) return false;
+  try {
+    if (PublicKeyCredential.getClientCapabilities) {
+      const c = await PublicKeyCredential.getClientCapabilities();
+      if (c["extension:prf"] === false) return false;
+    }
+  } catch (e) { /* unknown */ }
+  return true;
+}
+async function passkeyGet(rawId = null) {          // asks for the passkey; resolves with the identity
+  const a = await navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: location.hostname,
+    userVerification: "required", allowCredentials: rawId ? [{ type: "public-key", id: rawId }] : [],
+    extensions: { prf: { eval: { first: PRF_SALT } } } } });
+  const r = (a.getClientExtensionResults().prf || {}).results;
+  if (!r || !r.first) throw noPrf();
+  return fromRoot(new Uint8Array(r.first), "ayigora-passkey-id-v1", "ayigora-passkey-key-v1");
+}
+// A new passkey (a random user handle, so it never replaces another passkey, and the notebook it opens, on the
+// same device). Creating one often returns no PRF result, so it is then asked for once more.
+async function passkeyCreate(label) {
+  const c = await navigator.credentials.create({ publicKey: {
+    rp: { id: location.hostname, name: "Ayigora" }, challenge: rand(32),
+    user: { id: rand(16), name: label, displayName: label },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+    extensions: { prf: { eval: { first: PRF_SALT } } } } });
+  const p = c.getClientExtensionResults().prf || {};
+  if (p.results && p.results.first) return fromRoot(new Uint8Array(p.results.first), "ayigora-passkey-id-v1", "ayigora-passkey-key-v1");
+  if (p.enabled === false) throw noPrf();
+  return passkeyGet(new Uint8Array(c.rawId));
+}
+// Without PRF: a passphrase only, salted with the account's id (not a name). The same Argon2id as identity().
+//   salt = SHA-256("ayigora-account-salt-v1|" + account id)[0:16]; infos "ayigora-account-id-v1", "ayigora-account-key-v1"
+async function accountIdentity(accountId, pass) {
+  const salt = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("ayigora-account-salt-v1|" + accountId))).slice(0, 16);
+  const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
+  return fromRoot(root, "ayigora-account-id-v1", "ayigora-account-key-v1");
+}
+
+window.MCrypto = { openChannel, identity, characterId, prfMaybe, passkeyGet, passkeyCreate, accountIdentity, b64, unb64, rand };
