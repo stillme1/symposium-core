@@ -1060,6 +1060,17 @@ async function viewHistory(files) {       // by us: the stored copy; device-only
       }
       d.append(sm, ol); box.append(d);
     }
+    if (account && account.export && v.sessions.length) {   // switched on by support, once, for a data request
+      const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Download as text";
+      b.onclick = async () => {
+        const text = v.sessions.map((s) => `${s.date || "Undated"}\n\n` + s.log.map(([w, t]) => `${w === "me" ? "Me" : NAME}: ${t}`).join("\n\n")).join("\n\n---\n\n");
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+        a.download = `ayigora-${char.id}-chats.txt`; document.body.append(a); a.click(); a.remove();
+        try { await accountCall("/api/export-done"); } catch (e) {}
+        account.export = false; b.remove();
+      };
+      box.append(b);
+    }
   } catch (e) { box.textContent = `Couldn't open: ${e.message}`; }
 }
 async function setHistoryMode() {
