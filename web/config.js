@@ -33,7 +33,7 @@ window.MIDWIFE_CONFIG = {
     { pcr0: "d82cd5ff2361d7d251175c5f4149b4b8e33f07abb92041bbf2d790dcabcb8e50d8749bc84806e66efdc8da432b62007b", commit: "5906528889315f4f34c1278942fc416dc5e38795" },
     { pcr0: "a3ac86b6c93fc7e5290efcc09be5f3912f3b01ba868d9fafb7786be6354c9b93773d3d03ba079b706456c4f23b35a989", commit: "7b658edcf7b95aa0ceaa99bcebc92f5d9d81e2af" },
     { pcr0: "d153f7a7b6005e09f13ebebee32b033e99afa5df9f2b65a4a915b49387f38bc0676311d69f13dbb28355fc2b1eab1494", commit: "bb32175fcacd8ec473486615c086f74713d2ab0a" },
-    { pcr0: "6d53d3e1febdfb1d67819c6c6ce426c36d98642e7df25f870e5dad97cfd5f19ffecba03f35751becba471663850b884a", commit: "56a6294b"+"" },
+    { pcr0: "6d53d3e1febdfb1d67819c6c6ce426c36d98642e7df25f870e5dad97cfd5f19ffecba03f35751becba471663850b884a", commit: "56a629426bf53f358cdb6047b0f33635c1757957" },
   ],
   // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
   accounts: false,
