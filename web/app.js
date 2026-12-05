@@ -1091,6 +1091,47 @@ async function setHistoryMode() {
   catch (e) { status(`Not saved: ${e.message}`); }
 }
 
+// Share: from this device only (the share sheet, or copied), never a link we host. "As said" is the visible dialogue;
+// "Details removed" asks the enclave to replace names, places and other identifying details with stand-ins.
+let outCache = null;
+function outText(log) {
+  return log.map(([w, t]) => `${w === "me" ? "Me" : NAME}: ${t}`).join("\n\n") + `\n\n— A conversation with ${NAME} on Ayigora · ayigora.com`;
+}
+function visibleLog() {
+  return [...document.querySelectorAll("#log li.me, #log li.socrates")].filter((li) => !li.classList.contains("thinking"))
+    .map((li) => [li.classList.contains("me") ? "me" : "ai", li.firstChild && li.firstChild.nodeType === 3 ? li.firstChild.textContent.trim() : li.textContent.trim()])
+    .filter(([, t]) => t);
+}
+async function outKind() {
+  const red = document.querySelector('input[name="out-kind"]:checked').value === "redacted";
+  $("out-status").textContent = ""; $("out-go").disabled = false;
+  $("out-note").textContent = red ? "Names, places and other details that could identify you or others are replaced. Check it: you can edit anything before sharing."
+    : `Your words and ${NAME}'s, exactly. You can edit anything below before sharing.`;
+  if (!red) { $("out-text").value = outText(visibleLog()); return; }
+  if (outCache) { $("out-text").value = outCache; return; }
+  $("out-text").value = ""; $("out-status").textContent = "Removing details…"; $("out-go").disabled = true;
+  try {
+    const r = await talk({ type: "share_redacted" });
+    if (r.error) throw new Error(r.error);
+    outCache = outText(r.log); $("out-text").value = outCache; $("out-status").textContent = ""; $("out-go").disabled = false;
+  } catch (e) { $("out-status").textContent = `Couldn't remove the details: ${e.message}`; }
+}
+function openShare() {
+  outCache = null; document.querySelector('input[name="out-kind"][value="said"]').checked = true;
+  outKind(); $("out").showModal();
+}
+async function shareOut() {
+  const text = $("out-text").value.trim();
+  if (!text) return;
+  try {
+    if (navigator.share) { await navigator.share({ title: `A conversation with ${NAME}`, text }); $("out").close(); return; }
+    await navigator.clipboard.writeText(text); $("out-status").textContent = "Copied. Paste it wherever you like.";
+  } catch (e) { if (e.name !== "AbortError") $("out-status").textContent = `Couldn't share: ${e.message}`; }
+}
+document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = outKind; });
+$("share-out").onclick = openShare; $("share-end").onclick = openShare;
+$("out-go").onclick = shareOut; $("out-cancel").onclick = () => $("out").close();
+
 // Test mode: the enclave shows the exact text it would send (the conversation as the person saw it); only after they
 // confirm does it release that text, once, to the operator. Off unless the page was opened with ?test=1.
 async function shareConversation() {

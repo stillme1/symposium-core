@@ -16,7 +16,7 @@ pack.json:
                                                        prompt, Insight also runs every N turns, privately, for the persona
   }
 Helper prompts the engine uses when present: guard, guard_review, reader, tension, explain_request,
-summary_request, takeaway, placeholder, insight, insight_auto. Prompt files may use {{channel}}, {{length}}, {{max_words}} and
+summary_request, takeaway, placeholder, insight, insight_auto, share_redact. Prompt files may use {{channel}}, {{length}}, {{max_words}} and
 {{name}} for any other prompt (one level deep), e.g. a helper prompt that embeds {{character}}.
 """
 import hashlib

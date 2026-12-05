@@ -51,7 +51,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
-        "takeaway": 600, "placeholder": 1000, "tension": 4000}   # tension: room for a model that thinks first
+        "takeaway": 600, "placeholder": 1000, "tension": 4000, "share": 8000}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -739,6 +739,21 @@ class Session:
         """This session's exchanges, as notebook material (one unit each)."""
         users = {t: txt for t, w, txt in self.convo if w == "User"}
         return [(f"User: {users[t]}\n{self.name}: {txt}", 1) for t, w, txt in self.convo if w == self.name and t in users]
+
+    def share_redacted(self):
+        """Share with details removed (the pack's "share_redact"): the dialogue, turn for turn, with names, places and
+        other identifying details replaced by generic stand-ins. [[who, text]] with who "me" or "ai"; None if the pack
+        has no such prompt or there's nothing yet. RuntimeError if the answer doesn't keep every turn in order."""
+        turns = [("me" if w == "User" else "ai", t) for _, w, t in self.convo]
+        if not self.pack.has("share_redact") or not self.user_messages():
+            return None
+        text = "\n".join(f"[{i}] {'Me' if w == 'me' else 'AI'}: {' / '.join(t.splitlines())}" for i, (w, t) in enumerate(turns, 1))
+        out = ask(EXPERIENCE_MODEL, self.pack.text("share_redact") + "\n\nEach line starts with its number in brackets; keep "
+                  "the numbers.", text, CAPS["share"])
+        got = re.findall(r"^\[(\d+)\] (Me|AI): (.*)$", out, re.M)
+        if [(int(n), w) for n, w, _ in got] != [(i, "Me" if w == "me" else "AI") for i, (w, _) in enumerate(turns, 1)]:
+            raise RuntimeError("the redacted text lost or reordered turns")
+        return [[w, "\n".join(x.strip() for x in t.split(" / "))] for (w, _), (_, _, t) in zip(turns, got)]
 
     def takeaway(self):
         """Today's page, from what they asked to keep and where they landed (the character's prompt says what)."""

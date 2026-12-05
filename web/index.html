@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-fSzkdcYOZTco89EWpA+GctgdgUK2nwJ88PccRbHGkABekRGS9GzSoB3gDqIpQwNi" rel="stylesheet">
+<link href="style.css" integrity="sha384-pLxKYseWg2Q4vKvgFvyiAwU28z7lVB6OEDaFpI19rim8xX05DpDkYD5xyzp+wXKj" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -220,7 +220,7 @@
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="talk" class="link strong" hidden>Talk aloud</button><button id="sum" class="link">Sum up</button><button id="save-chat" class="link" hidden>Save</button><details class="more"><summary>More</summary><div class="menu"><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><span id="timing" class="small"></span></div></details><button id="end" class="link strong">End</button></div>
+    <div class="actions"><button id="talk" class="link strong" hidden>Talk aloud</button><button id="sum" class="link">Sum up</button><button id="save-chat" class="link" hidden>Save</button><button id="share-out" class="link">Share</button><details class="more"><summary>More</summary><div class="menu"><button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button><span id="timing" class="small"></span></div></details><button id="end" class="link strong">End</button></div>
     </div>
   </section>
 
@@ -232,7 +232,7 @@
       <div id="page"></div>
     </div>
     <p id="exp-saved" class="note" hidden><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg> Saved to your notebook, sealed.</p>
-    <div class="stack"><button id="again" class="big">Talk again</button><button id="page-download" class="ghost wide">Save a copy</button></div>
+    <div class="stack"><button id="again" class="big">Talk again</button><button id="share-end" class="ghost wide">Share this conversation</button><button id="page-download" class="ghost wide">Save a copy</button></div>
     <div id="ph-box" class="card" hidden>
       <h3>Help train <span class="cname">Midwife</span>?</h3>
       <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
@@ -264,6 +264,14 @@
     <button type="button" id="call-chat" class="round" aria-pressed="false" aria-label="Show the chat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
   </div>
 </div>
+<dialog id="out" class="panel glass">
+  <h2>Share this conversation</h2>
+  <div class="seg" role="radiogroup"><label><input type="radio" name="out-kind" value="said" checked> As said</label><label><input type="radio" name="out-kind" value="redacted"> Details removed</label></div>
+  <p id="out-note" class="small">Your words and <span class="cname">Midwife</span>'s, exactly. You can edit anything below before sharing.</p>
+  <textarea id="out-text" rows="12"></textarea>
+  <button id="out-go">Share</button> <button id="out-cancel" class="link">Cancel</button>
+  <p id="out-status" class="small"></p>
+</dialog>
 <dialog id="share" class="panel glass">
   <h2>Send this conversation to the builder?</h2>
   <p class="small">This is exactly what would be sent. The people running this service will read it. Nothing is sent unless you press Send.</p>
@@ -276,6 +284,6 @@
 <script src="config.js" integrity="sha384-cBz7N91PBNh9hS9LliqiLs/cXQQ30Q6UJtsQoX+ykEHTl8M22IJLlD0eUSNmifig"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-8EgBtlVaWzV7z8q72y0pna1etQVr95+P2bPYjEYWozy4hQJurwbrc/G87GQMejI5"></script>
-<script src="app.js" integrity="sha384-QHO33zNWWvgHShmMRV8iuuDgWD0TGKBfYeRiLdkX8XtvMb9pcXTLe7bC33QQJiov"></script>
+<script src="app.js" integrity="sha384-r8Gzik9UGE3peMc/ciKpmzwJp9vbl+chQddusgQaHcMjVfs9zlcudsc/6P8XFL8z"></script>
 </body>
 </html>

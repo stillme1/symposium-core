@@ -28,7 +28,7 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
-  {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
+  {"type": "share_redacted"} (the dialogue with details removed)   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "save"}   a notebook dialogue: add it so far to the notebook (sealed for the host), and carry on
              "say" and "save" are exchanges: their last chunk carries "exchange": 1 outside the encryption, for the
              host to count (accounts); when the host sends "capped": true, both are refused (code "cap")
@@ -403,6 +403,14 @@ def handle_inner(st, m, user_id, stored, side):
         side["training"] = text              # exactly what the page showed; the operator reads it
         return {"ok": True}
     s = st.get("session")
+    if t == "share_redacted":                 # Share with details removed; the page shares it from the device
+        if not (s or st.get("ended")):
+            return {"error": "not started"}
+        try:
+            log = (s or st.get("ended")).share_redacted()
+        except RuntimeError:
+            return {"error": "couldn't remove the details this time; try again"}
+        return {"log": log} if log else {"error": "nothing to share yet"}
     if not s:
         return {"error": "not started"}
     if s.closed and t in ("explain", "summary", "move_on", "insight"):        # "say": the session itself answers that it is closed
@@ -468,7 +476,7 @@ def handle_inner(st, m, user_id, stored, side):
             return out
         if out["saved"]:
             side["history"] = _save_history(st, s, out, ending=True)
-        st["session"], st["training"] = None, out["placeholder"]
+        st["session"], st["training"], st["ended"] = None, out["placeholder"], s   # ended: kept for Share only
         return out
     return {"error": "unknown type"}
 

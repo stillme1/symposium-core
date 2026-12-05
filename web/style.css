@@ -287,6 +287,8 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
 #status { text-align: center; padding-bottom: 20px; min-height: 1.5em; }
 .test-banner { margin: 0; padding: 8px 16px; text-align: center; font: 500 13px/18px var(--sans); color: var(--btn-ink); background: var(--warn); }
 #share pre { max-height: 50vh; overflow: auto; font-size: 14px; }
+#out textarea { width: 100%; max-height: 50vh; font: 14px/1.5 var(--sans); background: var(--s1); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 12px; margin: 8px 0 12px; box-sizing: border-box; }
+#out .seg { display: flex; gap: 16px; margin: 4px 0 8px; }
 
 @media (max-width: 380px) {
   .rules { grid-template-columns: 1fr; }
