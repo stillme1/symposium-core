@@ -11,6 +11,7 @@
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --r: 14px; --r-in: 10px;
+  --col: 640px; --side: 272px;     /* the reading column; the sidebar (signed in) */
 }
 body[data-char="zarathustra"] { --c: #d2462f; --mark: "●"; }
 @media (prefers-color-scheme: light) {
@@ -35,7 +36,7 @@ h3, .label { font: 600 11px/14px var(--sans); letter-spacing: .14em; text-transf
 .error { color: var(--bad); font: 14px var(--sans); margin-top: 8px; }
 
 /* ---------- layout ---------- */
-header, main, footer, #status, .sheet { width: min(640px, 100% - 40px); margin-inline: auto; }
+header, main, footer, #status, .sheet { width: min(var(--col), 100% - 40px); margin-inline: auto; }
 header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; position: sticky; top: 0; z-index: 5; background: var(--bg); }
 header::before { content: ""; position: absolute; inset: 0 -100vw; background: var(--bg); border-bottom: 1px solid var(--line); z-index: -1; }
 h1, .hdr-char { grid-column: 2; font: 600 12px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; color: var(--ink); margin: 0; }
@@ -124,9 +125,6 @@ body.talking .hero, body.talking #foot, body.ending .hero, body.ending #foot { d
 #exp-entries { margin-top: 10px; }
 .entry { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 10px 0; font: 14px var(--sans); color: var(--ink); }
 .entry span { flex: 1; } .entry small { color: var(--muted); font: 12px var(--sans); }
-#hist-list { margin-top: 10px; font: 14px var(--sans); color: var(--ink); }
-.past { border-bottom: 1px solid var(--line); padding: 8px 0; } .past summary { cursor: pointer; }
-.past ol { list-style: none; padding: 0; margin: 8px 0 0; } .past li { padding: 4px 0; white-space: pre-wrap; } .past li.me { color: var(--muted); }
 #foot { padding: 36px 0 24px; text-align: center; font: 13px/20px var(--sans); color: var(--muted); }
 
 /* ---------- the dialogue ---------- */
@@ -159,7 +157,7 @@ body[data-char="zarathustra"] li.socrates { font-weight: 600; }
 #log .acts .insightb::before { content: "◇ "; }
 #log .acts .speak { width: 32px; padding: 0; display: grid; place-items: center; }
 #log .speak.on { color: var(--c); border-color: var(--c); }
-.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px max(20px, calc((100% - 640px) / 2)) calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px max(20px, calc((100% - var(--col)) / 2)) calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .composer { display: flex; gap: 8px; align-items: flex-end; padding: 5px 5px 5px 16px; border: 1px solid var(--line2); border-radius: 26px; background: var(--s1); }
 .composer textarea { margin: 0; height: auto; border: none; background: transparent; padding: 9px 0; resize: none; max-height: 40vh; font: 400 17px/24px var(--serif); }
 #mic, #send { width: 42px; height: 42px; padding: 0; flex: none; display: grid; place-items: center; }
@@ -308,6 +306,70 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
 }
 h1 a { color: inherit; text-decoration: none; }
 #turnstile { margin-top: 14px; min-height: 0; }
-#acct-line { margin: 0 0 8px; }
-#unsaved { margin-bottom: 12px; }
 body.signed .hero { display: none; }
+
+/* ---------- signed in: the app (sidebar of chats, a drawer on a phone; the character menu; settings) ---------- */
+#side, #menu, #pick { display: none; }
+body.signed #side { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; z-index: 30; width: min(var(--side), 86vw);
+  padding: 12px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--s1); border-right: 1px solid var(--line); transform: translateX(-102%); transition: transform .22s ease-out; }
+body.signed.drawer #side { transform: none; }
+#scrim { position: fixed; inset: 0; z-index: 29; background: rgba(8,7,5,.55); }
+.wordmark { font: 600 12px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; color: var(--ink); padding: 10px 8px 16px; }
+#new-chat { height: 40px; font-size: 14px; }
+#chats { flex: 1; overflow-y: auto; margin: 8px -6px 8px; padding: 0 6px; }
+#chats h3 { margin: 18px 0 4px 10px; }
+.chat-item { display: block; width: 100%; height: auto; padding: 8px 10px; border-radius: var(--r-in); text-align: left; background: none; color: var(--body); font: 400 14px/20px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-item::before { content: "○"; margin-right: 9px; color: var(--muted); }
+.chat-item[data-char="zarathustra"]::before { content: "●"; }
+.chat-item:hover { background: var(--s2); opacity: 1; } .chat-item.on { background: var(--s2); color: var(--ink); }
+#unlock-side { height: 40px; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
+.side-foot { border-top: 1px solid var(--line); padding: 8px 4px 0; }
+.side-foot #acct-line { padding: 4px 0 0; }
+.side-foot button.link { font-size: 14px; }
+body:not(.app) #new-chat, body:not(.app) #chats { display: none; }
+body.signed #menu { display: grid; place-items: center; grid-column: 1; justify-self: start; width: 40px; height: 40px; padding: 0; margin-left: -8px; border-radius: 50%; background: none; color: var(--ink); }
+body.app.multi #pick { display: block; grid-column: 2; max-width: 44vw; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--s1); color: var(--ink);
+  font: 600 12px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; text-align: center; text-align-last: center; cursor: pointer; -webkit-appearance: none; appearance: none; }
+body.app.multi #pick:focus-visible { outline: 2px solid var(--c); }
+body.app.multi h1, body.app.multi .hdr-char { display: none !important; }
+.intro { padding: 11vh 0 8px; text-align: center; }
+.intro-name { font: 600 12px/14px var(--sans); letter-spacing: .3em; text-transform: uppercase; color: var(--c); }
+.intro-name::before { content: var(--mark); letter-spacing: 0; margin-right: .6em; }
+.intro-q { margin: 14px auto 0; max-width: 24em; font: 400 23px/31px var(--serif); color: var(--ink); }
+body[data-char="zarathustra"] .intro-q { font-weight: 600; }
+#lock { max-width: 420px; margin: 32px auto 0; text-align: left; }
+#lock .big { margin-top: 14px; } #lock .ghost { margin-top: 10px; } #lock #no-nb { display: block; margin: 8px auto 0; }
+#unsaved { margin-top: 20px; }
+#chat:has(#intro:not([hidden])) .actions { visibility: hidden; }   /* nothing to sum up, share or end yet */
+#settings .sec:first-of-type { margin-top: 4px; }
+.opt { display: flex !important; gap: 10px; align-items: flex-start; margin: 0; cursor: pointer; font: 14px/20px var(--sans); color: var(--body); }
+.opt input { margin-top: 3px; }
+.opt b { display: block; color: var(--ink); font-weight: 600; } .opt > span > span { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+.opt:has(input:disabled) { cursor: default; opacity: .6; }
+#set-nb .row { padding-top: 6px; } #set-nb-note:empty { display: none; }
+#settings .group > button.link, #settings .group > a { width: 100%; padding: 13px 16px; text-align: left; text-decoration: none; color: var(--body); font: 500 14px/20px var(--sans); }
+#settings .group > button.link:hover, #settings .group > a:hover { color: var(--ink); }
+#set-acct { color: var(--ink); font: 14px/20px var(--sans); }
+#older .card { margin-top: 12px; }
+.set-links { margin: 22px 2px 0; } .set-links a { text-decoration: none; }
+
+/* ---------- a wide screen: the sidebar stays, the chat is centred in the rest; the landing in two columns ---------- */
+@media (min-width: 900px) {
+  :root { --col: 720px; }
+  body.signed { padding-left: var(--side); }
+  body.signed #side { transform: none; transition: none; width: var(--side); }
+  body.signed #menu, body.signed #scrim { display: none !important; }
+  body.signed .dock { left: var(--side); padding-inline: max(20px, calc((100vw - var(--side) - var(--col)) / 2)); }
+  body.signed #newmsg { left: calc(50% + var(--side) / 2); }
+  body:not(.talking):not(.ending):not(.signed) header, body:not(.talking):not(.ending):not(.signed) main { width: min(1080px, 100% - 64px); }
+  #setup, #paywall { max-width: var(--col); margin-inline: auto; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "h s" "l s" "c s" "t s"; column-gap: 72px; align-items: start; padding: 88px 0 24px; }
+  .hero .display { grid-area: h; font-size: 46px; line-height: 52px; }
+  .hero .lede { grid-area: l; margin: 20px 0 28px; font-size: 18px; line-height: 28px; max-width: 30em; }
+  .hero .sample { grid-area: s; align-self: center; padding: 22px 24px 26px; }
+  .hero .sample li.socrates { font-size: 21px; line-height: 30px; }
+  .hero .cta { grid-area: c; max-width: 380px; margin-top: 0; } .hero .cta .small { text-align: left; }
+  .hero .trust { grid-area: t; max-width: 420px; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; }
+}

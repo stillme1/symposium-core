@@ -24,6 +24,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from . import channel
+
 VERSION = 3
 INFO = b"symposium-sealed-v3"
 
@@ -42,9 +44,10 @@ def _aad(user_id, salt):
     return f"{VERSION}|{user_id}|".encode() + salt
 
 
-def seal(data, master, user_key, user_id):
-    salt, iv = os.urandom(16), os.urandom(12)
-    ct = _key(master, user_key, salt).encrypt(iv, json.dumps(data, ensure_ascii=False).encode(), _aad(user_id, salt))
+def seal(data, master, user_key, user_id, pad=False):
+    """pad: spaces up to a size bucket (channel.pad; JSON ignores them), so a sealed record's size tells little."""
+    salt, iv, pt = os.urandom(16), os.urandom(12), json.dumps(data, ensure_ascii=False).encode()
+    ct = _key(master, user_key, salt).encrypt(iv, channel.pad(pt) if pad else pt, _aad(user_id, salt))
     return json.dumps({"symposium_sealed": VERSION, "salt": base64.b64encode(salt).decode(),
                        "iv": base64.b64encode(iv).decode(), "ct": base64.b64encode(ct).decode()})
 

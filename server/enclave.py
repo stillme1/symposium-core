@@ -9,12 +9,14 @@ The host can talk to this process only over vsock, in these ops:
              is in the attestation.
   hello      {nonce}  -> signed attestation document binding our public key, and in its user_data
              {"packs": {id: sha256}}: the fingerprint of every private pack in use (engine/pack.py)
-  msg        {sid, n, iv, ct, [pub], [user_id], [stored]}  -> one end-to-end encrypted message.
-             The host attaches `stored`: the user's sealed notebook, which it can't open. `user_id`
+  msg        {sid, n, iv, ct, [pub], [user_id], [stored], [history_index], [history_chat], [history_chats]}
+             -> one end-to-end encrypted message. The host attaches `stored`: the user's sealed notebook, which it
+             can't open, and, when the page asks, the sealed chat history (below). `user_id`
              is derived in the browser from the name and passphrase (web/crypto.js).
              The reply comes back as encrypted chunks, one per line, numbered k = 0, 1, ...; the
              last has "done": true and may carry, OUTSIDE the encryption, `store` (a sealed blob to
-             save), `delete_user` (erase everything for that user), `training` (a text the user
+             save), `history` (a chat's sealed record and the sealed index, to store), `delete_history` (erase
+             the stored history), `delete_user` (erase everything for that user), `training` (a text the user
              chose to give for training, exactly as they saw it: the operator reads it) or `shared` (a
              conversation the user chose to send to the builder, in test mode: the operator reads it).
              Every encrypted record is padded to a fixed size bucket (channel.pad), so its length tells little.
@@ -41,6 +43,12 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
   {"type": "experience_delete_all", "user_key": b64}
+  Chat history (signed in; see "chat history" below): start may carry "history": "host"|"device" (where this
+  dialogue's sealed record and index go) and "continue": <chat id> (a past chat seeds the dialogue: its record comes
+  from the host as history_chat, or from the page as "chat_blob"). In device mode the page sends its sealed "index"
+  with say, move_on, save and end, and gets {"history_put": {chat, blob, index}} back to keep.
+  {"type": "history_list", "user_key": b64, ["index": blob]}   the chats, newest first
+  {"type": "history_get", "user_key": b64, "chats": [id], ["blobs": {id: blob}]}   their logs (Download as text)
 Nothing is logged and nothing is written to disk. Sessions live in memory and expire.
 
   python -m server.enclave                 (in the enclave image)
@@ -214,72 +222,112 @@ def _latest_notebook(st, stored):
 
 
 # ---------------------------------------------------------------- chat history
-# One sealed copy per notebook (so per user and character), sealed like the notebook (master key + the user's key),
-# holding the visible conversation of each dialogue. It is replaced after each Save or End. Where it's kept is a
-# setting inside the sealed notebook: "host" (the host stores it at history/<notebook id>.json, the default) or
-# "device" (the page downloads a sealed file of each dialogue at End; the host keeps nothing).
+# One sealed record per chat, and a sealed index of them (title, dates), per notebook id (so per user and character),
+# sealed like the notebook (master key + the user's key) and padded to size buckets. Both are written after every
+# exchange that changes the chat (HISTORY_OPS), so a chat is in the list as soon as it starts and survives a closed
+# tab. Where they're kept, the page says at start (the person's setting, kept in the sealed notebook): "host" (the
+# host stores history/<notebook id>/<chat id>.json and .../index.json; it sends the current index with each message
+# the page marks, and a chat's record when the page continues it) or "device" (the page sends its own sealed index
+# inside the encryption and keeps what comes back in the browser; the host keeps nothing). Without a mode (no
+# accounts, or no notebook), nothing is kept.
 HISTORY_MODES = ("host", "device")
-HISTORY_MAX = 1_000_000          # characters of the copy: the oldest dialogues go first, so it always fits a request
+HISTORY_OPS = ("say", "move_on", "save", "end")
+CHAT_ID = re.compile(r"^[0-9a-f]{16}$")
 
 
-def _hist_id(user_id):
-    return "history|" + user_id
+def _hist_id(user_id, part):
+    return f"history|{user_id}|{part}"
 
 
-def _history_mode(user):
-    return (user or {}).get("settings", {}).get("history", "host")
+def _title(text):
+    line = re.sub(r"[*#_`]+", "", (text or "").strip().split("\n")[0]).strip()
+    return line if len(line) <= 60 else line[:57].rsplit(" ", 1)[0] + "…"
 
 
-def _history_view(m, user_id, user_key, data, stored_history):
-    """The dialogues, newest first: from the files the person chose (device), else from the host's copy."""
-    files = m.get("files")
-    blobs = [str(f) for f in files[:50]] if isinstance(files, list) else [stored_history] if stored_history else []
+def _open_index(blob, user_key, user_id, cid):
+    """The chats in a sealed index ([] for none). VaultError if it isn't this notebook's."""
+    if not blob:
+        return []
+    h = vault.open_(blob, STATE["master"], user_key, _hist_id(user_id, "index"))
+    if h.get("character") != cid:
+        raise vault.VaultError("that history belongs to another notebook")
+    return h.get("chats", [])
+
+
+def _open_chat(blob, user_key, user_id, cid, chat):
+    if not blob or not CHAT_ID.match(chat or ""):
+        raise vault.VaultError("that chat wasn't found")
+    rec = vault.open_(blob, STATE["master"], user_key, _hist_id(user_id, chat))
+    if rec.get("character") != cid:
+        raise vault.VaultError("that chat belongs to another notebook")
+    return rec
+
+
+def _history_op(st, m, user_id):
+    """history_list: the chats, newest first. history_get: some chats' logs (Download as text). The key opens them,
+    or nothing: a wrong key is another notebook id, with no history."""
+    ch = _char(m.get("character"))
+    if not ch:
+        return UNKNOWN
+    if len(user_id) != 64:
+        return {"error": "missing user id"}
+    key, device = _b64d(m.get("user_key")), "index" in m
+    if m.get("type") == "history_list":
+        chats = _open_index(m.get("index") if device else st.get("hist_index"), key, user_id, ch[0])
+        return {"chats": sorted(chats[::-1], key=lambda c: c.get("updated") or 0, reverse=True)}   # the index ends with the latest
+    blobs = m.get("blobs") if isinstance(m.get("blobs"), dict) else st.get("hist_chats") or {}
     out = []
-    for b in blobs:
-        h = vault.open_(b, STATE["master"], user_key, _hist_id(user_id))
-        if h.get("character") != data.get("character"):
-            raise vault.VaultError("that history belongs to another notebook")
-        out += h.get("sessions", [])
-    return sorted(out, key=lambda x: (x.get("date") or "", x.get("started") or 0), reverse=True)
+    for chat in [str(c) for c in (m.get("chats") or [])[:50]]:
+        rec = _open_chat(blobs.get(chat), key, user_id, ch[0], chat)
+        out.append({"id": chat, "title": rec.get("title"), "date": rec.get("date"), "log": rec.get("log", [])})
+    return {"chats": out}
 
 
-def _save_history(st, s, out, ending):
-    """Adds this dialogue (as the person saw it) to the history; never blocks the notebook's save."""
-    log = [["me" if who == "User" else "ai", text] for _, who, text in s.convo]
-    if not log or not st.get("user_key"):
-        return None
-    if not st.get("hid"):
-        st["hid"] = secrets.token_hex(8)
-    rec = {"id": st["hid"], "date": st.get("today"), "started": st.setdefault("started", int(time.time())), "log": log}
-    key, hid = st["user_key"], _hist_id(st["user_id"])
-    if _history_mode(s.user) == "device":
-        if ending:
-            out["history_file"] = vault.seal({"character": st["character"], "sessions": [rec]}, STATE["master"], key, hid)
-        return None
-    if not st.get("history_asked"):          # the host didn't send its copy: replacing it would lose the rest
-        out["history_error"] = "the stored history wasn't sent"
-        return None
-    sessions = []
+def _put_history(st, m, final, side):
+    """After an exchange: this chat's record and the index, sealed; to the host (side) or to the page (final)."""
+    mode, s = st.get("history"), st.get("session") or st.get("ended")
+    if mode not in HISTORY_MODES or not s or not st.get("user_key") or not any(w == "User" for _, w, _ in s.convo):
+        return
+    old = m.get("index") if mode == "device" else st.get("hist_index")
+    if old is None:                          # the host didn't send the index: replacing it would lose the rest
+        final["history_error"] = "the stored history wasn't sent"
+        return
+    uid, key, chat, cid = st["user_id"], st["user_key"], st["hid"], st["character"]
     try:
-        if st.get("history_stored"):
-            h = vault.open_(st["history_stored"], STATE["master"], key, hid)
-            sessions = [x for x in h.get("sessions", []) if x.get("id") != rec["id"]]
-    except vault.VaultError as e:            # never overwrite a copy that couldn't be read
-        out["history_error"] = str(e)
-        return None
-    sessions.append(rec)
-    while len(sessions) > 1 and len(json.dumps(sessions, ensure_ascii=False)) > HISTORY_MAX:
-        sessions.pop(0)
-    return {"user_id": st["user_id"],
-            "blob": vault.seal({"character": st["character"], "sessions": sessions}, STATE["master"], key, hid)}
+        chats = _open_index(old, key, uid, cid)
+    except vault.VaultError as e:            # never overwrite an index that couldn't be read
+        final["history_error"] = str(e)
+        return
+    prev = next((c for c in chats if c.get("id") == chat), {})
+    log = [["me" if who == "User" else "ai", text] for _, who, text in s.convo]
+    entry = {"id": chat, "title": st.get("title") or prev.get("title") or _title(next(t for w, t in log if w == "me")),
+             "date": prev.get("date") or st.get("today"), "started": st.get("started"), "updated": int(time.time()),
+             "n": sum(w == "me" for w, _ in log)}
+    rec = {"chat": chat,
+           "blob": vault.seal({"character": cid, "title": entry["title"], "date": entry["date"], "log": log},
+                              STATE["master"], key, _hist_id(uid, chat), pad=True),
+           "index": vault.seal({"character": cid, "chats": [c for c in chats if c.get("id") != chat] + [entry]},
+                               STATE["master"], key, _hist_id(uid, "index"), pad=True)}
+    if mode == "device":
+        final["history_put"] = rec
+    else:
+        side["history"] = {"user_id": uid, **rec}
 
 
-def _experience_op(m, user_id, stored, side, history=None):
+def _experience_op(st, m, user_id, stored, side):
     from engine import experience as X
     t = m.get("type")
     ch = _char(m.get("character"))
     if not ch:
         return UNKNOWN
+    if t in ("experience_delete_all", "experience_settings") and not stored:
+        # no notebook yet, but maybe chats kept before its first save: the key that opens their index may erase them
+        _open_index(m.get("index") if "index" in m else st.get("hist_index"), _b64d(m.get("user_key")), user_id, ch[0])
+        if t == "experience_delete_all":
+            side["delete_user"] = user_id
+        elif m.get("history") == "device":
+            side["delete_history"] = user_id
+        return {"ok": True}
     data, user_key = _open_user(m, user_id, stored, ch[0])
     exp = data.setdefault("experience", {})
     if t == "experience_view":
@@ -301,8 +349,6 @@ def _experience_op(m, user_id, stored, side, history=None):
                 side["delete_history"] = user_id   # device-only: the host keeps no copy from now on
         side["store"] = _seal(user_id, user_key, data)
         return {"ok": True}
-    if t == "experience_history":
-        return {"sessions": _history_view(m, user_id, user_key, data, history)}
     if t == "experience_delete_all":
         side["delete_user"] = user_id          # the key opened it, so it's theirs to erase (its history with it)
         return {"ok": True}
@@ -335,9 +381,9 @@ def _shareable(st):
 
 def handle_inner(st, m, user_id, stored, side):
     t = m.get("type")
-    if t and t.startswith("experience_"):
+    if t and t.startswith(("experience_", "history_")):
         try:
-            return _experience_op(m, user_id, stored, side, st.get("history_stored"))
+            return (_history_op(st, m, user_id) if t.startswith("history_") else _experience_op(st, m, user_id, stored, side))
         except vault.VaultError as e:
             return _err(e)
     if t == "start":
@@ -366,10 +412,30 @@ def handle_inner(st, m, user_id, stored, side):
             except vault.VaultError as e:
                 return _err(e)
             st["user_id"] = user_id
-        st["session"], st["character"] = engine.Session(char["pack"], user), cid
+            st["history"] = m.get("history") if m.get("history") in HISTORY_MODES else None
+        s = engine.Session(char["pack"], user)
         st["today"], st["test"] = m.get("today"), m.get("test") is True
         st["hid"], st["started"] = secrets.token_hex(8), int(time.time())
-        return {"reply": st["session"].open(), "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
+        if m.get("continue"):                 # a past chat, continued: its sealed record seeds the dialogue
+            if not user:
+                return {"error": "only a notebook's chats can be continued"}
+            try:
+                rec = _open_chat(m.get("chat_blob") if "chat_blob" in m else st.get("hist_chat"), st["user_key"],
+                                 user_id, cid, str(m["continue"]))
+                log = rec.get("log") or []
+                if not log or log[0][0] != "ai" or len(log) % 2 == 0 or any(
+                        (a[0], b[0]) != ("me", "ai") for a, b in zip(log[1::2], log[2::2])):
+                    raise vault.VaultError("that chat couldn't be continued")
+            except (vault.VaultError, TypeError, IndexError, AttributeError) as e:
+                return _err(e)
+            s.load(log[0][1], [[a[1], b[1]] for a, b in zip(log[1::2], log[2::2])])
+            s.saved_upto = [len(s.exchanges()), 0]   # the notebook already has what was said before
+            st["hid"], st["title"], st["session"], st["character"] = str(m["continue"]), rec.get("title"), s, cid
+            return {"reply": None, "log": log, "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"),
+                    "insight": s.pack.has("insight"), "voice": voice.available(), "speak": tts.available(),
+                    "character": cid, "chat": st["hid"]}
+        st["session"], st["character"] = s, cid
+        return {"reply": s.open(), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
     if t == "resume":
         if st.get("session"):
@@ -390,6 +456,7 @@ def handle_inner(st, m, user_id, stored, side):
             return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
         st["session"], st["today"], st["character"], st["test"] = s, state.get("today"), cid, state.get("test") is True
         st["created"], st["hid"], st["started"] = state.get("created"), state.get("hid"), state.get("started")
+        st["history"], st["title"] = state.get("history"), state.get("title")
         if s.user:
             st["user_id"], st["user_key"] = user_id, user_key
         # the visible conversation only (what the person was shown), so a reloaded page can show it again
@@ -461,8 +528,6 @@ def handle_inner(st, m, user_id, stored, side):
         out = {"saved": False}
         if not _save_notebook(st, s, stored, side, out):
             out["retry"] = True
-        elif out["saved"]:
-            side["history"] = _save_history(st, s, out, ending=False)
         return out
     if t == "end":
         out = {"page": None, "placeholder": None, "saved": False}
@@ -474,8 +539,8 @@ def handle_inner(st, m, user_id, stored, side):
         if s.user and not _save_notebook(st, s, stored, side, out):
             out["retry"] = True             # the dialogue stays open: "end" can be sent again
             return out
-        if out["saved"]:
-            side["history"] = _save_history(st, s, out, ending=True)
+        if out["page"]:
+            st["title"] = _title(out["page"])     # the chat's title from now on: the first line of where it ended
         st["session"], st["training"], st["ended"] = None, out["placeholder"], s   # ended: kept for Share only
         return out
     return {"error": "unknown type"}
@@ -536,7 +601,7 @@ def _resume_blob(st):
     if not ch:                                    # the character was taken off since this dialogue started
         return None
     return resume.seal({"session": s.snapshot(), "today": st.get("today"), "created": st.get("created"),
-                        "hid": st.get("hid"), "started": st.get("started"), "test": st.get("test", False)}, STATE["master"], ch[1]["sha"], user_key,
+                        "hid": st.get("hid"), "started": st.get("started"), "history": st.get("history"), "title": st.get("title"), "test": st.get("test", False)}, STATE["master"], ch[1]["sha"], user_key,
                        st.get("user_id") if user_key else None, character=ch[0])
 
 
@@ -596,8 +661,10 @@ def msg(req):
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")
         st["capped"] = req.get("capped") is True
-        # the host's copy of the history, sent only when the page asks (Save, End, viewing it); "" when there is none
-        st["history_stored"], st["history_asked"] = req.get("history"), "history" in req
+        # the host's sealed history, sent only when the page asks: the index ("" for none), a chat it continues, or
+        # chats it reads (history_get)
+        st["hist_index"], st["hist_chat"], st["hist_chats"] = (req.get("history_index"), req.get("history_chat"),
+                                                              req.get("history_chats"))
         try:
             out = handle_inner(st, inner, user_id, req.get("stored"), side)
             if isinstance(out, dict):
@@ -613,7 +680,9 @@ def msg(req):
             final["resume"] = _resume_blob(st)
         if inner.get("type") in COUNTED and "error" not in final:
             side["exchange"] = 1
-        st["seen"], st["history_stored"] = time.time(), None
+        if inner.get("type") in HISTORY_OPS and "error" not in final and not final.get("retry"):
+            _put_history(st, inner, final, side)
+        st["seen"], st["hist_index"], st["hist_chat"], st["hist_chats"] = time.time(), None, None, None
         side = {k: v for k, v in side.items() if v is not None}
         last = {**seal(k, {**final, "done": True}), **side}
         if inner.get("close") and not st.get("session"):     # a one-off request: its channel ends with it

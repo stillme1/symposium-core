@@ -30,15 +30,16 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
     // Sends one message; calls onDelta(text) as the reply streams in, and onRecord(record) for any other record before
     // the last (a spoken reply's audio); resolves with the final chunk.
     // Chunks are numbered inside the encryption, so the host can't reorder, drop or cut them.
+    // obj._host, if any, goes outside the encryption: what the host should attach (its sealed chat history: the index,
+    // a chat to continue, chats to read); everything else is encrypted.
     async send(obj, onDelta = () => {}, onRecord = null) {
+      const { _host, ...inner } = obj;
       const m = n++, iv = rand(12);
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(`${sid}|c2s|${m}|0`) },
-        key, pad(enc.encode(JSON.stringify(obj)))));
+        key, pad(enc.encode(JSON.stringify(inner)))));
       const body = { sid, n: m, iv: b64(iv), ct: b64(ct) };
       if (m === 0) body.pub = b64(pub);
-      if (userId) body.user_id = userId;           // lets the host fetch the user's sealed experience
-      // ...and, for a Save, an End or viewing past chats, its sealed chat history (replacing it needs the old copy)
-      if (userId && ["save", "end", "experience_history"].includes(obj.type)) body.history = true;
+      if (userId) Object.assign(body, _host, { user_id: userId });   // lets the host fetch the user's sealed notebook
       // A network failure is named here, so the page never mistakes a bug (any other TypeError) for a restart.
       let r;
       try { r = await fetch(apiBase + "/api/msg", { method: "POST", headers: { "Content-Type": "application/json", ...auth() }, body: JSON.stringify(body) }); }

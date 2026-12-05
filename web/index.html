@@ -13,12 +13,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-pLxKYseWg2Q4vKvgFvyiAwU28z7lVB6OEDaFpI19rim8xX05DpDkYD5xyzp+wXKj" rel="stylesheet">
+<link href="style.css" integrity="sha384-bstUiSfWuiMrHk4ufPyvhGk+oBx4Qo5aT7nJWFELnniwZehLYUdbnr/f6cZ/W0yc" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
+<aside id="side" aria-label="Your chats">
+  <div class="side-top"><p class="wordmark">Ayigora</p><button id="new-chat" class="ghost wide">New chat</button></div>
+  <nav id="chats" aria-label="Past chats"></nav>
+  <button id="unlock-side" class="ghost wide" hidden><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg> Unlock your chats</button>
+  <div class="side-foot"><p id="acct-line" class="small" hidden></p><button id="open-settings" class="link">Settings</button></div>
+</aside>
+<div id="scrim" hidden></div>
 <header>
+  <button id="menu" class="icon" aria-label="Your chats"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h9"/></svg></button>
   <h1>Ayigora</h1>
+  <select id="pick" aria-label="Who questions you"></select>
   <p id="hdr-char" class="hdr-char" aria-hidden="true"><span class="cname">Midwife</span></p>
   <button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text">Checking…</span></button>
 </header>
@@ -54,7 +63,7 @@
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you speak instead of typing; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
     <li><strong>Your notebook's lock.</strong> Signed in, it's your passkey: the key comes from it, in your browser, after you unlock it, and is never sent to us, so there's nothing for us to guess. If you delete the passkey, the notebook can't be opened again. Where a browser can't use a passkey this way, or for a notebook made before accounts, it's a passphrase: the operators keep the sealed file and could try to guess it offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
-    <li><strong>Chat history</strong> (signed in, with a notebook): the conversation as you saw it, one sealed copy per character, replaced each time you Save or End, with the same lock as your notebook. By default we store it; or choose "only on this device", and you get a sealed file at the end of each chat and we keep none. A replaced copy lingers in our storage for up to 7 days, still sealed.</li>
+    <li><strong>Chat history</strong> (signed in, with a notebook): each chat as you saw it, sealed on its own with the same lock as your notebook, and updated as you talk, so you can reopen and continue it. By default we store it; or choose "only on this device" in Settings, and it's kept sealed in this browser and we keep none. A replaced copy lingers in our storage for up to 7 days, still sealed.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you speak instead of typing, your browser sends your audio straight to Deepgram, which also sees your IP address; we opt out of Deepgram's model-improvement program. Replies read aloud are made by Amazon Polly, from inside AWS: the enclave sends the reply's text to Polly and the audio comes back to you encrypted, so no other company hears them.</li>
     <li><strong>What the operators do see:</strong> your IP address, when you connect, roughly how large your messages are (they're padded to fixed sizes), and which IP opens which notebook id. The id doesn't reveal your name; but if you use your notebook, they can tell the same notebook comes back, and from where.</li>
@@ -83,7 +92,7 @@
 <li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
 <li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
 <li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
-<li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": one copy per character, replaced each time you Save or End, locked with your passkey (or passphrase), so we can't open it. You read it under Past chats. Earlier copies are erased within 7 days, and deleting your notebook erases it. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
+<li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": each chat sealed on its own and updated as you talk, locked with your passkey (or passphrase), so we can't open it. You see your chats in the list beside the conversation. Replaced copies are erased within 7 days, and deleting your notebook erases them. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
 <p>We don't sell your data, show ads or use trackers.</p>
@@ -135,6 +144,26 @@
   <p class="isnot"><b>This is not</b> therapy, advice, or help in a crisis.</p></div>
 </section>
 
+<section id="settings" class="sheet" hidden>
+  <div class="shead"><h2>Settings</h2><button data-close="settings" class="link">Close</button></div>
+  <div class="sec"><h3>Chat history</h3>
+    <div class="group">
+      <label class="opt"><input type="radio" name="hist-mode" value="host" checked><span><b>Kept by us, sealed</b><span>Opens on any of your devices with your passkey. We can't read it.</span></span></label>
+      <label class="opt"><input type="radio" name="hist-mode" value="device"><span><b>Only on this device</b><span>Kept sealed in this browser, and we keep nothing. It then exists only here: clearing this browser's data, or losing this device, loses it.</span></span></label>
+    </div></div>
+  <div class="sec"><h3>Your notebook with <span class="cname">Midwife</span></h3><div id="set-nb" class="card"><p id="set-nb-note" class="small"></p></div></div>
+  <div class="sec"><h3>Account</h3>
+    <div class="group">
+      <p id="set-acct"></p>
+      <a id="portal" href="#" target="_blank" rel="noopener" hidden>Manage subscription</a>
+      <button id="hist-export" class="link" hidden>Download my chats as text</button>
+      <button id="pk-older" class="link">Open an older notebook</button>
+      <button id="signout" class="link">Sign out</button>
+    </div>
+    <div id="older"></div></div>
+  <p class="small set-links"><a href="#" data-open="proof">Who can read this?</a> · <a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a></p>
+</section>
+
 <main>
   <section id="hero" class="hero">
     <h2 class="display">Say what you think.<br>Someone will ask you why.</h2>
@@ -155,7 +184,6 @@
   </section>
 
   <section id="setup" hidden>
-    <p id="acct-line" class="small" hidden></p>
     <h2>Who should question you?</h2>
     <div id="who" class="who" role="radiogroup" aria-label="Who to talk with"></div>
     <div class="sec"><h3>Two rules</h3>
@@ -164,19 +192,6 @@
       <div class="rule"><b>Don't lie.</b><span>It only works on what you actually think.</span></div>
     </div></div>
     <div class="sec"><h3>A notebook, so <span class="cname">Midwife</span> remembers you</h3>
-    <div id="pk-box" class="card form" hidden>
-      <p class="small">It's how <span class="cname">Midwife</span> remembers you: written from your conversation when you Save or End, and locked with your passkey, so we can't read it.</p>
-      <button id="pk-go" class="big">Unlock with your passkey</button>
-      <button id="pk-new" class="ghost">Set up your passkey</button>
-      <p class="small">Lose the passkey and the notebook and chat history are gone; we can't open them either. A passkey synced by your phone or password manager survives a lost device.</p>
-      <div id="pk-pass" hidden>
-        <label>Passphrase <input id="pk-pass-in" type="password" autocomplete="current-password" minlength="12"></label>
-        <p class="small">This browser can't lock it with a passkey, so a passphrase does. It can't be recovered: use a long one you use nowhere else.</p>
-        <button id="pk-pass-go" class="big">Continue</button>
-      </div>
-      <p id="pk-error" class="error"></p>
-      <button id="pk-older" class="link">Open an older notebook</button>
-    </div>
     <div id="exp-form" class="card form">
       <label>Your name <input id="exp-name" autocomplete="username" maxlength="80"></label>
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
@@ -188,30 +203,43 @@
     <div id="no-memory-box"><p class="or">or</p>
     <button id="no-memory" class="ghost wide">Begin without a notebook</button>
     <p class="small center">Nothing is remembered.</p></div>
-    <div id="unsaved" class="card form" hidden>
-      <p><b>Save your last chat?</b> It closed before it was saved to your notebook.</p>
-      <div class="row"><button id="unsaved-save">Save it</button><button id="unsaved-drop" class="link">Discard</button></div>
-      <p id="unsaved-status" class="small"></p>
-    </div>
     <div id="exp-ready" class="card form" hidden>
+      <div id="nb-tools">
       <div class="row">
         <button id="exp-view" class="link">See my notebook</button>
         <label class="inline switch"><input type="checkbox" id="exp-share" checked><span></span> Let the AI read who I am</label>
         <button id="exp-delete-all" class="link danger">Delete everything</button>
       </div>
       <div id="exp-entries" hidden></div>
-      <div id="hist" class="row" hidden>
-        <button id="hist-view" class="link">Past chats</button>
-        <label class="inline">History <select id="hist-mode"><option value="host">kept by us, sealed</option><option value="device">only on this device</option></select></label>
-        <input id="hist-files" type="file" multiple accept=".chat" hidden>
       </div>
-      <div id="hist-list" hidden></div>
       <button id="start" class="big">Begin</button>
     </div>
   </div>
   </section>
 
   <section id="chat" hidden>
+    <div id="intro" class="intro" hidden>
+      <p class="intro-name"><span class="cname">Midwife</span></p>
+      <p id="intro-q" class="intro-q"></p>
+      <div id="lock" class="card form" hidden>
+        <p id="lock-text" class="small">Your notebook and chats lock with a passkey, so we can't read them. It's how <span class="cname">Midwife</span> remembers you.</p>
+        <button id="pk-new" class="big">Set up your passkey</button>
+        <button id="pk-go" class="ghost wide">Use the passkey I have</button>
+        <div id="pk-pass" hidden>
+          <label>Passphrase <input id="pk-pass-in" type="password" autocomplete="current-password" minlength="12"></label>
+          <p class="small">This browser can't lock it with a passkey, so a passphrase does. It can't be recovered: use a long one you use nowhere else.</p>
+          <button id="pk-pass-go" class="big">Continue</button>
+        </div>
+        <p id="pk-lost" class="small">Lose the passkey and the notebook and chat history are gone; we can't open them either. A passkey synced by your phone or password manager survives a lost device.</p>
+        <p id="pk-error" class="error"></p>
+        <button id="no-nb" class="link">Talk without a notebook</button>
+      </div>
+    </div>
+    <div id="unsaved" class="card form" hidden>
+      <p><b>Save your last chat?</b> It closed before it was saved to your notebook.</p>
+      <div class="row"><button id="unsaved-save">Save it</button><button id="unsaved-drop" class="link">Discard</button></div>
+      <p id="unsaved-status" class="small"></p>
+    </div>
     <ol id="log" aria-live="polite"></ol>
     <button id="newmsg" type="button" hidden>New message ↓</button>
     <div class="dock">
@@ -244,7 +272,7 @@
   </section>
 </main>
 <footer id="foot">
-  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a><span id="acct" hidden> · <a id="portal" href="#" target="_blank" rel="noopener" hidden>Manage subscription · </a><button id="signout" class="link">Sign out</button></span></p>
+  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a></p>
 </footer>
 <dialog id="insight-sheet" class="bsheet">
   <div class="grab" aria-hidden="true"></div>
@@ -283,7 +311,7 @@
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
 <script src="config.js" integrity="sha384-cBz7N91PBNh9hS9LliqiLs/cXQQ30Q6UJtsQoX+ykEHTl8M22IJLlD0eUSNmifig"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-8EgBtlVaWzV7z8q72y0pna1etQVr95+P2bPYjEYWozy4hQJurwbrc/G87GQMejI5"></script>
-<script src="app.js" integrity="sha384-r8Gzik9UGE3peMc/ciKpmzwJp9vbl+chQddusgQaHcMjVfs9zlcudsc/6P8XFL8z"></script>
+<script src="crypto.js" integrity="sha384-ZytEAfkkuR5eLnnSYo0pJkm660iKViog0MSRd4tjlxWH9QzIaDwMNEt/AHrUreHA"></script>
+<script src="app.js" integrity="sha384-J50guUBfvQLJvlVkSchnxQwt0HUBcEOOHmCeJfe4hd0LYVzd4KCLQE41P2wakyMo"></script>
 </body>
 </html>
