@@ -29,5 +29,10 @@ window.MIDWIFE_CONFIG = {
     { pcr0: "a9c7ad0dfc8b65f0f86ebe08492c32c57b07225757353c2f8dad1beceda17bb2295a363ec904f9c55a9f14e4cf6d1637", commit: "0da6532f65309e689366cf2fe8f6ee6d0d0b27df" },
     { pcr0: "d82cd5ff2361d7d251175c5f4149b4b8e33f07abb92041bbf2d790dcabcb8e50d8749bc84806e66efdc8da432b62007b", commit: "5906528889315f4f34c1278942fc416dc5e38795" },
   ],
+  // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
+  accounts: false,
+  portal: "",            // Dodo's static customer-portal link (…customer.dodopayments.com/login/<business id>)
+  checkout: "https://test.checkout.dodopayments.com/buy/pdt_0NtP3VVa9HLcj6ulLKjgv?quantity=1",          // the Dodo Payments checkout link for $7.99 a month ("" = subscribe by writing to support)
+  turnstileSiteKey: "0x4AAAAAAGgqg32j1HRd7Pxu", // Cloudflare Turnstile on signin.html ("" = no robot check)
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };

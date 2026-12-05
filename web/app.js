@@ -19,7 +19,7 @@ let enclaveKey = null, channel = null;
 // The user's notebook (diary + relationship) is sealed: only the enclave can open it, with a key derived here from
 // their name and passphrase. The host stores it under an id derived, separately, from the same two.
 let me = null;            // { userId, key, create }: userId is this character's notebook id (crypto.js)
-let idCache = null;       // { name, pass, base, key }: the slow derivation, kept so switching character is quick
+let idCache = null;       // { kind, name?, pass?, base, key }: kept in memory only, so switching character is quick
 let unfound = null;       // the same, for a name + passphrase with no notebook, until the user chooses to create it
 let nbMode = "open";      // a new name and passphrase are offered a fresh start
 let pageText = null, training = null;
@@ -68,7 +68,8 @@ async function verify() {
       } else dd.textContent = v;
       $("proof-details").append(dt, dd);
     }
-    if (!(await resumeSaved())) show("setup");
+    if (ACC) await signIn();                // before resuming: messages need the session
+    if (!(await resumeSaved())) await landing();
   } catch (e) {
     if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "Asleep"; status("");
       verdict("warn", "Asleep", "The server may still be starting. Try again in a minute."); show("retry"); show("proof"); return; }
@@ -117,6 +118,107 @@ function packFingerprints(userData) {
   } catch (e) { return [["instructions", "not reported"]]; }
 }
 
+// ---------------------------------------------------------------- accounts (config.js accounts: true)
+// Sign-in is by an emailed one-time link (signin.html asks for it); the link opens this page at #signin=<token>,
+// traded here for a session the page keeps and sends with every message. Signed in, the notebook (and its chat
+// history) opens with a passkey (crypto.js: its PRF makes the key in the browser), or a passphrase where the browser
+// can't; the account never sees the key. The older name + passphrase form stays, for notebooks made before.
+const ACC = C.accounts === true;
+const SESSION = "ayigora-session", UNSAVED = "ayigora-unsaved";
+let account = null, unsaved = false;          // unsaved: a notebook dialogue has turns its notebook doesn't have yet
+const local = (k, v) => {                     // localStorage, quietly absent when storage is off
+  try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+  catch (e) { /* storage off */ }
+  return null;
+};
+function device() {                           // a random id for this browser: one free week per device, roughly
+  let d = local("ayigora-device");
+  if (!d) { d = Attest.hex(MCrypto.rand(16)); local("ayigora-device", d); }
+  return d;
+}
+async function accountCall(path, body = {}) {
+  const r = await fetch(C.apiBase + path, { method: "POST", headers: { "Content-Type": "application/json",
+    ...(MCrypto.session ? { Authorization: "Bearer " + MCrypto.session } : {}) }, body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(out.error || `the server answered ${r.status}`), { code: `http_${r.status}` });
+  return out;
+}
+async function signIn() {                     // true if signed in (a link just used, or a session kept from before)
+  const m = location.hash.match(/^#signin=([\w-]+)$/);
+  if (m) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try { const r = await accountCall("/api/session", { signin: m[1], device: device() }); local(SESSION, r.session); account = r.account; }
+    catch (e) { status(`Couldn't sign you in: ${e.message}`); }
+  }
+  MCrypto.session = local(SESSION);
+  if (!MCrypto.session) return false;
+  if (!account) {
+    try { account = (await accountCall("/api/session")).account; }
+    catch (e) { if (e.code === "http_401") { signedOut(); return false; } }
+  }
+  return true;
+}
+function signedOut() { local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed"); show("acct", false); }
+function accountLine() {
+  if (!account) return;
+  const a = account, left = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left · `;
+  $("acct-line").textContent = `${left}${a.used} of ${a.cap} exchanges this week`; show("acct-line");
+  if (a.subscribed && C.portal) { $("portal").href = C.portal; show("portal"); }   // Dodo's portal: sign in by email
+}
+// After the proof: without accounts, straight to choosing; with them, the landing until signed in.
+async function landing() {
+  if (!ACC) { show("setup"); return; }
+  if (!(await signIn())) { $("choose").textContent = "Start your free week"; return; }
+  document.body.classList.add("signed"); show("acct");
+  if (account && account.state === "paywall") { payBox(); show("paywall"); return; }
+  accountLine(); show("setup"); nbForm();
+  if (!(await MCrypto.prfMaybe())) pkFallback();
+}
+function paywalled() { stopTalk(); show("chat", false); document.body.classList.remove("talking"); document.body.classList.add("signed"); payBox(); show("paywall"); }
+function payBox() {                       // the checkout carries the account id back to us in its webhook
+  const url = C.checkout;
+  show("pay-soon", !url); show("pay-box", !!url);
+  if (url && account) $("pay").href = `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`;
+}
+$("pay-check").onclick = async () => {
+  try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
+  if (account.state === "ok") { show("paywall", false); landing(); } else $("pay-check").textContent = "Not yet: give it a minute";
+};
+// A notebook dialogue's sealed copy is also kept in this browser while it has unsaved turns, so a closed tab can be
+// saved on the next visit (it opens only with the notebook's key, from the name and passphrase).
+function keepUnsaved() {
+  if (!ACC || !memoryChat || !me) return;
+  if (unsaved && saved) local(UNSAVED, JSON.stringify({ blob: saved, userId: me.userId, character: char.id }));
+  else local(UNSAVED, null);
+}
+async function saveChat() {
+  $("save-chat").disabled = true;
+  try {
+    const r = await talk({ type: "save" }); keep(r);
+    if (r.retry) notice(`Not saved (${r.experience_error}). Nothing is lost: try again in a moment.`);
+    else { unsaved = false; keepUnsaved(); notice("Saved to your notebook, sealed."); }
+  } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "http_402") paywalled(); }
+  $("save-chat").disabled = false;
+}
+const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days). You can still End to save this dialogue.";
+function offerUnsaved() {
+  let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
+  show("unsaved", !!(ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id));
+  $("unsaved-status").textContent = "";
+}
+async function saveUnsaved() {
+  const u = JSON.parse(local(UNSAVED));
+  $("unsaved-save").disabled = true; $("unsaved-status").textContent = "Saving…";
+  try {
+    const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
+    await ch.send({ type: "resume", blob: u.blob, user_key: MCrypto.b64(me.key) });
+    const r = await ch.send({ type: "save" });
+    if (r.retry) throw new Error(r.experience_error);
+    local(UNSAVED, null); $("unsaved-status").textContent = "Saved to your notebook."; setTimeout(() => show("unsaved", false), 1500);
+  } catch (e) { $("unsaved-status").textContent = e.code === "cap" ? CAP_NOTE : `Not saved (${e.message}).`; }
+  $("unsaved-save").disabled = false;
+}
+
 // ---------------------------------------------------------------- the character
 function pickChar(id) {
   char = CHARS.find((c) => c.id === id) || CHARS[0]; NAME = char.name;
@@ -132,7 +234,7 @@ function buildChooser() {
     r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
     r.onchange = () => {                     // another character keeps another notebook: open it again
       pickChar(c.id);
-      if (me) { me = null; unfound = null; show("exp-ready", false); show("exp-form"); show("no-memory-box"); $("exp-error").textContent = ""; }
+      if (me) { me = null; unfound = null; show("exp-ready", false); nbForm(); show("no-memory-box"); $("exp-error").textContent = ""; }
     };
     const part = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; return e; };
     l.append(r, part("nm", c.name));
@@ -164,7 +266,7 @@ async function expGo() {
     me = { userId: await MCrypto.characterId(idCache.base, char.id), key: idCache.key, create: false };
     try {                                  // opening it checks the name, the passphrase, and that nothing was altered
       const v = await expCall({ type: "experience_view" });
-      $("exp-share").checked = v.settings.share_diary !== false;
+      applySettings(v.settings);
       status(nbMode === "new" ? "You already have a notebook with that name and passphrase, so it's open." : "");
     } catch (e) {
       if (e.code !== "no_notebook") throw e;
@@ -179,9 +281,56 @@ async function expGo() {
   } catch (e) { $("exp-error").textContent = e.message; me = null; status(""); }
 }
 
+// Signed in: the passkey (or, without PRF, a passphrase salted with the account id). Otherwise the name + passphrase.
+const PASSKEY = "ayigora-passkey";        // this browser set one up: unlocking comes first
+function nbForm() {
+  const pk = ACC && !!account;
+  show("pk-box", pk); show("exp-form", !pk); $("pk-error").textContent = "";
+  const has = !!local(PASSKEY);
+  $("pk-go").className = has ? "big" : "ghost"; $("pk-new").className = has ? "ghost" : "big";
+  if (!has) $("pk-box").insertBefore($("pk-new"), $("pk-go"));
+}
+function pkFallback() {
+  show("pk-go", false); show("pk-new", false); show("pk-pass");
+}
+function applySettings(st) { $("exp-share").checked = st.share_diary !== false; $("hist-mode").value = st.history === "device" ? "device" : "host"; }
+async function nbOpen(id, cache) {        // opens this character's notebook with a derived identity (or marks it new)
+  idCache = { ...cache, base: id.userId, key: id.key };
+  me = { userId: await MCrypto.characterId(idCache.base, char.id), key: idCache.key, create: false };
+  try { applySettings((await expCall({ type: "experience_view" })).settings); }
+  catch (e) { if (e.code !== "no_notebook") throw e; me.create = true; }
+  notebookReady();
+}
+async function pkGo(create) {
+  $("pk-error").textContent = "";
+  try {
+    if (!create && idCache && idCache.kind === "passkey") return await nbOpen({ userId: idCache.base, key: idCache.key }, idCache);
+    const id = create ? await MCrypto.passkeyCreate(account.email) : await MCrypto.passkeyGet();
+    local(PASSKEY, "1");
+    await nbOpen(id, { kind: "passkey" });
+  } catch (e) {
+    me = null;
+    if (e.code === "no_prf") { pkFallback(); $("pk-error").textContent = "This browser or passkey can't lock a notebook. Use a passphrase instead."; return; }
+    $("pk-error").textContent = e.name === "NotAllowedError" ? (create ? "No passkey was made." : "No passkey was used. New here? Set up your passkey.") : e.message;
+  }
+}
+async function pkPass() {
+  const pass = $("pk-pass-in").value; $("pk-error").textContent = "";
+  if (pass.length < 12) { $("pk-error").textContent = "Use at least 12 characters. There's no way to recover it."; return; }
+  try {
+    status("Preparing… this takes a few seconds, on purpose: it makes guessing your passphrase slow.");
+    const id = idCache && idCache.kind === "account" && idCache.pass === pass ? { userId: idCache.base, key: idCache.key }
+      : await MCrypto.accountIdentity(account.id, pass);
+    await nbOpen(id, { kind: "account", pass });
+    status(me.create ? "No notebook with this passphrase yet: a new one starts. (Been here before? Check for a typo.)" : "");
+  } catch (e) { $("pk-error").textContent = e.message; me = null; status(""); }
+}
+
 function notebookReady() {
-  show("exp-form", false); show("exp-create-instead", false); show("exp-ready"); show("exp-entries", false); show("no-memory-box", false);
+  show("exp-form", false); show("pk-box", false); show("exp-create-instead", false); show("hist-list", false);
+  show("hist", ACC && !!account); show("hist-view", !me.create); show("exp-ready"); show("exp-entries", false); show("no-memory-box", false);
   show("exp-view", !me.create); show("exp-delete-all", !me.create);
+  offerUnsaved();
 }
 
 async function viewExperience() {
@@ -222,7 +371,7 @@ async function deleteAll() {
   if (!confirm(`Delete your notebook with ${NAME}, everything in it, and every backup? Nothing of you will be remembered. This can't be undone.`)) return;
   try {
     await expCall({ type: "experience_delete_all" });
-    me = null; show("exp-ready", false); show("exp-form"); show("no-memory-box"); status("Everything is deleted.");
+    me = null; idCache = null; show("exp-ready", false); nbForm(); show("no-memory-box"); status("Everything is deleted.");
   } catch (e) { status(`Couldn't delete: ${e.message}`); }
 }
 
@@ -707,6 +856,7 @@ function keep(res) {
   if (!res || !res.resume) return;
   saved = res.resume;
   if (!memoryChat) try { sessionStorage.setItem(SAVED, saved); } catch (e) { /* storage off: memory only */ }
+  keepUnsaved();
 }
 function forget() { saved = null; try { sessionStorage.removeItem(SAVED); } catch (e) { /* nothing kept */ } }
 const RESTARTED = /unknown session|decrypt failed|cut off|not_configured|no response|enclave unreachable|not started/;
@@ -756,8 +906,9 @@ function ready(res) {
 async function resumeSaved() {
   let blob = null;
   try { blob = sessionStorage.getItem(SAVED); } catch (e) { /* storage off */ }
-  if (!blob) return false;
-  memoryChat = false;
+  if (!blob || (ACC && !MCrypto.session)) return false;
+  memoryChat = false; show("save-chat", false);
+  if (ACC) { document.body.classList.add("signed"); show("acct"); }
   try {
     const res = await resumeOn(await MCrypto.openChannel(enclaveKey, C.apiBase, null), blob);
     pickChar(res.character);
@@ -775,19 +926,19 @@ async function resumeSaved() {
 
 async function start(memory) {
   show("setup", false); show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
-  forget(); memoryChat = memory;
+  forget(); memoryChat = memory; unsaved = false; show("save-chat", ACC && memory); show("unsaved", false);
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
     const msg = { type: "start", character: char.id, memory, today: new Date().toLocaleDateString("en-CA") };
     if (TEST) msg.test = true;
-    if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
+    if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked, history: $("hist-mode").value });
     const res = await channel.send(msg);
     keep(res); ready(res);
     if (memory) me.create = false;
     settle(wait, res.reply); $("input").focus();
-  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); }
+  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); if (e.code === "http_402") paywalled(); }
 }
 
 let unsent = null;                         // { text, me, li }: the last message whose reply was interrupted
@@ -827,6 +978,7 @@ async function send(text, how) {
       if (audio && talkOn) caption(shown);
     }, audio && ((r) => audio.record(r)));
     if (audio) audio.end();
+    if (memoryChat) unsaved = true;
     keep(res);
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
@@ -838,6 +990,8 @@ async function send(text, how) {
     if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
   } catch (e) {
     if (audio) audio.fail(e);
+    if (e.code === "cap") { li.remove(); mine.remove(); notice(CAP_NOTE); $("input").value = text; out.error = e.message; $("send").disabled = false; return out; }
+    if (e.code === "http_402") paywalled();
     settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking");
     $("input").value = text; unsent = { text, me: mine, li }; out.error = e.message;
   }
@@ -870,7 +1024,7 @@ async function end() {
     notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End the dialogue" again in a moment.`);
     return;
   }
-  forget();
+  forget(); unsaved = false; keepUnsaved();
   status(res.experience_error ? `Your notebook wasn't updated: ${res.experience_error}` : "");
   pageText = res.page;
   const lines = (res.page || "").replace(/\*\*|^#+\s*/gm, "").trim().split("\n");   // first line: a short title
@@ -885,9 +1039,55 @@ async function end() {
     para(cut.replace(/^(What is |What's )?still open\b[:,]?\s*(is\s+)?/i, "").replace(/^./, (c) => c.toUpperCase()), "Still open");
   } else para(rest);
   show("exp-saved", !!res.saved);
+  if (res.history_file) downloadHistory(res.history_file);
   training = res.placeholder;
   show("ph-box", !!training); $("placeholder").textContent = training ? training.text : "";
   $("ph-status").textContent = "";
+}
+
+// ---------------------------------------------------------------- past chats (signed in, with a notebook)
+function downloadHistory(text) {          // device-only: this chat, sealed; only the notebook's key opens it again
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+  a.download = `ayigora-${char.id}-${new Date().toLocaleDateString("en-CA")}.chat`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function viewHistory(files) {       // by us: the stored copy; device-only: the files the person chooses
+  const box = $("hist-list");
+  if (!files && !box.hidden) { show("hist-list", false); return; }
+  if (!files && $("hist-mode").value === "device") { $("hist-files").click(); return; }
+  box.textContent = "Opening…"; show("hist-list");
+  try {
+    const v = await expCall({ type: "experience_history", ...(files ? { files } : {}) });
+    box.innerHTML = "";
+    if (!v.sessions.length) box.textContent = "No past chats yet.";
+    for (const ses of v.sessions) {
+      const d = document.createElement("details"), sm = document.createElement("summary"), ol = document.createElement("ol");
+      d.className = "past"; sm.textContent = `${ses.date || "Undated"} · ${ses.log.filter((l) => l[0] === "me").length} messages`;
+      for (const [who, text] of ses.log) {
+        const li = document.createElement("li"); li.className = who === "me" ? "me" : "ai";
+        li.textContent = `${who === "me" ? "Me" : NAME}: ${text}`; ol.append(li);
+      }
+      d.append(sm, ol); box.append(d);
+    }
+    if (account && account.export && v.sessions.length) {   // switched on by support, once, for a data request
+      const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Download as text";
+      b.onclick = async () => {
+        const text = v.sessions.map((s) => `${s.date || "Undated"}\n\n` + s.log.map(([w, t]) => `${w === "me" ? "Me" : NAME}: ${t}`).join("\n\n")).join("\n\n---\n\n");
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+        a.download = `ayigora-${char.id}-chats.txt`; document.body.append(a); a.click(); a.remove();
+        try { await accountCall("/api/export-done"); } catch (e) {}
+        account.export = false; b.remove();
+      };
+      box.append(b);
+    }
+  } catch (e) { box.textContent = `Couldn't open: ${e.message}`; }
+}
+async function setHistoryMode() {
+  if (!me || me.create) return;           // a new notebook takes it at its first save
+  const dev = $("hist-mode").value === "device"; show("hist-list", false);
+  try { await expCall({ type: "experience_settings", history: $("hist-mode").value }); status(dev ? "Saved. We no longer keep your chat history; each chat gives you a file." : "Saved."); }
+  catch (e) { status(`Not saved: ${e.message}`); }
 }
 
 // Test mode: the enclave shows the exact text it would send (the conversation as the person saw it); only after they
@@ -940,7 +1140,7 @@ function openPage() {
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
 $("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
-$("choose").onclick = () => { if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+$("choose").onclick = () => { if (ACC && !MCrypto.session) { location.href = "signin.html"; return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
 document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();
@@ -951,6 +1151,16 @@ $("exp-create-instead").onclick = () => { me = unfound; unfound = null; $("exp-e
 $("exp-view").onclick = viewExperience;
 $("exp-share").onchange = setShare;
 $("exp-delete-all").onclick = deleteAll;
+$("pk-go").onclick = () => pkGo(false);
+$("pk-new").onclick = () => pkGo(true);
+$("pk-pass-go").onclick = pkPass;
+$("pk-older").onclick = () => { show("pk-box", false); show("exp-form"); };
+$("hist-view").onclick = () => viewHistory();
+$("hist-mode").onchange = setHistoryMode;
+$("hist-files").onchange = async () => {
+  const files = await Promise.all([...$("hist-files").files].map((f) => f.text())); $("hist-files").value = "";
+  if (files.length) viewHistory(files);
+};
 $("start").onclick = () => start(true);
 $("say").onsubmit = say;
 $("input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("say").requestSubmit(); } };
@@ -1018,5 +1228,10 @@ $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLoca
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
 $("again").onclick = () => { channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
-window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden) e.preventDefault(); });
+// Leaving mid-dialogue asks first; with accounts, a notebook dialogue asks only while it has unsaved turns.
+window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden && (!ACC || !memoryChat || unsaved)) e.preventDefault(); });
+$("save-chat").onclick = saveChat;
+$("unsaved-save").onclick = saveUnsaved;
+$("unsaved-drop").onclick = () => { local(UNSAVED, null); show("unsaved", false); };
+$("signout").onclick = async () => { try { await accountCall("/api/signout"); } catch (e) { /* signed out here anyway */ } signedOut(); location.reload(); };
 verify();
