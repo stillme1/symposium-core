@@ -137,6 +137,7 @@ li.socrates::before { content: var(--mark) "\2002" attr(data-who); display: bloc
 body[data-char="zarathustra"] li.socrates { font-weight: 600; }
 #log li.socrates:has(~ li.socrates) { color: var(--body); border-left-color: var(--line2); }      /* only the latest is ink */
 #log li.socrates:has(~ li.socrates)::before { color: var(--muted); }
+#log li.socrates:has(~ li.socrates) .speak { display: none; }                                  /* the speaker only on the latest */
 #log li.socrates.explained { margin-left: 16px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--s1); font: 400 15px/22px var(--sans); color: var(--body); }
 #log li.socrates.explained::before { content: "Explained"; color: var(--muted); }
 #log li.thinking { color: var(--muted); font-style: italic; border-left-color: var(--line2); }
