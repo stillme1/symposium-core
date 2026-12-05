@@ -458,7 +458,7 @@ class Session:
         n = len(self.explained)
         return ([f"EXPLAIN: {n} (recent)"] if n >= EXPLAIN_SIGNAL else []) + (["SPOKEN"] if getattr(self, "spoken", False) else []) \
             + ([f"REVIEW:\n{self.review}"] if getattr(self, "review", "") else []) \
-            + ([f"INSIGHT (an outside reader showed them this; not your words):\n{self.insight_note}"] if getattr(self, "insight_note", "") else []) \
+            + ([f"INSIGHT (shown to them in your voice when they pressed Insight; stand by it, or correct the exact part that is wrong):\n{self.insight_note}"] if getattr(self, "insight_note", "") else []) \
             + ([f"OUTSIDE READ (an outside reader's private note to you; they haven't seen it):\n{self.auto_insight}"] if getattr(self, "auto_insight", "") else [])
 
     def settle(self, wait=None):
