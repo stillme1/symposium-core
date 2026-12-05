@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-5JzbSIcO3wQmjzegGZ1zuN+y5gp6uJYqjc7VDHAwRa+dc+E5XVH/D1bLr0xE5ZvP" rel="stylesheet">
+<link href="style.css" integrity="sha384-fSzkdcYOZTco89EWpA+GctgdgUK2nwJ88PccRbHGkABekRGS9GzSoB3gDqIpQwNi" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -150,7 +150,8 @@
 
   <section id="paywall" class="card" hidden>
     <h2>Your free week is over</h2>
-    <p>$7.99 a month continues it. Subscribing opens soon: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
+    <p id="pay-soon">$7.99 a month continues it. Subscribing opens soon: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
+    <p id="pay-box" hidden><a id="pay" class="big btn" href="#">Subscribe, $7.99 a month</a><br><span class="small">Paid through Lemon Squeezy. Cancel any time. Back here after paying? <button id="pay-check" class="link">I've paid</button></span></p>
   </section>
 
   <section id="setup" hidden>
@@ -243,11 +244,11 @@
   </section>
 </main>
 <footer id="foot">
-  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a><span id="acct" hidden> · <button id="signout" class="link">Sign out</button></span></p>
+  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a><span id="acct" hidden> · <a id="portal" href="#" target="_blank" rel="noopener" hidden>Subscription · </a><button id="signout" class="link">Sign out</button></span></p>
 </footer>
 <dialog id="insight-sheet" class="bsheet">
   <div class="grab" aria-hidden="true"></div>
-  <p class="label ins-head">◇ An outside reader</p>
+  <p class="label ins-head">◇ Stepping back</p>
   <p class="small">Not <span class="cname">Midwife</span>. Has only read the dialogue so far.</p>
   <div id="insight-body"></div>
   <button id="insight-close" class="ghost wide">Back to the dialogue</button>
@@ -272,9 +273,9 @@
 </dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-PHGbSrMVegnKBjrsjdTU3eq40nPX8LgW8sK9mWB320yL3zl6P60Bj0CMVFnYfmU0"></script>
+<script src="config.js" integrity="sha384-uR+hmQM61pPwSBKsIHSm8mxrAFiOd1Sd61STHRq8BwC9/wIjJVSDHoTt0PBqTJY/"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-8EgBtlVaWzV7z8q72y0pna1etQVr95+P2bPYjEYWozy4hQJurwbrc/G87GQMejI5"></script>
-<script src="app.js" integrity="sha384-ag/WwHvRvrRnP02mv0pvSjoSR29oxzOKG2jdrePyIRtd5SY7TIpSZRI70Dn9wthj"></script>
+<script src="app.js" integrity="sha384-HcxWWwvSybvCdTGmfCBGrfDuqwOyCQ2eoV6shrciuLV/PwpJ25VqCKW74DMywxhA"></script>
 </body>
 </html>

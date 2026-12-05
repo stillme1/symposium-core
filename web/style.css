@@ -53,6 +53,7 @@ button { font: 600 15px var(--sans); height: 44px; padding: 0 20px; border-radiu
 button:hover { opacity: .92; }
 button:disabled { opacity: .4; cursor: default; }
 button.big { display: block; width: 100%; height: 52px; font-size: 16px; margin: 16px 0 0; }
+a.btn.big { display: flex; align-items: center; justify-content: center; height: 52px; margin: 16px 0 8px; border-radius: 999px; font: 600 16px var(--sans); color: var(--btn-ink); background: var(--btn); text-decoration: none; }
 button.ghost { background: transparent; color: var(--ink); border-color: var(--line2); font-weight: 500; }
 button.wide { display: block; width: 100%; }
 button.link { height: auto; background: none; color: var(--body); padding: 6px 2px; border-radius: 0; font-weight: 500; }
