@@ -321,7 +321,15 @@ body.signed.drawer #side { transform: none; }
 .chat-item { display: block; width: 100%; height: auto; padding: 8px 10px; border-radius: var(--r-in); text-align: left; background: none; color: var(--body); font: 400 14px/20px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-item::before { content: "○"; margin-right: 9px; color: var(--muted); }
 .chat-item[data-char="zarathustra"]::before { content: "●"; }
-.chat-item:hover { background: var(--s2); opacity: 1; } .chat-item.on { background: var(--s2); color: var(--ink); }
+.chat-row { position: relative; border-radius: var(--r-in); }
+.chat-row:hover, .chat-row.on { background: var(--s2); } .chat-row.on .chat-item { color: var(--ink); }
+.chat-item:hover { opacity: 1; } .chat-item { padding-right: 34px; }
+.chat-more { position: absolute; top: 2px; right: 2px; width: 30px; height: 32px; padding: 0; background: none; color: var(--muted); font: 600 16px/1 var(--sans); opacity: 0; }
+.chat-row:hover .chat-more, .chat-row.on .chat-more, .chat-more:focus-visible, .chat-row:has(.chat-menu) .chat-more { opacity: 1; }
+@media (hover: none) { .chat-more { opacity: 1; } }
+.chat-menu { display: flex; gap: 4px; padding: 0 6px 8px 30px; }
+.chat-menu button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s1); color: var(--ink); font: 500 13px/1 var(--sans); }
+.chat-menu button.danger { color: var(--bad); }
 #unlock-side { height: 40px; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
 .side-foot { border-top: 1px solid var(--line); padding: 8px 4px 0; }
 .side-foot #acct-line { padding: 4px 0 0; }
@@ -339,7 +347,9 @@ body.app.multi h1, body.app.multi .hdr-char { display: none !important; }
 body[data-char="zarathustra"] .intro-q { font-weight: 600; }
 #lock { max-width: 420px; margin: 32px auto 0; text-align: left; }
 #lock .big { margin-top: 14px; } #lock .ghost { margin-top: 10px; } #lock #no-nb { display: block; margin: 8px auto 0; }
-#unsaved { margin-top: 20px; }
+#unsaved, #pk-save { margin-top: 20px; }
+#pk-choice { margin-top: 6px; } #pk-choice .small { margin-top: 8px; }
+#lock button.link { display: block; margin: 10px auto 0; }
 #chat:has(#intro:not([hidden])) .actions { visibility: hidden; }   /* nothing to sum up, share or end yet */
 #settings .sec:first-of-type { margin-top: 4px; }
 .opt { display: flex !important; gap: 10px; align-items: flex-start; margin: 0; cursor: pointer; font: 14px/20px var(--sans); color: var(--body); }
@@ -350,6 +360,11 @@ body[data-char="zarathustra"] .intro-q { font-weight: 600; }
 #settings .group > button.link, #settings .group > a { width: 100%; padding: 13px 16px; text-align: left; text-decoration: none; color: var(--body); font: 500 14px/20px var(--sans); }
 #settings .group > button.link:hover, #settings .group > a:hover { color: var(--ink); }
 #set-acct { color: var(--ink); font: 14px/20px var(--sans); }
+#settings .group > button.danger { color: var(--bad); }
+#keys-note { padding: 12px 16px 4px; } #keys { list-style: none; margin: 0; padding: 0; }
+#keys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); font: 14px/20px var(--sans); }
+#keys li b { display: block; color: var(--ink); font-weight: 600; } #keys li span span { color: var(--muted); font-size: 13px; }
+#keys li button { flex: none; height: auto; padding: 4px 0; }
 #older .card { margin-top: 12px; }
 .set-links { margin: 22px 2px 0; } .set-links a { text-decoration: none; }
 

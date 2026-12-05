@@ -49,6 +49,8 @@ Inside an encrypted msg, the browser sends JSON:
   with say, move_on, save and end, and gets {"history_put": {chat, blob, index}} back to keep.
   {"type": "history_list", "user_key": b64, ["index": blob]}   the chats, newest first
   {"type": "history_get", "user_key": b64, "chats": [id], ["blobs": {id: blob}]}   their logs (Download as text)
+  {"type": "history_rename" | "history_delete", "user_key": b64, "chat": id, ["title": text], ["index": blob]}
+                                                    a new index ({index} back to the page, or to the host)
 Nothing is logged and nothing is written to disk. Sessions live in memory and expire.
 
   python -m server.enclave                 (in the enclave image)
@@ -230,6 +232,8 @@ def _latest_notebook(st, stored):
 # the page marks, and a chat's record when the page continues it) or "device" (the page sends its own sealed index
 # inside the encryption and keeps what comes back in the browser; the host keeps nothing). Without a mode (no
 # accounts, or no notebook), nothing is kept.
+# history_rename and history_delete change the index (and drop a chat's record): a title the person gave stays
+# ("named") however the chat goes on.
 HISTORY_MODES = ("host", "device")
 HISTORY_OPS = ("say", "move_on", "save", "end")
 CHAT_ID = re.compile(r"^[0-9a-f]{16}$")
@@ -263,9 +267,10 @@ def _open_chat(blob, user_key, user_id, cid, chat):
     return rec
 
 
-def _history_op(st, m, user_id):
-    """history_list: the chats, newest first. history_get: some chats' logs (Download as text). The key opens them,
-    or nothing: a wrong key is another notebook id, with no history."""
+def _history_op(st, m, user_id, side):
+    """history_list: the chats, newest first. history_get: some chats' logs (Download as text). history_rename
+    {chat, title}, history_delete {chat}: a new index (the page keeps it, or the host, which also erases the chat's
+    record). The key opens them, or nothing: a wrong key is another notebook id, with no history."""
     ch = _char(m.get("character"))
     if not ch:
         return UNKNOWN
@@ -275,6 +280,23 @@ def _history_op(st, m, user_id):
     if m.get("type") == "history_list":
         chats = _open_index(m.get("index") if device else st.get("hist_index"), key, user_id, ch[0])
         return {"chats": sorted(chats[::-1], key=lambda c: c.get("updated") or 0, reverse=True)}   # the index ends with the latest
+    if m.get("type") in ("history_rename", "history_delete"):
+        chat, title = str(m.get("chat") or ""), str(m.get("title") or "").strip()[:80]
+        old = m.get("index") if device else st.get("hist_index")
+        if not CHAT_ID.match(chat) or old is None or (m["type"] == "history_rename" and not title):
+            return {"error": "bad request"}
+        chats = _open_index(old, key, user_id, ch[0])
+        if m["type"] == "history_rename":
+            if not any(c.get("id") == chat for c in chats):
+                return {"error": "that chat wasn't found"}
+            chats = [{**c, "title": title, "named": True} if c.get("id") == chat else c for c in chats]
+        else:
+            chats = [c for c in chats if c.get("id") != chat]
+        index = vault.seal({"character": ch[0], "chats": chats}, STATE["master"], key, _hist_id(user_id, "index"), pad=True)
+        if device:
+            return {"ok": True, "index": index}
+        side["history"] = {"user_id": user_id, "index": index, "drop": chat if m["type"] == "history_delete" else None}
+        return {"ok": True}
     blobs = m.get("blobs") if isinstance(m.get("blobs"), dict) else st.get("hist_chats") or {}
     out = []
     for chat in [str(c) for c in (m.get("chats") or [])[:50]]:
@@ -300,9 +322,10 @@ def _put_history(st, m, final, side):
         return
     prev = next((c for c in chats if c.get("id") == chat), {})
     log = [["me" if who == "User" else "ai", text] for _, who, text in s.convo]
-    entry = {"id": chat, "title": st.get("title") or prev.get("title") or _title(next(t for w, t in log if w == "me")),
+    named = prev.get("named") is True       # a title the person gave stays
+    entry = {"id": chat, "title": prev["title"] if named else st.get("title") or prev.get("title") or _title(next(t for w, t in log if w == "me")),
              "date": prev.get("date") or st.get("today"), "started": st.get("started"), "updated": int(time.time()),
-             "n": sum(w == "me" for w, _ in log)}
+             "n": sum(w == "me" for w, _ in log), **({"named": True} if named else {})}
     rec = {"chat": chat,
            "blob": vault.seal({"character": cid, "title": entry["title"], "date": entry["date"], "log": log},
                               STATE["master"], key, _hist_id(uid, chat), pad=True),
@@ -383,7 +406,7 @@ def handle_inner(st, m, user_id, stored, side):
     t = m.get("type")
     if t and t.startswith(("experience_", "history_")):
         try:
-            return (_history_op(st, m, user_id) if t.startswith("history_") else _experience_op(st, m, user_id, stored, side))
+            return (_history_op(st, m, user_id, side) if t.startswith("history_") else _experience_op(st, m, user_id, stored, side))
         except vault.VaultError as e:
             return _err(e)
     if t == "start":

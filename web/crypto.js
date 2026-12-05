@@ -102,19 +102,29 @@ async function characterId(userId, character) {
     enc.encode(`symposium-notebook-character-v1|${character}|${userId}`))));
 }
 
-// With accounts on, the notebook's root secret comes from a passkey instead (WebAuthn's PRF extension): the
-// authenticator computes HMAC(a secret that never leaves it, a fixed public salt), after the person unlocks it.
-// Nothing about it is sent to us, and nothing here is checked by a server: the passkey is used as a key, not to sign
-// in (the email link does that). A passkey synced by the person's password manager opens it on their other devices.
-//   prf  = PRF(credential, "ayigora-notebook-v1")              (32 bytes)
-//   id   = hex(HKDF-SHA256(prf, salt="", info="ayigora-passkey-id-v1", 32 bytes)), key = ...info "ayigora-passkey-key-v1"
+// With accounts on, a notebook opens with a passkey instead (WebAuthn's PRF extension): the authenticator computes
+// HMAC(a secret that never leaves it, a fixed public salt), after the person unlocks it. Nothing about it is sent to
+// us, and nothing here is checked by a server: the passkey is used as a key, not to sign in (the email link does that).
+// One notebook key, several passkeys (as password managers do): the notebook's key K (its id and its key, as
+// identity() gives) is kept by us only WRAPPED, once under each passkey (or passphrase) that opens it, so any of them
+// opens the same notebook and we can open none. A new notebook's K is random.
+//   prf  = PRF(credential, "ayigora-notebook-v1")                                            (32 bytes)
+//   cred = hex(SHA-256(credential id))   (a passphrase: hex(SHA-256("ayigora-passphrase-v1")))
+//   wrap = iv || AES-GCM(HKDF-SHA256(prf, salt="", info="ayigora-wrap-v1"), id bytes || key, aad "ayigora-wrap-v1|" + cred)
+//   tag  = hex(SHA-256("ayigora-notebook-tag-v1|" + hex(key)))[0:16]      groups the passkeys of one notebook
+// A notebook made before wrapping (a passkey with no wrap yet) keeps the K its passkey derived, so nothing is
+// re-encrypted:  id = hex(HKDF-SHA256(prf, info="ayigora-passkey-id-v1")), key = ...info "ayigora-passkey-key-v1"
 const PRF_SALT = enc.encode("ayigora-notebook-v1");
 const noPrf = () => Object.assign(new Error("this browser or passkey can't make a key"), { code: "no_prf" });
-async function fromRoot(root, idInfo, keyInfo) {
+const sha = async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+async function hkdf(root, info) {
   const hk = await crypto.subtle.importKey("raw", root, "HKDF", false, ["deriveBits"]);
-  const part = async (info) => new Uint8Array(await crypto.subtle.deriveBits(
+  return new Uint8Array(await crypto.subtle.deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode(info) }, hk, 256));
-  return { userId: Attest.hex(await part(idInfo)), key: await part(keyInfo) };
+}
+async function fromRoot(root, idInfo, keyInfo) {
+  return { userId: Attest.hex(await hkdf(root, idInfo)), key: await hkdf(root, keyInfo) };
 }
 // false only when the browser says it can't; unknown counts as maybe (the first use tells)
 async function prfMaybe() {
@@ -127,16 +137,19 @@ async function prfMaybe() {
   } catch (e) { /* unknown */ }
   return true;
 }
-async function passkeyGet(rawId = null) {          // asks for the passkey; resolves with the identity
+// A passkey unlocked: { cred, root, other } (other: it came from another device, through the browser's own QR flow).
+// other=true asks the browser to offer that flow first.
+async function passkeyGet({ rawId = null, other = false } = {}) {
   const a = await navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: location.hostname,
     userVerification: "required", allowCredentials: rawId ? [{ type: "public-key", id: rawId }] : [],
-    extensions: { prf: { eval: { first: PRF_SALT } } } } });
+    ...(other ? { hints: ["hybrid"] } : {}), extensions: { prf: { eval: { first: PRF_SALT } } } } });
   const r = (a.getClientExtensionResults().prf || {}).results;
   if (!r || !r.first) throw noPrf();
-  return fromRoot(new Uint8Array(r.first), "ayigora-passkey-id-v1", "ayigora-passkey-key-v1");
+  return { cred: Attest.hex(await sha(a.rawId)), root: new Uint8Array(r.first),
+           other: a.authenticatorAttachment === "cross-platform" };
 }
-// A new passkey (a random user handle, so it never replaces another passkey, and the notebook it opens, on the
-// same device). Creating one often returns no PRF result, so it is then asked for once more.
+// A new passkey (a random user handle, so it never replaces another passkey on the same device). Creating one often
+// returns no PRF result, so it is then asked for once more.
 async function passkeyCreate(label) {
   const c = await navigator.credentials.create({ publicKey: {
     rp: { id: location.hostname, name: "Ayigora" }, challenge: rand(32),
@@ -145,16 +158,41 @@ async function passkeyCreate(label) {
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
     extensions: { prf: { eval: { first: PRF_SALT } } } } });
   const p = c.getClientExtensionResults().prf || {};
-  if (p.results && p.results.first) return fromRoot(new Uint8Array(p.results.first), "ayigora-passkey-id-v1", "ayigora-passkey-key-v1");
+  if (p.results && p.results.first) return { cred: Attest.hex(await sha(c.rawId)), root: new Uint8Array(p.results.first), other: false };
   if (p.enabled === false) throw noPrf();
-  return passkeyGet(new Uint8Array(c.rawId));
+  return passkeyGet({ rawId: new Uint8Array(c.rawId) });
 }
-// Without PRF: a passphrase only, salted with the account's id (not a name). The same Argon2id as identity().
-//   salt = SHA-256("ayigora-account-salt-v1|" + account id)[0:16]; infos "ayigora-account-id-v1", "ayigora-account-key-v1"
-async function accountIdentity(accountId, pass) {
-  const salt = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("ayigora-account-salt-v1|" + accountId))).slice(0, 16);
+// Without PRF: a passphrase, salted with the account's id (not a name), through the same Argon2id as identity().
+//   salt = SHA-256("ayigora-account-salt-v1|" + account id)[0:16]; before wrapping, K came from infos
+//   "ayigora-account-id-v1", "ayigora-account-key-v1"
+async function passphraseUnlock(accountId, pass) {
+  const salt = (await sha(enc.encode("ayigora-account-salt-v1|" + accountId))).slice(0, 16);
   const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
-  return fromRoot(root, "ayigora-account-id-v1", "ayigora-account-key-v1");
+  return { cred: Attest.hex(await sha(enc.encode("ayigora-passphrase-v1"))), root, passphrase: true };
+}
+// The K a notebook had before wrapping (from this unlock), and a new one.
+const legacyK = (u) => u.passphrase ? fromRoot(u.root, "ayigora-account-id-v1", "ayigora-account-key-v1")
+                                    : fromRoot(u.root, "ayigora-passkey-id-v1", "ayigora-passkey-key-v1");
+const newK = () => ({ userId: Attest.hex(rand(32)), key: rand(32) });
+async function wrapKey(u) {
+  return crypto.subtle.importKey("raw", await hkdf(u.root, "ayigora-wrap-v1"), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function wrapK(u, k) {
+  const iv = rand(12), ad = enc.encode("ayigora-wrap-v1|" + u.cred);
+  const pt = new Uint8Array(64); pt.set(unhex(k.userId)); pt.set(k.key, 32);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad }, await wrapKey(u), pt));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return b64(out);
+}
+async function unwrapK(u, wrap) {            // throws if this passkey (or passphrase) isn't the one it was wrapped under
+  const w = unb64(wrap), ad = enc.encode("ayigora-wrap-v1|" + u.cred);
+  const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: w.slice(0, 12), additionalData: ad },
+    await wrapKey(u), w.slice(12)));
+  return { userId: Attest.hex(pt.slice(0, 32)), key: pt.slice(32) };
+}
+async function notebookTag(k) {
+  return Attest.hex(await sha(enc.encode("ayigora-notebook-tag-v1|" + Attest.hex(k.key)))).slice(0, 16);
 }
 
-window.MCrypto = { openChannel, identity, characterId, prfMaybe, passkeyGet, passkeyCreate, accountIdentity, b64, unb64, rand };
+window.MCrypto = { openChannel, identity, characterId, prfMaybe, passkeyGet, passkeyCreate, passphraseUnlock, legacyK, newK,
+  wrapK, unwrapK, notebookTag, b64, unb64, rand };
