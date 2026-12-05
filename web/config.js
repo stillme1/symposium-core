@@ -11,6 +11,9 @@ window.MIDWIFE_CONFIG = {
       about: "Blunt. Hard on your reasons, never on your choice." },
   ],
   apiBase: "https://api.ayigora.com",           // the server (host relay); "" = the origin that served the page
+  // Where published Share pages are read from (the server keeps them there, readable by anyone with the link, so they
+  // load while the server sleeps); "" = the server itself (/api/piece/<id>)
+  pieces: "https://ayigora-pieces.s3.ap-southeast-2.amazonaws.com/p/",
   // The server sleeps when idle; if it doesn't answer, the page POSTs here to start it ("" = no waking)
   wakeUrl: "https://hvp7gi4p3y36kkhvonfnrbpycm0igguk.lambda-url.ap-southeast-2.on.aws/",
   // The enclave builds the page accepts: each PCR0 with the commit of this repository it was built from. The page

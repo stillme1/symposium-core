@@ -388,3 +388,19 @@ body[data-char="zarathustra"] .intro-q { font-weight: 600; }
   .hero .trust { grid-area: t; max-width: 420px; }
   .who { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- a shared piece (read.html, and the Share dialog's preview) ---------- */
+.piece { font: 18px/29px var(--serif); color: var(--ink); }
+.piece h1 { text-transform: none; font: 400 30px/36px var(--serif); letter-spacing: -.01em; margin: 28px 0 22px; color: var(--ink); }
+.piece h2 { font: 600 19px/26px var(--serif); margin: 28px 0 10px; }
+.piece p { margin: 0 0 16px; }
+.piece hr { border: 0; text-align: center; margin: 26px 0; }
+.piece hr::after { content: "*"; color: var(--muted); }
+.piece .turn b { font: 600 13px/18px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 2px; }
+.piece .turn.ai b { color: var(--c); }
+body.reading main { padding-bottom: 48px; }
+body.reading #piece-from { margin: 24px 0 8px; }
+dialog .piece { font-size: 16px; line-height: 25px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-in); padding: 4px 14px; margin: 12px 0; }
+dialog .piece h1, body.talking dialog .piece h1 { display: block; font-size: 22px; line-height: 28px; margin: 14px 0; }
+#out .seg { flex-wrap: wrap; }
+#out-url { margin-bottom: 8px; }

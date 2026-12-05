@@ -1096,7 +1096,7 @@ function intro() {                         // a new chat: who is here, and (lock
 }
 
 function chatView() {                      // an empty dialogue on screen
-  stopTalk(); channel = null; chatId = null; forget(); outCache = null; closeDrawer();
+  stopTalk(); channel = null; chatId = null; forget(); closeDrawer();
   show("setup", false); show("ended", false); show("paywall", false); show("settings", false); $("ph-send").disabled = false;
   document.body.classList.remove("ending"); document.body.classList.add("talking");
   show("chat"); $("log").innerHTML = ""; show("intro", false); show("pk-save", false);
@@ -1385,46 +1385,99 @@ async function exportText() {             // switched on by support, once, for a
 function closeDrawer() { document.body.classList.remove("drawer"); show("scrim", false); }
 function openDrawer() { document.body.classList.add("drawer"); show("scrim"); }
 
-// Share: from this device only (the share sheet, or copied), never a link we host. "As said" is the visible dialogue;
-// "Details removed" asks the enclave to replace names, places and other identifying details with stand-ins.
-let outCache = null;
-function outText(log) {
-  return log.map(([w, t]) => `${w === "me" ? "Me" : NAME}: ${t}`).join("\n\n") + `\n\n— A conversation with ${NAME} on Ayigora · ayigora.com`;
+// Share: always as a link to a page (read.html), never pasted text. Four kinds, all with personal details removed by
+// the enclave: the dialogue as said, the dialogue with the person's side at its best, a story, an essay. A story or
+// essay is drafted, examined and rebuilt, then the person may give their opinion once (final). Nothing is public until
+// they press Publish; what's published is exactly what they see. The token to take it down stays in this browser.
+const OUT_NOTES = {
+  dialogue: () => `Your words and ${NAME}'s, with names, places and other details that could identify anyone replaced.`,
+  argued: () => `Each of your turns put at its strongest, ending exactly where you ended. ${NAME}'s turns stay. Details removed.`,
+  story: () => "A short story from your thinking and where you landed, in a writer's words. Details removed. Takes a minute or two.",
+  essay: () => "An essay making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
+};
+const STAGES = { drafting: "Finding the spine, drafting…", reviewing: "Questioning the draft…", rebuilding: "Rebuilding it…" };
+let outPieces = {};
+function outKindNow() { return document.querySelector('input[name="out-kind"]:checked').value; }
+function outShow() {
+  const kind = outKindNow(), p = outPieces[kind];
+  $("out-note").textContent = OUT_NOTES[kind]();
+  show("out-go", !p); $("out-go").disabled = false;
+  $("out-go").textContent = kind === "story" || kind === "essay" ? "Write it" : "Prepare it";
+  show("out-piece", !!p); show("out-more", !!p && !p.final && !p.published);
+  show("out-pub", !!p && !p.published); show("out-link", !!(p && p.published));
+  if (p) drawPiece($("out-piece"), p.text, kind, NAME);
+  if (p && p.published) $("out-url").value = p.url;
 }
-function visibleLog() {
-  return [...document.querySelectorAll("#log li.me, #log li.socrates")].filter((li) => !li.classList.contains("thinking"))
-    .map((li) => [li.classList.contains("me") ? "me" : "ai", li.firstChild && li.firstChild.nodeType === 3 ? li.firstChild.textContent.trim() : li.textContent.trim()])
-    .filter(([, t]) => t);
+function outBusy(on, text = "") {
+  ["out-go", "out-rewrite", "out-pub"].forEach((id) => { $(id).disabled = on; });
+  document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.disabled = on; });
+  $("out-status").textContent = text;
 }
-async function outKind() {
-  const red = document.querySelector('input[name="out-kind"]:checked').value === "redacted";
-  $("out-status").textContent = ""; $("out-go").disabled = false;
-  $("out-note").textContent = red ? "Names, places and other details that could identify you or others are replaced. Check it: you can edit anything before sharing."
-    : `Your words and ${NAME}'s, exactly. You can edit anything below before sharing.`;
-  if (!red) { $("out-text").value = outText(visibleLog()); return; }
-  if (outCache) { $("out-text").value = outCache; return; }
-  $("out-text").value = ""; $("out-status").textContent = "Removing details…"; $("out-go").disabled = true;
+async function outWrite() {
+  const kind = outKindNow();
+  outBusy(true, kind === "story" || kind === "essay" ? "Starting…" : "Removing details…");
   try {
-    const r = await talk({ type: "share_redacted" });
-    if (r.error) throw new Error(r.error);
-    outCache = outText(r.log); $("out-text").value = outCache; $("out-status").textContent = ""; $("out-go").disabled = false;
-  } catch (e) { $("out-status").textContent = `Couldn't remove the details: ${e.message}`; }
+    const r = await talk({ type: "piece", kind }, undefined, (rec) => { if (STAGES[rec.stage]) $("out-status").textContent = STAGES[rec.stage]; });
+    if (!r.piece) throw new Error(r.error || "nothing came back");
+    outPieces[kind] = { text: r.piece, final: r.final === true }; outBusy(false);
+  } catch (e) { outBusy(false, `Couldn't write it: ${e.message}`); }
+  outShow();
+}
+async function outRewrite() {
+  const kind = outKindNow(), text = $("out-opinion").value.trim();
+  if (!text) { $("out-opinion").focus(); return; }
+  outBusy(true, "Rewriting with your opinion…");
+  try {
+    const r = await talk({ type: "piece_opinion", kind, text });
+    if (!r.piece) throw new Error(r.error || "nothing came back");
+    outPieces[kind] = { text: r.piece, final: true }; $("out-opinion").value = ""; outBusy(false, "Final. Publish it if it's yours.");
+  } catch (e) { outBusy(false, `Couldn't rewrite it: ${e.message}`); }
+  outShow();
+}
+async function outPublish() {
+  const kind = outKindNow();
+  outBusy(true, "Publishing…");
+  try {
+    const r = await talk({ type: "piece_publish", kind });
+    if (!r.published) throw new Error(r.error || "nothing came back");
+    const { id, token } = r.published;
+    const url = new URL(`read.html#${id}`, location.href).href;
+    Object.assign(outPieces[kind], { published: true, url, id, token });
+    try {
+      const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
+      mine[id] = { token, kind, at: Date.now() }; localStorage.setItem("ayigora-published", JSON.stringify(mine));
+    } catch (e) { /* the link still works; only taking it down later from this browser won't */ }
+    outBusy(false, "Published.");
+  } catch (e) { outBusy(false, `Couldn't publish: ${e.message}`); }
+  outShow();
+}
+async function outShareLink() {
+  const p = outPieces[outKindNow()];
+  try {
+    if (navigator.share) { await navigator.share({ url: p.url }); return; }
+    await navigator.clipboard.writeText(p.url); $("out-status").textContent = "Link copied.";
+  } catch (e) { if (e.name !== "AbortError") { $("out-url").select(); $("out-status").textContent = "Copy the link above."; } }
+}
+async function outTakeDown() {
+  const kind = outKindNow(), p = outPieces[kind];
+  if (!confirm("Take this down? The link will stop working for everyone.")) return;
+  outBusy(true, "Taking it down…");
+  try {
+    const r = await fetch(`${C.apiBase}/api/piece-delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, token: p.token }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    try { const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}"); delete mine[p.id]; localStorage.setItem("ayigora-published", JSON.stringify(mine)); } catch (e) { /* ignore */ }
+    delete outPieces[kind]; outBusy(false, "Taken down.");
+  } catch (e) { outBusy(false, `Couldn't take it down: ${e.message}`); }
+  outShow();
 }
 function openShare() {
-  outCache = null; document.querySelector('input[name="out-kind"][value="said"]').checked = true;
-  outKind(); $("out").showModal();
+  outPieces = {}; document.querySelector('input[name="out-kind"][value="dialogue"]').checked = true;
+  outBusy(false); outShow(); $("out").showModal();
 }
-async function shareOut() {
-  const text = $("out-text").value.trim();
-  if (!text) return;
-  try {
-    if (navigator.share) { await navigator.share({ title: `A conversation with ${NAME}`, text }); $("out").close(); return; }
-    await navigator.clipboard.writeText(text); $("out-status").textContent = "Copied. Paste it wherever you like.";
-  } catch (e) { if (e.name !== "AbortError") $("out-status").textContent = `Couldn't share: ${e.message}`; }
-}
-document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = outKind; });
+document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });
 $("share-out").onclick = openShare; $("share-end").onclick = openShare;
-$("out-go").onclick = shareOut; $("out-cancel").onclick = () => $("out").close();
+$("out-go").onclick = outWrite; $("out-rewrite").onclick = outRewrite; $("out-pub").onclick = outPublish;
+$("out-share").onclick = outShareLink; $("out-down").onclick = outTakeDown; $("out-cancel").onclick = () => $("out").close();
 
 // Test mode: the enclave shows the exact text it would send (the conversation as the person saw it); only after they
 // confirm does it release that text, once, to the operator. Off unless the page was opened with ?test=1.

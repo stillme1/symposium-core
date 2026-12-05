@@ -78,7 +78,7 @@ def _open(req):
     err, host = "unknown", urllib.parse.urlparse(req.full_url).netloc
     for attempt in range(RETRIES):
         try:
-            return _urlopen(req, timeout=TIMEOUT)
+            return _urlopen(req, timeout=getattr(ROLE, "timeout", None) or TIMEOUT)
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")
             if e.code not in RETRY_CODES:

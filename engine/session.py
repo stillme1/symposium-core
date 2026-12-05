@@ -50,8 +50,13 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 # finished, waiting at most this long (seconds) in all; a check still running then is dropped, as if it had failed.
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
+WRITER_MODEL = os.getenv("WRITER_MODEL", "claude-opus-5-5")     # Share as a story or an essay (piece_*)
+WRITER_TIMEOUT = int(os.getenv("WRITER_TIMEOUT", "300"))        # seconds per call: a whole piece is written at once
+PIECE_KINDS = ("story", "essay")             # written pieces; Share also publishes "dialogue" and "argued"
+PIECE_PROMPTS = ("share_spine", "share_review", "share_rebuild", "share_opinion")
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
-        "takeaway": 600, "placeholder": 1000, "tension": 4000, "share": 8000}   # tension: room for a model that thinks first
+        "takeaway": 600, "placeholder": 1000, "tension": 4000, "share": 8000,
+        "piece": 3500, "piece_review": 1200}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -81,7 +86,8 @@ PROMISE_IMPOSSIBLE = re.compile(
 
 def roles():
     return {"persona": PERSONA_MODEL, "reader": READER_MODEL, "experience": EXPERIENCE_MODEL,
-            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL, "critic": CRITIC_MODEL, "insight": INSIGHT_MODEL}
+            "guard": GUARD_MODEL, "review": REVIEW_MODEL, "tension": TENSION_MODEL, "critic": CRITIC_MODEL, "insight": INSIGHT_MODEL,
+            "writer": WRITER_MODEL}
 
 
 def check_keys(extra=()):
@@ -744,16 +750,78 @@ class Session:
         """Share with details removed (the pack's "share_redact"): the dialogue, turn for turn, with names, places and
         other identifying details replaced by generic stand-ins. [[who, text]] with who "me" or "ai"; None if the pack
         has no such prompt or there's nothing yet. RuntimeError if the answer doesn't keep every turn in order."""
+        return self._rewrite_turns("share_redact", EXPERIENCE_MODEL)
+
+    def share_argued(self):
+        """Share as "the best argument version" (the pack's "share_argue"): each of the person's turns put at its
+        strongest, landing where they landed, details removed; the same shape as share_redacted."""
+        return self._rewrite_turns("share_argue", WRITER_MODEL)
+
+    def _rewrite_turns(self, prompt, model):
         turns = [("me" if w == "User" else "ai", t) for _, w, t in self.convo]
-        if not self.pack.has("share_redact") or not self.user_messages():
+        if not self.pack.has(prompt) or not self.user_messages():
             return None
         text = "\n".join(f"[{i}] {'Me' if w == 'me' else 'AI'}: {' / '.join(t.splitlines())}" for i, (w, t) in enumerate(turns, 1))
-        out = ask(EXPERIENCE_MODEL, self.pack.text("share_redact") + "\n\nEach line starts with its number in brackets; keep "
-                  "the numbers.", text, CAPS["share"])
+        llm.ROLE.timeout = WRITER_TIMEOUT
+        try:
+            out = ask(model, self.pack.text(prompt) + "\n\nYou get the conversation as lines; each starts with its number in "
+                      "brackets, then \"Me:\" or \"AI:\". Return one line per turn, in the same form: keep the numbers "
+                      "and labels.", text, CAPS["share"])
+        finally:
+            llm.ROLE.timeout = None
         got = re.findall(r"^\[(\d+)\] (Me|AI): (.*)$", out, re.M)
         if [(int(n), w) for n, w, _ in got] != [(i, "Me" if w == "me" else "AI") for i, (w, _) in enumerate(turns, 1)]:
-            raise RuntimeError("the redacted text lost or reordered turns")
+            raise RuntimeError("the rewritten text lost or reordered turns")
         return [[w, "\n".join(x.strip() for x in t.split(" / "))] for (w, _), (_, _, t) in zip(turns, got)]
+
+    def can_write(self, kind):
+        """Share as a story or an essay: the pack has the writer's prompt for that kind and the steps."""
+        return kind in PIECE_KINDS and all(self.pack.has(n) for n in (f"share_{kind}",) + PIECE_PROMPTS)
+
+    def _write(self, kind, steps, cap):
+        """One writer call: the kind's prompt as system; the dialogue, then the given steps (strings) as the text."""
+        if not self.user_messages():
+            raise RuntimeError("nothing to write from yet")
+        dialogue = "THE DIALOGUE (Me is the person, AI the questioner):\n\n" + "\n\n".join(
+            f"{'Me' if w == 'User' else 'AI'}: {t}" for _, w, t in self.convo)
+        llm.ROLE.name, llm.ROLE.timeout = "writer", WRITER_TIMEOUT       # WRITER_EFFORT / WRITER_THINKING may tune it
+        try:
+            return ask(WRITER_MODEL, self.pack.text(f"share_{kind}"), "\n\n".join([dialogue, *steps]), cap).strip()
+        finally:
+            llm.ROLE.name, llm.ROLE.timeout = None, None
+
+    @staticmethod
+    def _piece_text(out):
+        """The piece from a writer's answer: from its "# title" line on. RuntimeError if there's none."""
+        out = re.sub(r"^```\w*\n|\n```\s*$", "", out.strip())
+        m = re.search(r"^# \S.*$", out, re.M)
+        if not m or len(out[m.start():].split()) < 80:
+            raise RuntimeError("the writer gave no piece")
+        return out[m.start():].strip()
+
+    def piece_draft(self, kind):
+        """Step 1: the spine (the person's question, where they landed, what stayed open), and a draft around it.
+        -> {"spine", "text"}."""
+        out = self._write(kind, [self.pack.text("share_spine")], CAPS["piece"])
+        spine = re.search(r"^SPINE:\s*(.+?)\s*(?:^===|^# )", out, re.S | re.M)
+        return {"spine": spine.group(1).strip() if spine else "", "text": self._piece_text(out)}
+
+    def _draft_steps(self, piece):
+        return [f"SPINE: {piece['spine']}", "YOUR DRAFT:\n\n" + piece["text"]]
+
+    def piece_review(self, kind, piece):
+        """Step 2: the writer examines its own draft the Socratic way, against the spine."""
+        return self._write(kind, self._draft_steps(piece) + [self.pack.text("share_review")], CAPS["piece_review"])
+
+    def piece_rebuild(self, kind, piece, review):
+        """Step 3: rebuilt from scratch around the spine, taking the review in. -> the piece."""
+        return self._piece_text(self._write(kind, self._draft_steps(piece) + ["YOUR OWN REVIEW:\n\n" + review,
+                                                                             self.pack.text("share_rebuild")], CAPS["piece"]))
+
+    def piece_opinion(self, kind, piece, opinion):
+        """Step 4 (final): rebuilt around the spine with the person's own opinion of the draft. -> the piece."""
+        return self._piece_text(self._write(kind, self._draft_steps(piece) + ["THE PERSON'S OPINION:\n\n" + opinion,
+                                                                             self.pack.text("share_opinion")], CAPS["piece"]))
 
     def takeaway(self):
         """Today's page, from what they asked to keep and where they landed (the character's prompt says what)."""

@@ -1,9 +1,9 @@
 """Pins the web page's own files, so a published page can't be swapped silently.
 
   python tools/hash_web.py            # print the page's manifest hash
-  python tools/hash_web.py --write    # also write Subresource Integrity hashes into index.html
+  python tools/hash_web.py --write    # also write Subresource Integrity hashes into every page
 
-With --write, index.html refuses to run any script or stylesheet that differs from this
+With --write, each page refuses to run any script or stylesheet that differs from this
 commit. Publish the manifest hash with each release; anyone can recompute it from the repo
 and compare it with what their browser downloaded.
 """
@@ -21,15 +21,15 @@ def sri(path):
 
 
 def main(web=WEB, write="--write" in sys.argv):
-    idx = os.path.join(web, "index.html")
-    html = open(idx, encoding="utf-8").read()
     if write:
         def pin(m):
             tag, attr, name = m.group(1), m.group(2), m.group(3)
             rest = re.sub(r'\s+integrity="[^"]*"', "", m.group(4))
             return f'<{tag} {attr}="{name}" integrity="{sri(os.path.join(web, name))}"{rest}>'
-        html = re.sub(r'<(script|link) (src|href)="([\w.-]+\.(?:js|css))"([^>]*)>', pin, html)
-        open(idx, "w", encoding="utf-8").write(html)
+        for page in sorted(n for n in os.listdir(web) if n.endswith(".html")):     # every page: index, signin, read
+            path = os.path.join(web, page)
+            html = re.sub(r'<(script|link) (src|href)="([\w.-]+\.(?:js|css))"([^>]*)>', pin, open(path, encoding="utf-8").read())
+            open(path, "w", encoding="utf-8").write(html)
     h = hashlib.sha256()
     for name in sorted(os.listdir(web)):
         h.update(name.encode() + b"\0" + hashlib.sha256(open(os.path.join(web, name), "rb").read()).digest())

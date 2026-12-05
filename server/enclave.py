@@ -30,6 +30,14 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "say", "text": "...", ["speak": true]}   with speak (Talk mode), the reply's audio comes in the same
              stream: records {"audio": b64, "seg", "end"}, the first sentence as soon as it is written (server/tts.py)
   {"type": "speak", "text": "..."}   one of the character's replies, read aloud whole: audio records, then {"ok"}
+  {"type": "piece", "kind": "dialogue"|"argued"}   Share the dialogue with details removed, as said or as "the best
+                  argument version" -> {"piece" (lines "Me: ..." / "AI: ..."), "kind", "final": true}
+  {"type": "piece", "kind": "story"|"essay"}   Share as a story or an essay: chunks {"stage"} as it goes (drafting,
+                  reviewing, rebuilding), then {"piece", "kind"}: written around a spine, examined by the writer, rebuilt
+  {"type": "piece_opinion", "kind", "text"}   the person's opinion of that draft -> the final {"piece"} (once)
+  {"type": "piece_publish", "kind"}   the piece of that kind as last shown, made public: -> {"published": {"id", "token"}}; outside the
+                  encryption, `publish` (id, sha256 of the token, kind, character, text) for the host to keep at a
+                  public address. The token, kept by the page, lets the person take it down (host: /api/piece-delete)
   {"type": "share_redacted"} (the dialogue with details removed)   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "save"}   a notebook dialogue: add it so far to the notebook (sealed for the host), and carry on
              "say" and "save" are exchanges: their last chunk carries "exchange": 1 outside the encryption, for the
@@ -206,7 +214,7 @@ def _new_user(cid):
 
 UNKNOWN = {"error": "no such character", "code": "unknown_character"}
 CAPPED = {"error": "this week's exchanges are used up", "code": "cap"}   # the host says so (accounts, its weekly cap)
-COUNTED = ("say", "save")       # exchanges: marked outside the encryption on the last chunk, for the host to count
+COUNTED = ("say", "save", "piece", "piece_opinion")       # exchanges: marked outside the encryption on the last chunk, for the host to count
 
 
 def _latest_notebook(st, stored):
@@ -395,6 +403,58 @@ def _say(s, text):
            "closed": last.get("closed", False)}
 
 
+def _piece(st, s, t, m, side):
+    """Share as a story or an essay (engine piece_*): a draft examined and rebuilt, the person's opinion, then
+    final; published only as shown, only when they press Publish."""
+    if not s:
+        return {"error": "not started"}
+    if s.closed:
+        return {"error": "this conversation was closed for misuse", "closed": True}
+    if t == "piece" and m.get("kind") in ("dialogue", "argued"):     # the dialogue, as said or argued; details removed
+        if st.get("capped"):
+            return CAPPED
+        log = s.share_redacted() if m["kind"] == "dialogue" else s.share_argued()
+        if not log:
+            return {"error": "nothing to share yet"}
+        text = "\n\n".join(("Me: " if w == "me" else "AI: ") + re.sub(r"\n\s*\n+", "\n", t.strip()) for w, t in log)
+        st.setdefault("pieces", {})[m["kind"]] = {"kind": m["kind"], "spine": "", "text": text, "final": True}
+        return {"piece": text, "kind": m["kind"], "final": True}
+    if t == "piece":
+        kind = m.get("kind")
+        if not s.can_write(kind):
+            return {"error": "this character can't write that"}
+        if st.get("capped"):
+            return CAPPED
+
+        def steps():
+            yield {"stage": "drafting"}
+            draft = s.piece_draft(kind)
+            yield {"stage": "reviewing"}
+            review = s.piece_review(kind, draft)
+            yield {"stage": "rebuilding"}
+            text = s.piece_rebuild(kind, draft, review)
+            st.setdefault("pieces", {})[kind] = {"kind": kind, "spine": draft["spine"], "text": text, "final": False}
+            yield {"piece": text, "kind": kind}
+        return steps()
+    p = (st.get("pieces") or {}).get(m.get("kind"))
+    if not p:
+        return {"error": "nothing written yet"}
+    if t == "piece_opinion":
+        text = str(m.get("text", "")).strip()[:4000]
+        if p["final"] or p.get("published") or not text:
+            return {"error": "already final" if p["final"] else "empty"}
+        if st.get("capped"):
+            return CAPPED
+        p["text"], p["final"] = s.piece_opinion(p["kind"], p, text), True
+        return {"piece": p["text"], "kind": p["kind"], "final": True}
+    if not p.get("published"):
+        token = secrets.token_urlsafe(24)
+        p["published"] = {"id": secrets.token_urlsafe(16), "token": token}
+        side["publish"] = {"id": p["published"]["id"], "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                              "kind": p["kind"], "character": st.get("character") or "", "text": p["text"]}
+    return {"published": p["published"]}
+
+
 def _shareable(st):
     """Test mode: the visible conversation, as the person saw it, for them to send to the builder."""
     s, name = st["session"], st["session"].name
@@ -501,6 +561,8 @@ def handle_inner(st, m, user_id, stored, side):
         except RuntimeError:
             return {"error": "couldn't remove the details this time; try again"}
         return {"log": log} if log else {"error": "nothing to share yet"}
+    if t in ("piece", "piece_opinion", "piece_publish"):
+        return _piece(st, s or st.get("ended"), t, m, side)
     if not s:
         return {"error": "not started"}
     if s.closed and t in ("explain", "summary", "move_on", "insight"):        # "say": the session itself answers that it is closed
