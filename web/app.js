@@ -163,7 +163,6 @@ function accountLine() {
   if (!account) return;
   const a = account, left = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left · `;
   $("acct-line").textContent = `${left}${a.used} of ${a.cap} exchanges this week`; show("acct-line");
-  if (a.portal) { $("portal").href = a.portal; show("portal"); }
 }
 // After the proof: without accounts, straight to choosing; with them, the landing until signed in.
 async function landing() {
@@ -178,7 +177,7 @@ function paywalled() { stopTalk(); show("chat", false); document.body.classList.
 function payBox() {                       // the checkout carries the account id back to us in its webhook
   const url = C.checkout;
   show("pay-soon", !url); show("pay-box", !!url);
-  if (url && account) $("pay").href = `${url}${url.includes("?") ? "&" : "?"}checkout[email]=${encodeURIComponent(account.email)}&checkout[custom][aid]=${account.id}`;
+  if (url && account) $("pay").href = `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&metadata_aid=${account.id}`;
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }

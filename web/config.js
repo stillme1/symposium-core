@@ -30,7 +30,7 @@ window.MIDWIFE_CONFIG = {
   ],
   // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
   accounts: false,
-  checkout: "",          // the Lemon Squeezy checkout link for $7.99 a month ("" = subscribe by writing to support)
+  checkout: "",          // the Dodo Payments checkout link for $7.99 a month ("" = subscribe by writing to support)
   turnstileSiteKey: "0x4AAAAAAGgqg32j1HRd7Pxu", // Cloudflare Turnstile on signin.html ("" = no robot check)
   allowDev: false,                              // true only for local testing: accepts dev-mode attestation, with a warning
 };
