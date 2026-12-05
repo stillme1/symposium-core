@@ -161,8 +161,9 @@ async function signIn() {                     // true if signed in (a link just 
 function signedOut() { local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed"); show("acct", false); }
 function accountLine() {
   if (!account) return;
-  const a = account, left = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left · `;
-  $("acct-line").textContent = `${left}${a.used} of ${a.cap} exchanges this week`; show("acct-line");
+  const a = account;                      // no exchange counter (owner): 350 is a fair-use backstop, never a meter
+  $("acct-line").textContent = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left`;
+  show("acct-line", !a.subscribed);
   if (a.subscribed && C.portal) { $("portal").href = C.portal; show("portal"); }   // Dodo's portal: sign in by email
 }
 // After the proof: without accounts, straight to choosing; with them, the landing until signed in.
