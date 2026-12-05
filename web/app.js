@@ -689,7 +689,8 @@ function showInsight(text) {
       p.className = "tile";
       const l = document.createElement("span"); l.className = "label" + (/held|strong/i.test(m[1]) ? " ok" : /open|probe|next|weak/i.test(m[1]) ? " open" : "");
       l.textContent = m[1]; p.append(l, m[2].replace(/^./, (c) => c.toUpperCase()));
-    } else { p.className = i === 0 ? "said" : "line"; p.textContent = line; }
+    } else if (/^[^.?!]{2,40}:$/.test(line)) { p.className = "label"; p.textContent = line.slice(0, -1); }   // a heading
+    else { p.className = body.querySelector(".said") ? "line" : "said"; p.textContent = line; }
     body.append(p);
   });
   $("insight-sheet").showModal();

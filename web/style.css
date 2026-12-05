@@ -223,6 +223,7 @@ dialog.bsheet { margin: auto auto 0; width: min(640px, 100vw); max-width: 100vw;
 .bsheet .small { margin-top: 4px; }
 #insight-body { margin: 14px 0 20px; display: flex; flex-direction: column; gap: 8px; }
 #insight-body .said { font: 400 20px/28px var(--serif); color: var(--ink); margin-bottom: 10px; }
+#insight-body > .label { margin: 10px 0 0 2px; }
 #insight-body .line { font: 15px/22px var(--sans); color: var(--body); }
 #insight-body .tile { padding: 12px 14px; border-radius: var(--r); background: var(--s1); border: 1px solid var(--line); color: var(--ink); }
 #insight-body .tile .label { display: block; margin: 0 0 4px; } #insight-body .tile .label.ok { color: var(--ok); } #insight-body .tile .label.open { color: var(--c); }
