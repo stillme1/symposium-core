@@ -5,7 +5,7 @@
 const C = window.MIDWIFE_CONFIG, $ = (id) => document.getElementById(id);
 let robot = "";
 const EMAIL = C.emailSignin !== false;        // config.js emailSignin: false hides the emailed link (and its robot check)
-if (!EMAIL) { $("by-email").hidden = true; $("lede").textContent = "7 days free, no card. Continue with Google: no password."; }
+if (!EMAIL) { $("by-email").hidden = true; $("lede").textContent = "7 days free. No card, no password."; }
 if (EMAIL && C.turnstileSiteKey) {
   window.onTurnstile = () => turnstile.render("#turnstile", { sitekey: C.turnstileSiteKey, callback: (t) => { robot = t; } });
   const s = document.createElement("script");

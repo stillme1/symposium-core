@@ -406,3 +406,7 @@ dialog .piece { font-size: 16px; line-height: 25px; max-height: 50vh; overflow: 
 dialog .piece h1, body.talking dialog .piece h1 { display: block; font-size: 22px; line-height: 28px; margin: 14px 0; }
 #out .seg { flex-wrap: wrap; }
 #out-url { margin-bottom: 8px; }
+/* the sign-in page: one centred column at every width */
+.hero.narrow { display: block; max-width: 440px; margin: 0 auto; text-align: center; }
+.hero.narrow .lede { margin: 12px auto 24px; }
+.hero.narrow .form label { text-align: left; }
