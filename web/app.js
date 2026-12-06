@@ -125,7 +125,7 @@ function packFingerprints(userData) {
 // history) opens with a passkey (crypto.js: its PRF makes the key in the browser), or a passphrase where the browser
 // can't; the account never sees the key. The older name + passphrase form stays, for notebooks made before.
 const ACC = C.accounts === true;
-if (!ACC) $("choose").textContent = "Choose who questions you";   // the page's own text is for accounts (no flicker)
+if (!ACC) { $("choose").textContent = "Choose who questions you"; show("have-acct", false); }   // the page's own text is for accounts (no flicker)
 const SESSION = "ayigora-session", UNSAVED = "ayigora-unsaved";
 let account = null, unsaved = false;          // unsaved: a notebook dialogue has turns its notebook doesn't have yet
 const local = (k, v) => {                     // localStorage, quietly absent when storage is off
