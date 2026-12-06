@@ -13,7 +13,7 @@ window.drawPiece = function (box, text, kind, name) {
   box.classList.toggle("dialogue", dialogue);   // laid out as a conversation: the character on the left, you on the right
   if (dialogue) {
     const h = document.createElement("h1");
-    h.textContent = kind === "argued" ? `A conversation with ${name}, my side at its best` : `A conversation with ${name}`;
+    h.textContent = `A conversation with ${name}`;
     box.append(h);
   }
   for (const block of String(text).split(/\n\s*\n/)) {

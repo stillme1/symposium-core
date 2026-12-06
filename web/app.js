@@ -1482,14 +1482,13 @@ async function exportText() {             // switched on by support, once, for a
 function closeDrawer() { document.body.classList.remove("drawer"); show("scrim", false); }
 function openDrawer() { document.body.classList.add("drawer"); show("scrim"); }
 
-// Share: always as a link to a page (read.html), never pasted text. Four kinds: the dialogue as it happened, the
-// dialogue with the person's side at its best (both literal, details kept), and a story or an essay (abstract, with
-// personal details removed: that's why they exist). A story or
+// Share: always as a link to a page (read.html), never pasted text. Three kinds: the dialogue (kind "argued": the
+// person's turns tidied, nothing added, details kept), and an essay or a short story (abstract, with personal details
+// removed: that's why they exist). Pieces of the old literal kind "dialogue" still render. A story or
 // essay is drafted, examined and rebuilt, then the person may give their opinion once (final). Nothing is public until
 // they press Publish; what's published is exactly what they see. The token to take it down stays in this browser.
 const OUT_NOTES = {
-  dialogue: () => `Your words and ${NAME}'s, exactly as they happened, names and details included. Check it before you publish.`,
-  argued: () => `Each of your turns put at its strongest, ending exactly where you ended. ${NAME}'s turns stay. Names and details stay too.`,
+  argued: () => `Your conversation with ${NAME}. Your turns tidied, typos fixed, nothing added; ${NAME}'s stay word for word. Names and details stay too: check it before you publish.`,
   story: () => "A short story from your thinking and where you landed, in a writer's words. Details removed. Takes a minute or two.",
   essay: () => "An essay making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
 };
@@ -1588,7 +1587,7 @@ async function outTakeDown() {
   outShow();
 }
 function openShare() {
-  outPieces = {}; document.querySelector('input[name="out-kind"][value="dialogue"]').checked = true;
+  outPieces = {}; document.querySelector('input[name="out-kind"][value="argued"]').checked = true;
   outBusy(false); outShow(); $("out").showModal();
 }
 document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });

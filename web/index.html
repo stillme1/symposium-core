@@ -95,7 +95,7 @@
 <li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
 <li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": each chat sealed on its own and updated as you talk, locked with your passphrase, so we can't open it. You see your chats in the list beside the conversation. Replaced copies are erased within 7 days, and deleting your notebook erases them. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
 <li><strong>Your notebook's key, locked,</strong> by your passphrase (and by any passkey you added before), with the date each was added. We can't unlock it.</li>
-<li><strong>What you publish from Share,</strong> only when you press Publish, exactly what you saw: the conversation as it happened (names and details included), or a story or essay with personal details removed, on a page anyone with the link can read. It's not sealed: anyone with the link, us included, can read it. The browser you published from can take it down.</li>
+<li><strong>What you publish from Share,</strong> only when you press Publish, exactly what you saw: the conversation, with your turns tidied (typos fixed, nothing added; names and details included), or a story or essay with personal details removed, on a page anyone with the link can read. It's not sealed: anyone with the link, us included, can read it. The browser you published from can take it down.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
 <p>We don't sell your data, show ads or use trackers.</p>
@@ -317,7 +317,7 @@
 </div>
 <dialog id="out" class="panel glass">
   <div class="out-head"><h2>Share</h2><button id="out-cancel" class="x" aria-label="Close">✕</button></div>
-  <div class="seg" role="radiogroup" aria-label="What to share"><label><input type="radio" name="out-kind" value="dialogue" checked>As said</label><label><input type="radio" name="out-kind" value="argued">Best argument</label><label><input type="radio" name="out-kind" value="story">Story</label><label><input type="radio" name="out-kind" value="essay">Essay</label></div>
+  <div class="seg" role="radiogroup" aria-label="What to share"><label><input type="radio" name="out-kind" value="argued" checked>Dialogue</label><label><input type="radio" name="out-kind" value="essay">Essay</label><label><input type="radio" name="out-kind" value="story">Short story</label></div>
   <p id="out-note" class="small"></p>
   <div id="out-piece" class="piece" hidden></div>
   <div id="out-more" hidden>
@@ -355,8 +355,8 @@
 <script src="config.js" integrity="sha384-TORYzsGm9ivpOGDhPsq2lQRccChu0lOBYhGJRqn7xPo0ORnCm5ChS+Z900k6lbKc"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
-<script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
+<script src="piece.js" integrity="sha384-da2c9+ueU2L0zXoF1ikjkVCTaSfCFMrMxDIAhm/tFjI+HKoymgBomPoLMMiW5WUY"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-M8bUD09IHnruWO5Fw3VIvMXZtbOTJ+FfypUkg7QmQebSosjuV4PJn3OgFjQw/z/l"></script>
+<script src="app.js" integrity="sha384-8zPZ9AK2B5QMzd1hX5pAgXE4NPvAKrQ4EuF7qpdvI9Mc2lvDYThwqywdxp8xOmgq"></script>
 </body>
 </html>
