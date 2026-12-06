@@ -51,6 +51,7 @@ EXPLAIN_WINDOW, EXPLAIN_SIGNAL = 6, 2   # the persona is told when Explain was p
 BG_WAIT = float(os.getenv("BG_WAIT", "3"))
 EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "claude-sonnet-5-5"))
 WRITER_MODEL = os.getenv("WRITER_MODEL", "claude-opus-5-5")     # Share as a story or an essay (piece_*)
+TIDY_MODEL = os.getenv("TIDY_MODEL", "claude-sonnet-5-5")       # Share the dialogue: the person's turns tidied
 WRITER_TIMEOUT = int(os.getenv("WRITER_TIMEOUT", "300"))        # seconds per call: a whole piece is written at once
 PIECE_KINDS = ("story", "essay")             # written pieces; Share also publishes "dialogue" and "argued"
 PIECE_PROMPTS = ("share_spine", "share_draft", "share_review", "share_rebuild", "share_opinion")
@@ -765,9 +766,11 @@ class Session:
     def share_argued(self):
         """Share as "the best argument version" (the pack's "share_argue"): each of the person's turns put at its
         strongest, landing where they landed, details kept (only a story or an essay removes them)."""
-        return self._rewrite_turns("share_argue", WRITER_MODEL)
+        return self._rewrite_turns("share_argue", TIDY_MODEL, mine_only=True)
 
-    def _rewrite_turns(self, prompt, model):
+    def _rewrite_turns(self, prompt, model, mine_only=False):
+        """The conversation rewritten turn for turn. mine_only: the model sees every turn but returns only the
+        person's ("Me") turns, and the AI's are kept as they are (output is the costly part; copying them is waste)."""
         turns = [("me" if w == "User" else "ai", t) for _, w, t in self.convo]
         if not self.pack.has(prompt) or not self.user_messages():
             return None
@@ -775,14 +778,17 @@ class Session:
         llm.ROLE.timeout = WRITER_TIMEOUT
         try:
             out = ask(model, self.pack.text(prompt) + "\n\nYou get the conversation as lines; each starts with its number in "
-                      "brackets, then \"Me:\" or \"AI:\". Return one line per turn, in the same form: keep the numbers "
-                      "and labels.", text, CAPS["share"])
+                      "brackets, then \"Me:\" or \"AI:\". Return one line per " + ("\"Me\" turn only (the AI's turns are "
+                      "kept as they are; don't return them)" if mine_only else "turn") + ", in the same form: keep the "
+                      "numbers and labels.", text, CAPS["share"])
         finally:
             llm.ROLE.timeout = None
         got = re.findall(r"^\[(\d+)\] (Me|AI): (.*)$", out, re.M)
-        if [(int(n), w) for n, w, _ in got] != [(i, "Me" if w == "me" else "AI") for i, (w, _) in enumerate(turns, 1)]:
+        want = [(i, "Me" if w == "me" else "AI") for i, (w, _) in enumerate(turns, 1) if w == "me" or not mine_only]
+        if [(int(n), w) for n, w, _ in got] != want:
             raise RuntimeError("the rewritten text lost or reordered turns")
-        return [[w, "\n".join(x.strip() for x in t.split(" / "))] for (w, _), (_, _, t) in zip(turns, got)]
+        new = {int(n): "\n".join(x.strip() for x in t.split(" / ")) for n, _, t in got}
+        return [[w, new.get(i, t)] for i, (w, t) in enumerate(turns, 1)]
 
     def can_write(self, kind):
         """Share as a story or an essay: the pack has the writer's prompt for that kind and the steps."""
