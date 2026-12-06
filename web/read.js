@@ -76,8 +76,9 @@
     store("ayigora-saved", saved); drawSave();
   };
   drawSave();
+  const link = C.readBase ? `${C.readBase}${id}` : location.href;      // a page per piece, for link previews
   $("piece-copy").onclick = async () => {
-    try { if (navigator.share) { await navigator.share({ url: location.href, title }); return; } await navigator.clipboard.writeText(location.href); $("piece-copy").textContent = "Link copied"; }
+    try { if (navigator.share) { await navigator.share({ url: link, title }); return; } await navigator.clipboard.writeText(link); $("piece-copy").textContent = "Link copied"; }
     catch (e) { /* cancelled */ }
   };
 

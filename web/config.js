@@ -14,6 +14,9 @@ window.MIDWIFE_CONFIG = {
   // Where published Share pages are read from (the server keeps them there, readable by anyone with the link, so they
   // load while the server sleeps); "" = the server itself (/api/piece/<id>)
   pieces: "https://ayigora-pieces.s3.ap-southeast-2.amazonaws.com/p/",
+  // Share links: a small page per piece with its title and first lines, for link previews (WhatsApp and the like
+  // can't see a "#"), which sends people on to read#<id>; "" = share read#<id> itself
+  readBase: "https://read.ayigora.com/",
   // The server sleeps when idle; if it doesn't answer, the page POSTs here to start it ("" = no waking)
   wakeUrl: "https://hvp7gi4p3y36kkhvonfnrbpycm0igguk.lambda-url.ap-southeast-2.on.aws/",
   // The enclave builds the page accepts: each PCR0 with the commit of this repository it was built from. The page

@@ -1546,7 +1546,7 @@ async function outPublish() {
     const r = await talk({ type: "piece_publish", kind });
     if (!r.published) throw new Error(r.error || "nothing came back");
     const { id, token } = r.published;
-    const url = new URL(`read#${id}`, location.href).href;
+    const url = C.readBase ? `${C.readBase}${id}` : new URL(`read#${id}`, location.href).href;   // readBase: a page per piece, for link previews
     Object.assign(outPieces[kind], { published: true, url, id, token });
     try {
       const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
