@@ -411,3 +411,9 @@ dialog .piece h1, body.talking dialog .piece h1 { display: block; font-size: 22p
 .hero.narrow .lede { margin: 12px auto 24px; }
 .hero.narrow .form label { text-align: left; }
 #have-acct a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+/* signed in: the verified seal lives in Settings ("Who can read this"); the badge shows only while checking or when it fails */
+body.app .badge.ok { display: none; }
+/* the passphrase, shown as it is (it's suggested once, to be saved) */
+.pp-words { font: 500 15px/1.4 var(--mono, ui-monospace, monospace); color: var(--ink); word-break: break-all; margin: 6px 0 2px; }
+.pp-words:empty { display: none; }
+#pp-form label input, #pp-change label input { width: 100%; }

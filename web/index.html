@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-g77l+8PkQbaSGkUHh0L6YA/yZI+WoARxGW++lFuQCjdqtBXw3Q2sSzcSzEZxHroO" rel="stylesheet">
+<link href="style.css" integrity="sha384-Oqd7XvrbSCGsUldhuHfQyCDPX7sxYv7T0gC5oTwawGeDudvPk1VWO/0Mhm2XoA46" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -49,7 +49,7 @@
   <div class="sec"><h3>Cannot read your words</h3>
     <div class="group">
       <div class="pr"><span class="g no">✕</span><b>Us</b><span>The people who run Ayigora.</span></div>
-      <div class="pr"><span class="g no">✕</span><b>Our storage</b><span>Holds your notebook and chat history; only your passkey (or passphrase) opens them.</span></div>
+      <div class="pr"><span class="g no">✕</span><b>Our storage</b><span>Holds your notebook and chat history; only your passphrase (or a passkey you added) opens them.</span></div>
     </div></div>
   <div class="sec"><h3>Still trusted</h3>
     <div class="group">
@@ -63,7 +63,7 @@
     <li><strong>The page</strong> comes from GitHub Pages, published from the public code, so the people running this can't change it without the change being public. It accepts only builds that GitHub's public build reproduced from that code.</li>
     <li><strong>Who you still trust:</strong> AWS, whose hardware signs the proof; Anthropic, whose AI reads your messages to answer them; GitHub, which serves this page and runs the public build that vouches for the build list; Deepgram, if you speak instead of typing; and the operators' choice of which published builds to list, since any listed build is accepted.</li>
     <li><strong>The AI's instructions</strong> are private, but fingerprinted: the enclave signs a fingerprint of the exact instructions each character runs (above), so they can't change without the fingerprint changing.</li>
-    <li><strong>Your notebook's lock.</strong> Signed in, it's your passkeys: the notebook's key is unlocked in your browser, after you unlock a passkey, and we hold it only locked once by each passkey you add (on each device, or synced by your password manager), so any of them opens the same notebook and there's nothing for us to guess. Remove a passkey and it no longer opens the notebook (the key itself stays the same). If you lose or remove every passkey that opens it, the notebook can't be opened again. Where a browser can't use a passkey this way, or for a notebook made before accounts, it's a passphrase: the operators keep the sealed file and could try to guess it offline. The 12-character minimum and a deliberately slow derivation make every guess expensive, so a long passphrase you use nowhere else keeps it shut; a common one doesn't.</li>
+    <li><strong>Your notebook's lock.</strong> Signed in, it's your passphrase: the notebook's key is unlocked in your browser with it, and we hold the key only locked by it (and by any passkey you added before), so we can't open it. The page suggests a passphrase of six random words; that leaves nothing practical for us, or anyone who stole our storage, to guess. A passphrase you write yourself is only as strong as it is hard to guess. Each device remembers the unlocked key until you sign out there, so you type the passphrase once per device; anyone using that browser while you're signed in can read your chats. Changing the passphrase locks the same key under the new one: devices already signed in keep working until they sign out. Forget the passphrase and the notebook can't be opened again, by you or by us; save it in your password manager.</li>
     <li><strong>Chat history</strong> (signed in, with a notebook): each chat as you saw it, sealed on its own with the same lock as your notebook, and updated as you talk, so you can reopen and continue it. By default we store it; or choose "only on this device" in Settings, and it's kept sealed in this browser and we keep none. A replaced copy lingers in our storage for up to 7 days, still sealed.</li>
     <li><strong>If the server restarts,</strong> the page can continue: it keeps a sealed copy of your conversation, which only the enclave can open. It's sealed with a server key the operators hold, so, like your notebook's key, its safety rests on it never leaving your browser except to the enclave.</li>
     <li><strong>Voice:</strong> if you speak instead of typing, your browser sends your audio straight to Deepgram, which also sees your IP address; we opt out of Deepgram's model-improvement program. Replies read aloud are made by Amazon Polly, from inside AWS: the enclave sends the reply's text to Polly and the audio comes back to you encrypted, so no other company hears them.</li>
@@ -93,8 +93,8 @@
 <li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
 <li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
 <li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
-<li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": each chat sealed on its own and updated as you talk, locked with your passkey (or passphrase), so we can't open it. You see your chats in the list beside the conversation. Replaced copies are erased within 7 days, and deleting your notebook erases them. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
-<li><strong>Your notebook's key, locked,</strong> once for each passkey (or passphrase) that opens it, with a device name and the date it was added, so each of your passkeys opens the same notebook. We can't unlock it. You can remove a passkey in Settings.</li>
+<li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": each chat sealed on its own and updated as you talk, locked with your passphrase, so we can't open it. You see your chats in the list beside the conversation. Replaced copies are erased within 7 days, and deleting your notebook erases them. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
+<li><strong>Your notebook's key, locked,</strong> by your passphrase (and by any passkey you added before), with the date each was added. We can't unlock it.</li>
 <li><strong>What you publish from Share,</strong> only when you press Publish: the conversation, story or essay exactly as you saw it, with personal details removed, on a page anyone with the link can read. It's not sealed: anyone with the link, us included, can read it. The browser you published from can take it down.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
@@ -150,15 +150,22 @@
 
 <section id="settings" class="sheet" hidden>
   <div class="shead"><h2>Settings</h2><button data-close="settings" class="link">Close</button></div>
+  <div class="sec"><h3>Who can read this</h3><div class="group"><a class="fold" href="#" data-open="proof">Not us: see the proof <i>›</i></a></div></div>
   <div class="sec"><h3>Chat history</h3>
     <div class="group">
-      <label class="opt"><input type="radio" name="hist-mode" value="host" checked><span><b>Kept by us, sealed</b><span>Opens on any of your devices with your passkey. We can't read it.</span></span></label>
+      <label class="opt"><input type="radio" name="hist-mode" value="host" checked><span><b>Kept by us, sealed</b><span>Opens on any of your devices with your passphrase. We can't read it.</span></span></label>
       <label class="opt"><input type="radio" name="hist-mode" value="device"><span><b>Only on this device</b><span>Kept sealed in this browser, and we keep nothing. It then exists only here: clearing this browser's data, or losing this device, loses it.</span></span></label>
     </div></div>
-  <div class="sec"><h3>Your notebook with <span class="cname">Midwife</span></h3><div id="set-nb" class="card"><p id="set-nb-note" class="small"></p></div></div>
-  <div class="sec"><h3>Passkeys</h3>
-    <div class="group"><p id="keys-note" class="small"></p><ul id="keys" class="keys"></ul>
-      <button id="pk-add-here" class="link" hidden>Add a passkey on this device</button></div></div>
+  <div class="sec"><h3>Your notebook with <span class="cname">Midwife</span></h3><div id="set-nb" class="card"><p id="set-nb-note" class="small"></p></div>
+    <p class="small"><button id="set-no-nb" class="link">New chat without a notebook</button> Not kept, and not remembered.</p></div>
+  <div class="sec"><h3>Passphrase</h3>
+    <div class="group"><p id="keys-note" class="small"></p>
+      <button id="pp-change-open" class="link">Change passphrase</button>
+      <form id="pp-change" hidden><input id="pp-user2" type="text" autocomplete="username" hidden>
+        <label>New passphrase <input id="pp-new" type="text" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+        <button id="pp-save" type="submit">Save passphrase</button></form>
+      <p id="pp-msg" class="small" aria-live="polite"></p>
+      <ul id="keys" class="keys"></ul></div></div>
   <div class="sec"><h3>Account</h3>
     <div class="group">
       <p id="set-acct"></p>
@@ -218,6 +225,7 @@
       <div class="row">
         <button id="exp-view" class="link">See my notebook</button>
         <label class="inline switch"><input type="checkbox" id="exp-share" checked><span></span> Let the AI read who I am</label>
+        <p class="small">On: the character reads your notebook, so it remembers you. Off: it's kept, but not read, until you switch it back.</p>
         <button id="exp-delete-all" class="link danger">Delete everything</button>
       </div>
       <div id="exp-entries" hidden></div>
@@ -232,30 +240,22 @@
       <p class="intro-name"><span class="cname">Midwife</span></p>
       <p id="intro-q" class="intro-q"></p>
       <div id="lock" class="card form" hidden>
-        <p id="lock-text" class="small">Your notebook and chats lock with a passkey, so we can't read them. It's how <span class="cname">Midwife</span> remembers you.</p>
-        <div id="pk-choice" hidden>
-          <p class="small"><b>Your account already has a notebook.</b> A passkey here can open it too, or start a separate, empty one.</p>
-          <button id="pk-add" class="big">Add this device to my notebook</button>
-          <p class="small">You unlock it once with a passkey you already have (on your phone, say), then save one here.</p>
-          <button id="pk-separate" class="ghost wide">Start a separate, empty notebook</button>
-        </div>
-        <button id="pk-new" class="big">Set up your passkey</button>
-        <button id="pk-go" class="ghost wide">Use the passkey I have</button>
-        <button id="pk-other" class="link">Already have a passkey on another device? Use that</button>
-        <button id="pk-use-pass" class="link" hidden>Use your passphrase</button>
-        <div id="pk-pass" hidden>
-          <label>Passphrase <input id="pk-pass-in" type="password" autocomplete="current-password" minlength="12"></label>
-          <p class="small">This browser can't lock it with a passkey, so a passphrase does. It can't be recovered: use a long one you use nowhere else.</p>
-          <button id="pk-pass-go" class="big">Continue</button>
-        </div>
-        <p id="pk-lost" class="small">Lose the passkey and the notebook and chat history are gone; we can't open them either. A passkey synced by your phone or password manager survives a lost device.</p>
+        <p id="lock-text" class="small"></p>
+        <form id="pp-form">
+          <input id="pp-user" type="text" autocomplete="username" hidden>
+          <label><span id="pp-label">Your passphrase</span> <input id="pp-in" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+          <p id="pp-show" class="pp-words" aria-live="polite"></p>
+          <button id="pp-own" type="button" class="link">Write my own</button>
+          <button id="pp-go" type="submit" class="big">Continue</button>
+        </form>
+        <button id="pk-go" class="big" hidden>Unlock with your passkey</button>
         <p id="pk-error" class="error"></p>
-        <button id="no-nb" class="link">Talk without a notebook</button>
+        <button id="no-nb" class="link">Skip: talk without a notebook</button>
       </div>
     </div>
     <div id="pk-save" class="card form" hidden>
-      <p><b>Save a passkey on this device too?</b> Then your notebook opens here without your other device.</p>
-      <div class="row"><button id="pk-save-go">Save a passkey here</button><button id="pk-save-no" class="link">Not now</button></div>
+      <p><b>Choose a passphrase?</b> Then your notebook opens on any device, once, without a passkey.</p>
+      <div class="row"><button id="pk-save-go">Choose one</button><button id="pk-save-no" class="link">Not now</button></div>
     </div>
     <div id="unsaved" class="card form" hidden>
       <p><b>Save your last chat?</b> It closed before it was saved to your notebook.</p>
@@ -343,6 +343,7 @@
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
 <script src="piece.js" integrity="sha384-mLAj7FvLie4GZo9OgAT+1m2N5Y84A/gBuFkMlISMpTvvmnKTlTcmikwnqvNRom7B"></script>
-<script src="app.js" integrity="sha384-xNoC2WCmSI7T4SWgpusknXFNOZ0W1MxRcRGOvFZCxfoZE4yWnlFT0HKR/ZT6COnm"></script>
+<script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
+<script src="app.js" integrity="sha384-EKXwPLiEkeNQEF8gzey6VEmV4K4N2HalD1MB4lRYw5UpEi3NstB6XT6OslFmHWi9"></script>
 </body>
 </html>

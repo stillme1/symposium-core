@@ -160,7 +160,7 @@ async function signIn() {                     // true if signed in (a link just 
   }
   return true;
 }
-function signedOut() { local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed", "app"); }
+function signedOut() { devKey.drop(); local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed", "app"); }
 function accountLine() {
   if (!account) return;
   const a = account;                      // no exchange counter (owner): 350 is a fair-use backstop, never a meter
@@ -209,22 +209,18 @@ async function saveChat() {
 }
 const PAY_NOTE = "Your free week is over. Subscribe to keep talking; your chats and notebook stay yours to read, download or delete. You can still End to save this dialogue.";
 const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days). You can still End to save this dialogue.";
-function offerUnsaved() {
+function saveLeftover() {                  // a chat that closed before its notebook had it: saved now, without asking
   let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
-  show("unsaved", !!(ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id));
-  $("unsaved-status").textContent = "";
+  if (ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id) saveUnsaved();
 }
 async function saveUnsaved() {
   const u = JSON.parse(local(UNSAVED));
-  $("unsaved-save").disabled = true; $("unsaved-status").textContent = "Saving…";
   try {
     const ch = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
     await ch.send({ type: "resume", blob: u.blob, user_key: MCrypto.b64(me.key) });
     const r = await ch.send({ type: "save" });
-    if (r.retry) throw new Error(r.experience_error);
-    local(UNSAVED, null); $("unsaved-status").textContent = "Saved to your notebook."; setTimeout(() => show("unsaved", false), 1500);
-  } catch (e) { $("unsaved-status").textContent = e.code === "cap" ? CAP_NOTE : `Not saved (${e.message}).`; }
-  $("unsaved-save").disabled = false;
+    if (!r.retry) local(UNSAVED, null);     // else kept, and tried again next time
+  } catch (e) { /* kept, and tried again next time */ }
 }
 
 // ---------------------------------------------------------------- the character
@@ -317,7 +313,7 @@ async function viewExperience() {
       for (const e of nb.entries) {
         const row = document.createElement("div"); row.className = "entry";
         const t = document.createElement("span"); t.textContent = e.text;
-        const m = document.createElement("small"); m.textContent = `${e.where} · seen ${e.count}×`;
+        const m = document.createElement("small"); m.textContent = e.count > 1 ? `came up ${e.count} times` : "";
         const b = document.createElement("button"); b.className = "link danger"; b.textContent = "Delete";
         b.onclick = async () => {
           if (!confirm("Delete this entry? It can't be undone.")) return;
@@ -326,7 +322,7 @@ async function viewExperience() {
         };
         row.append(t, m, b); box.append(row);
       }
-      if (nb.archived) { const p = document.createElement("p"); p.className = "small"; p.textContent = `${nb.archived} older entries are archived.`; box.append(p); }
+      if (nb.archived) { const p = document.createElement("p"); p.className = "small"; p.textContent = `${nb.archived} older ${nb.archived === 1 ? "entry is" : "entries are"} kept but not shown.`; box.append(p); }
     }
   } catch (e) { box.textContent = `Couldn't open: ${e.message}`; }
 }
@@ -904,7 +900,8 @@ async function resumeSaved() {
 
 async function start(memory) {
   show("setup", false); show("chat"); show("intro", false); $("log").innerHTML = ""; document.body.classList.add("talking");
-  forget(); memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", ACC && memory); if (!APP) show("unsaved", false);
+  if (pendingNote) { notice(pendingNote); pendingNote = null; }
+  forget(); memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
   $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
@@ -1035,7 +1032,7 @@ async function end() {
 // default: the passkey opens it at the first need (the first message, a past chat, or "Unlock"), never before.
 // Past chats are listed beside the dialogue, each sealed on its own (server/enclave.py, "chat history"), and any of
 // them can be continued: the enclave starts a new dialogue from its sealed record.
-let APP = false, prf = true, noNb = false;
+let APP = false, noNb = false;
 // Where chat history is kept: "host" (by us, sealed) or "device" (this browser). The notebook keeps the setting
 // (sealed, so it follows the person); this browser remembers it too, for chats before a notebook's first save.
 const HIST_MODE = "ayigora-history";
@@ -1079,31 +1076,39 @@ async function enterApp(resumed) {
   $("set-nb").append($("nb-tools")); $("older").append($("exp-form")); show("exp-form", false);   // settings hold them
   $("exp-delete-all").textContent = "Delete this notebook and its chats";
   document.querySelector(`input[name="hist-mode"][value="${histMode}"]`).checked = true;
-  prf = await MCrypto.prfMaybe();
   await loadWraps();
+  const k = await devKey.get();             // this device opened it before: no passphrase again
+  if (k) { try { await opened(k, null); } catch (e) { idCache = null; me = null; } }
   renderChats();
   if (!resumed) newChat(local(LAST_CHAR));
 }
 
 function intro() {                         // a new chat: who is here, and (locked) how the notebook opens
   show("intro"); $("intro-q").textContent = char.quote ? `“${char.quote}”` : "";
-  const locked = !idCache && !noNb, here = !!local(PASSKEY);
-  const nb = wraps.some((w) => w.kind === "passkey"), pass = wraps.some((w) => w.kind === "passphrase");
-  show("lock", locked); show("unlock-side", locked && prf); show("pk-choice", false);
-  show("pk-new", prf && !here); show("pk-go", prf); show("pk-other", prf && !here);
-  show("pk-use-pass", prf && pass); show("pk-pass", !prf); show("pk-lost", prf && !here && !nb);
-  $("pk-go").className = here || nb ? "big" : "ghost wide";
-  $("pk-go").textContent = here || nb ? "Unlock with your passkey" : "Use the passkey I have";
-  $("pk-new").className = nb ? "ghost wide" : "big";
-  $("pk-new").textContent = nb ? "Set up a passkey on this device" : "Set up your passkey";
-  $("lock-text").textContent = !prf ? (nb && !pass ? "Your notebook opens with a passkey, and this browser can't use one: a passphrase here starts a separate notebook."
-      : "Your notebook and chats lock with a passphrase, so we can't read them.")
-    : here ? "Your notebook opens with your passkey when you send your first message."
-    : nb ? "Your notebook and chats open with your passkey. On a new device, use the passkey from your phone or another device."
-    : `Your notebook and chats lock with a passkey, so we can't read them. It's how ${NAME} remembers you.`;
+  const locked = !idCache && !noNb, pass = wraps.some((w) => w.kind === "passphrase"), pk = wraps.some((w) => w.kind === "passkey");
+  const setup = !pass && !pk, passkeyOnly = !pass && pk, inp = $("pp-in");
+  show("lock", locked); show("unlock-side", !idCache);
+  show("pp-form", !passkeyOnly); show("pk-go", passkeyOnly); show("pp-own", setup && !ownPass); show("pp-show", setup);
+  $("pk-error").textContent = ""; $("pp-user").value = account ? account.email : "";
+  inp.autocomplete = setup ? "new-password" : "current-password";
+  if (setup && !inp.value && !ownPass) inp.value = suggestPass();
+  if (!setup) inp.value = "";
+  $("pp-show").textContent = inp.value;
+  $("pp-label").textContent = setup ? (ownPass ? "Your passphrase (at least 12 characters)" : "Your passphrase (suggested)") : "Your passphrase";
+  $("lock-text").textContent = setup
+    ? `Your notebook and chats lock with a passphrase, so even we can't read them. It's how ${NAME} remembers you. Save it in your password manager or write it down: you'll type it once on each new device, and we can't reset it.`
+    : passkeyOnly ? "Your notebook opens with your passkey."
+    : "Type your passphrase to open your notebook and chats on this device. You won't be asked again here.";
 }
+// A suggested passphrase: six random words from the EFF short list (words.js), about 62 bits: nothing practical to guess.
+const suggestPass = () => Array.from(crypto.getRandomValues(new Uint16Array(6)), (x) => WORDS[x % WORDS.length]).join("-");
+let ownPass = false, pendingNote = null;   // pendingNote: shown once the chat starts
 
 function chatView() {                      // an empty dialogue on screen
+  if (APP && channel && memoryChat && unsaved) {
+    const ch = channel, mine = keptHere;
+    ch.send({ type: "save" }).then((r) => { if (!r.retry && mine) local(UNSAVED, null); }).catch(() => {});
+  }
   stopTalk(); channel = null; chatId = null; forget(); closeDrawer();
   show("setup", false); show("ended", false); show("paywall", lapsed); show("settings", false); $("ph-send").disabled = false;
   document.body.classList.remove("ending"); document.body.classList.add("talking");
@@ -1150,74 +1155,116 @@ async function openWith(u) {               // the notebook key this passkey (or 
   await saveWrap(u, k);
   return k;
 }
-// Unlocks with a passkey ("get"; "other": one on another device, by the browser's QR flow), sets one up ("new"; when
-// the account already has a notebook, first a choice: "add" this device to it, or a "separate" one), or, without
-// PRF, a passphrase ("pass"). True if open.
+// Unlocks: with the passphrase ("pass"; the first time, it sets it), or with a passkey an older account has ("get").
+// True if open.
 async function unlock(kind) {
   $("pk-error").textContent = "";
-  if (kind === "new" && wraps.some((w) => w.kind === "passkey")) {   // not a second, empty notebook by mistake
-    show("pk-choice"); show("pk-new", false); show("pk-go", false); show("pk-other", false); return false;
-  }
   try {
-    let u, k;
-    if (kind === "pass") {
-      const pass = $("pk-pass-in").value;
-      if (pass.length < 12) throw new Error("Use at least 12 characters. There's no way to recover it.");
-      status("Preparing… this takes a few seconds, on purpose: it makes guessing your passphrase slow.");
-      u = await MCrypto.passphraseUnlock(account.id, pass); k = await openWith(u);
-    } else if (kind === "new" || kind === "separate") {
-      u = await MCrypto.passkeyCreate(account.email); k = MCrypto.newK(); await saveWrap(u, k);
-    } else if (kind === "add") {           // unlocked with a passkey it has, then one saved here opens it too
-      k = await openWith(await MCrypto.passkeyGet()); u = await MCrypto.passkeyCreate(account.email); await saveWrap(u, k);
-    } else { u = await MCrypto.passkeyGet({ other: kind === "other" }); k = await openWith(u); }
-    if (!u.passphrase && !u.other) local(PASSKEY, "1");
-    idCache = { kind: u.passphrase ? "account" : "passkey", base: k.userId, key: k.key, cred: u.cred, tag: await MCrypto.notebookTag(k) };
-    await nbFor();
-    status(u.passphrase && me.create ? "No notebook with this passphrase yet: a new one starts." : "");
-    unlocked();
-    show("pk-save", !!u.other);            // a passkey from another device: offer one here too
+    if (kind === "get") {
+      const u = await MCrypto.passkeyGet(); await opened(await openWith(u), u.cred);
+      if (!wraps.some((w) => w.kind === "passphrase") && !local(PP_ASKED)) show("pk-save");   // once: a passphrase too
+      return true;
+    }
+    const pass = $("pp-in").value.trim(), setup = !wraps.some((w) => w.kind === "passphrase");
+    if (!pass) throw new Error("Type your passphrase first. Your message is kept.");
+    if (setup && pass.length < 12) throw new Error("Use at least 12 characters.");
+    status("Opening… a few seconds, on purpose: it makes guessing a passphrase slow.");
+    const u = await MCrypto.passphraseUnlock(account.id, pass);
+    let k;
+    if (setup) { k = MCrypto.newK(); await saveWrap(u, k); } else k = await openWith(u);
+    status(""); await opened(k, u.cred);
+    if (setup) pendingNote = (`Your passphrase is ${pass}. Save it in your password manager or write it down: you'll need it on a new device, and we can't reset it.`);
     return true;
   } catch (e) {
     idCache = null; me = null; status(""); show("lock");
-    if (e.code === "no_prf") { prf = false; intro(); $("pk-error").textContent = "This browser or passkey can't lock a notebook. Use a passphrase instead."; return false; }
-    $("pk-error").textContent = e.name === "NotAllowedError" ? (["new", "separate", "add"].includes(kind) ? "No passkey was made." : "No passkey was used. New here? Set up your passkey.") : e.message;
+    $("pk-error").textContent = e.name === "NotAllowedError" ? "No passkey was used." : e.message;
     return false;
   }
 }
-async function addPasskeyHere() {          // after a passkey from another device, or from Settings
-  try {
-    const u = await MCrypto.passkeyCreate(account.email);
-    await saveWrap(u, { userId: idCache.base, key: idCache.key }); local(PASSKEY, "1");
-    show("pk-save", false); renderKeys(); status("Saved. This device opens your notebook now.");
-  } catch (e) { status(e.name === "NotAllowedError" ? "No passkey was made." : `Not saved: ${e.message}`); }
+async function opened(k, cred) {           // the notebook is open: this device remembers its key until sign-out
+  idCache = { kind: "account", base: k.userId, key: k.key, cred, tag: await MCrypto.notebookTag(k) };
+  await nbFor(); devKey.keep(k); unlocked();
 }
-function renderKeys() {                    // Settings: the passkeys that open this notebook
+// This device remembers the unlocked notebook key until sign-out, so the passphrase is typed once per device. It's
+// kept in IndexedDB, encrypted under a key this browser can use but not export.
+const devKey = (() => {
+  let db = null;
+  const open = () => db || (db = new Promise((ok, no) => {
+    const r = indexedDB.open("ayigora-key", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("k");
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const tx = async (mode, fn) => { const d = await open(); return new Promise((ok, no) => {
+    const t = d.transaction("k", mode), q = fn(t.objectStore("k"));
+    t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error);
+  }); };
+  return {
+    async keep(k) {
+      try {
+        const dk = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+        const iv = MCrypto.rand(12), pt = new Uint8Array(64);
+        pt.set(Uint8Array.from(k.userId.match(/../g), (x) => parseInt(x, 16))); pt.set(k.key, 32);
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, dk, pt));
+        await tx("readwrite", (s) => s.put({ dk, iv, ct, account: account.id }, "notebook"));
+      } catch (e) { /* not remembered: the passphrase is asked next time */ }
+    },
+    async get() {
+      try {
+        const r = await tx("readonly", (s) => s.get("notebook"));
+        if (!r || !account || r.account !== account.id) return null;
+        const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv }, r.dk, r.ct));
+        return { userId: Attest.hex(pt.slice(0, 32)), key: pt.slice(32) };
+      } catch (e) { return null; }
+    },
+    async drop() { try { await tx("readwrite", (s) => s.delete("notebook")); } catch (e) { /* nothing kept */ } },
+  };
+})();
+const PP_ASKED = "ayigora-pp-asked";       // an older passkey account was offered a passphrase on this device
+async function changePassphrase(ev) {      // the same notebook key, locked under the new passphrase (nothing re-encrypted)
+  ev.preventDefault();
+  const pass = $("pp-new").value.trim();
+  if (pass.length < 12) { $("pp-msg").textContent = "Use at least 12 characters."; return; }
+  $("pp-save").disabled = true; $("pp-msg").textContent = "Saving… a few seconds.";
+  try {
+    await saveWrap(await MCrypto.passphraseUnlock(account.id, pass), { userId: idCache.base, key: idCache.key });
+    show("pp-change", false); show("pp-change-open"); $("pp-new").value = ""; local(PP_ASKED, "1"); show("pk-save", false);
+    $("pp-msg").textContent = "Saved. Your old passphrase no longer opens it; devices already open stay open until they sign out.";
+    renderKeys();
+  } catch (e) { $("pp-msg").textContent = `Not saved: ${e.message}`; }
+  $("pp-save").disabled = false;
+}
+function renderKeys() {                    // Settings: the passphrase, and any passkeys an older account added
   const ul = $("keys"); ul.innerHTML = "";
-  const mine = idCache && idCache.tag ? wraps.filter((w) => w.nb === idCache.tag) : [];
-  $("keys-note").textContent = !idCache ? "Unlock to see the passkeys that open your notebook."
-    : !idCache.tag ? "This notebook opens with its name and passphrase." : "Each of these opens your notebook.";
+  const mine = idCache && idCache.tag ? wraps.filter((w) => w.nb === idCache.tag && w.kind === "passkey") : [];
+  const pass = wraps.some((w) => w.kind === "passphrase");
+  $("keys-note").textContent = !idCache ? "Open your notebook first (send a message, or Unlock your chats)."
+    : pass ? "You type it once on each new device. Changing it doesn't sign out devices that are already open."
+    : "Your notebook opens with a passkey. Choose a passphrase so it opens on any device.";
+  show("pp-change-open", !!idCache && $("pp-change").hidden);
+  $("pp-change-open").textContent = pass ? "Change passphrase" : "Choose a passphrase";
   for (const w of mine) {
     const li = document.createElement("li"), t = document.createElement("span"), rm = document.createElement("button");
     t.innerHTML = "<b></b><span></span>"; t.firstChild.textContent = w.label || "Passkey";
     t.lastChild.textContent = `Added ${new Date(w.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}${w.id === idCache.cred ? " · used now" : ""}`;
-    rm.className = "link danger"; rm.textContent = "Remove"; rm.onclick = () => removeKey(w, mine.length);
+    rm.className = "link danger"; rm.textContent = "Remove"; rm.onclick = () => removeKey(w, mine.length + (pass ? 1 : 0));
     li.append(t, rm); ul.append(li);
   }
-  show("pk-add-here", !!(idCache && idCache.tag && prf));
 }
 async function removeKey(w, count) {
   const last = count <= 1;
   if (!confirm(last ? "This is the only way left to open your notebook. Remove it and your notebook and chats can never be opened again, by you or by us. Remove it anyway?"
-    : `Remove “${w.label}”? It won't open your notebook any more. (Delete the passkey from that device's password manager too.)`)) return;
-  try { await keysCall({ op: "delete", id: w.id }); await loadWraps(); renderKeys(); status("Removed."); }
-  catch (e) { status(`Couldn't remove: ${e.message}`); }
+    : `Remove “${w.label}”? It won't open your notebook any more.`)) return;
+  try { await keysCall({ op: "delete", id: w.id }); await loadWraps(); renderKeys(); $("pp-msg").textContent = "Removed."; }
+  catch (e) { $("pp-msg").textContent = `Couldn't remove: ${e.message}`; }
 }
-function unlocked() { noNb = false; show("lock", false); show("unlock-side", false); loadChats(); offerUnsaved(); }
+function unlocked() { noNb = false; show("lock", false); show("unlock-side", false); loadChats(); saveLeftover(); }
 async function unlockAndStart(kind) { if (await unlock(kind) && !channel) start(true); }
-const PASSKEY = "ayigora-passkey";         // this browser set one up: unlocking needs no choice
 // The first message of a new chat: open the notebook if needed (a tap on Send is the gesture a passkey needs), start.
 async function begin() {
-  if (!idCache && !noNb && !(await unlock(prf ? "get" : "pass"))) return false;
+  if (!idCache && !noNb) {
+    const passkeyOnly = !wraps.some((w) => w.kind === "passphrase") && wraps.some((w) => w.kind === "passkey");
+    if (!(await unlock(passkeyOnly ? "get" : "pass"))) return false;
+  }
   return start(!noNb);
 }
 
@@ -1305,7 +1352,7 @@ async function openChat(e) {               // a past chat, continued: a new dial
   if (!idCache) { status("Unlock your chats first."); return; }
   pickChar(e.character); local(LAST_CHAR, char.id);
   chatView(); renderChats(); await nbFor();
-  memoryChat = true; unsaved = false; keptHere = false; show("save-chat");
+  memoryChat = true; unsaved = false; keptHere = false;
   const wait = addLine("…", "socrates thinking");
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, me.userId);
@@ -1322,11 +1369,15 @@ async function openChat(e) {               // a past chat, continued: a new dial
 }
 
 // Settings: where history is kept, the notebook, the account.
+function openPassChange() {
+  $("pp-user2").value = account ? account.email : ""; $("pp-new").value = suggestPass(); $("pp-msg").textContent = "";
+  show("pp-change"); show("pp-change-open", false); $("pp-new").select();
+}
 function openSettings() {
   closeDrawer(); show("proof", false); show("pricing", false);
   const nb = !!(me && !me.create);
   show("nb-tools", !!idCache); show("exp-view", nb); show("exp-entries", false);
-  $("set-nb-note").textContent = !idCache ? "Locked: it opens with your passkey." : nb ? "" : "Nothing in it yet: it's written when you Save or End a chat.";
+  $("set-nb-note").textContent = !idCache ? "Locked: send a message, or Unlock your chats, to open it." : nb ? "" : "Nothing in it yet: it's written when you Save or End a chat.";
   document.querySelectorAll('input[name="hist-mode"]').forEach((r) => { r.disabled = !idCache; });
   show("hist-export", !!(account && account.export && idCache && chats.length));
   show("exp-delete-all", !!idCache); show("delete-everything", !!idCache); renderKeys();
@@ -1334,7 +1385,9 @@ function openSettings() {
 }
 async function setHistoryMode(ev) {
   const mode = ev.target.value;
-  if (mode === "device" && !confirm("Keep your chats only on this device? We delete the copies we hold, and from now on your chats stay in this browser only.")) {
+  if (!confirm(mode === "device"
+      ? "Keep chats only on this device? We delete every chat we hold for you, including past ones: they aren't moved here. Chats from now on stay in this browser only."
+      : "Keep chats with us again? Chats kept only on this device stay there and won't show in your list.")) {
     document.querySelector(`input[name="hist-mode"][value="${histMode}"]`).checked = true; return;
   }
   const was = histMode; histMode = mode;
@@ -1377,7 +1430,7 @@ async function deleteAccount() {         // the notebooks and chats first (seale
     if (idCache) for (const c of CHARS) await dropNotebook(c.id);
     const paid = account && account.subscribed;
     await accountCall("/api/account-delete");
-    signedOut(); alert("Your account is deleted." + (paid ? " Cancel your subscription in the billing portal." : "")); location.reload();
+    await devKey.drop(); signedOut(); alert("Your account is deleted." + (paid ? " Cancel your subscription in the billing portal." : "")); location.reload();
   } catch (e) { status(`Couldn't delete: ${e.message}`); }
 }
 async function exportText() {             // switched on by support, once, for a data request: every chat, as text
@@ -1559,20 +1612,20 @@ $("exp-view").onclick = viewExperience;
 $("exp-share").onchange = setShare;
 $("exp-delete-all").onclick = deleteAll;
 $("pk-go").onclick = () => unlockAndStart("get");
-$("pk-new").onclick = () => unlockAndStart("new");
-$("pk-other").onclick = () => unlockAndStart("other");
-$("pk-add").onclick = () => unlockAndStart("add");
-$("pk-separate").onclick = () => unlockAndStart("separate");
-$("pk-use-pass").onclick = () => { show("pk-pass"); show("pk-use-pass", false); };
-$("pk-save-go").onclick = addPasskeyHere;
-$("pk-save-no").onclick = () => show("pk-save", false);
-$("pk-add-here").onclick = addPasskeyHere;
+$("pp-form").onsubmit = (e) => { e.preventDefault(); unlockAndStart("pass"); };
+$("pp-in").oninput = () => { $("pp-show").textContent = $("pp-in").value; };
+$("pp-own").onclick = () => { ownPass = true; $("pp-in").value = ""; intro(); $("pp-in").focus(); };
+$("pk-save-go").onclick = () => { openSettings(); openPassChange(); };
+$("pk-save-no").onclick = () => { local(PP_ASKED, "1"); show("pk-save", false); };
+$("pp-change-open").onclick = openPassChange;
+$("pp-change").onsubmit = changePassphrase;
+$("unlock-side").onclick = () => { noNb = false; newChat(char.id); };
+$("no-nb").onclick = () => { noNb = true; show("lock", false); start(false); notice("This chat isn't kept or remembered. Unlock your chats from the menu any time."); };
+$("set-no-nb").onclick = async () => { const was = noNb; noNb = true; await newChat(char.id); noNb = was && !idCache;
+  notice("This chat isn't kept or remembered."); };
 $("delete-everything").onclick = deleteEverything;
 $("delete-account").onclick = deleteAccount;
 document.addEventListener("click", () => document.querySelectorAll(".chat-menu").forEach((m) => m.remove()));
-$("pk-pass-go").onclick = () => unlockAndStart("pass");
-$("unlock-side").onclick = () => unlockAndStart("get");
-$("no-nb").onclick = () => { noNb = true; show("lock", false); show("unlock-side", false); start(false); };
 $("pk-older").onclick = () => show("exp-form", $("exp-form").hidden);
 document.querySelectorAll('input[name="hist-mode"]').forEach((r) => { r.onchange = setHistoryMode; });
 $("hist-export").onclick = exportText;
@@ -1652,9 +1705,9 @@ $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
 $("again").onclick = () => { if (APP) { newChat(); return; } channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
 // Leaving mid-dialogue asks first; with accounts, a notebook dialogue asks only while it has unsaved turns.
-window.addEventListener("beforeunload", (e) => { if (!$("chat").hidden && (!ACC || !memoryChat || unsaved)) e.preventDefault(); });
+window.addEventListener("beforeunload", (e) => { if (!ACC && !$("chat").hidden && $("log").children.length > 1) e.preventDefault(); });
 $("save-chat").onclick = saveChat;
 $("unsaved-save").onclick = saveUnsaved;
 $("unsaved-drop").onclick = () => { local(UNSAVED, null); show("unsaved", false); };
-$("signout").onclick = async () => { try { await accountCall("/api/signout"); } catch (e) { /* signed out here anyway */ } signedOut(); location.reload(); };
+$("signout").onclick = async () => { try { await accountCall("/api/signout"); } catch (e) { /* signed out here anyway */ } await devKey.drop(); signedOut(); location.reload(); };
 verify();
