@@ -11,18 +11,21 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-p58qwJUoUqjtpuRD2BrZZyJwr4A8fU1md3serj/ZQv0a06P9/SVyDCpYWewhLw51" rel="stylesheet">
+<link href="style.css" integrity="sha384-urAjeGlzhqK4afBuEGtewoQ6GkLUCObUU2cxjvd3Uaz1Y7zNuJ4O8cCmdZ1/+IDe" rel="stylesheet">
 </head>
 <body class="idle reading">
 <header><h1><a href="./">Ayigora</a></h1></header>
 <main>
   <article id="piece" class="piece"><p class="small">Loading…</p></article>
-  <p id="piece-from" class="small" hidden></p>
-  <p id="piece-own" hidden><button id="piece-down" class="link">Take it down</button> <span class="small">(you published this from this browser)</span></p>
-  <p class="center"><a id="piece-talk" class="btn big" href="./">Talk it through yourself</a></p>
+  <aside class="piece-end">
+    <p id="piece-about" class="piece-about">Ayigora's characters are AIs that ask why you believe what you believe. No flattery, no answers handed over.</p>
+    <a id="piece-talk" class="btn big" href="./">Talk it through yourself</a>
+    <p id="piece-from" class="small" hidden></p>
+    <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-down" class="link danger">Take it down</button></p>
+  </aside>
 </main>
 <script src="config.js" integrity="sha384-gljLHNloS98zMQca0ap0EwZk55NJdcojChrmxds2KqynFnwwpLc4IN6tqR6/dQmX"></script>
-<script src="piece.js" integrity="sha384-mLAj7FvLie4GZo9OgAT+1m2N5Y84A/gBuFkMlISMpTvvmnKTlTcmikwnqvNRom7B"></script>
-<script src="read.js" integrity="sha384-YsZUFgcFpMBXk0fNWBSkshWImAaUSUHkjQOdQ52V4Pon4B5d2W/PBOlrrx14Cc5Q"></script>
+<script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
+<script src="read.js" integrity="sha384-iHG7hfByOO24dqg4uLXSrC1PkcjbEHNLAP4XC4Wqt7PzEA4r3jKyN27SdzHclq5X"></script>
 </body>
 </html>

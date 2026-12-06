@@ -16,7 +16,8 @@
   const title = box.querySelector("h1");
   document.title = `${title ? title.textContent : "Shared"} · Ayigora`;
   const what = { dialogue: "A conversation", argued: "A conversation, the person's side at its best", story: "A story", essay: "An essay" }[rec.kind] || "A piece";
-  $("piece-from").textContent = `${what}, from a conversation with ${ch.name} on Ayigora. Personal details were removed.`;
+  $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora. Names and other personal details were replaced.`;
+  $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over.`;
   $("piece-from").hidden = false;
   $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}`;
   $("piece-talk").textContent = `Talk with ${ch.name}`;

@@ -1481,16 +1481,24 @@ function outShow() {
   if (p) drawPiece($("out-piece"), p.text, kind, NAME);
   if (p && p.published) $("out-url").value = p.url;
 }
+// Busy: what's happening is said in the button that started it; afterwards, a result or an error below.
+let outBtn = null;
 function outBusy(on, text = "") {
   ["out-go", "out-rewrite", "out-pub"].forEach((id) => { $(id).disabled = on; });
   document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.disabled = on; });
-  $("out-status").textContent = text;
+  if (outBtn) { outBtn.textContent = outBtn.dataset.label; outBtn.classList.remove("busy"); outBtn = null; }
+  if (on) {
+    outBtn = ["out-go", "out-pub", "out-rewrite"].map($).find((b) => b.offsetParent !== null) || null;
+    if (outBtn) { outBtn.dataset.label = outBtn.textContent; outBtn.classList.add("busy"); }
+    outSay(text); $("out-status").textContent = "";
+  } else $("out-status").textContent = text;
 }
+function outSay(text) { if (outBtn) outBtn.textContent = text; else $("out-status").textContent = text; }
 async function outWrite() {
   const kind = outKindNow();
   outBusy(true, kind === "story" || kind === "essay" ? "Starting…" : "Removing details…");
   try {
-    const r = await talk({ type: "piece", kind }, undefined, (rec) => { if (STAGES[rec.stage]) $("out-status").textContent = STAGES[rec.stage]; });
+    const r = await talk({ type: "piece", kind }, undefined, (rec) => { if (STAGES[rec.stage]) outSay(STAGES[rec.stage]); });
     if (!r.piece) throw new Error(r.error || "nothing came back");
     outPieces[kind] = { text: r.piece, final: r.final === true }; outBusy(false);
   } catch (e) { outBusy(false, `Couldn't write it: ${e.message}`); }

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-p58qwJUoUqjtpuRD2BrZZyJwr4A8fU1md3serj/ZQv0a06P9/SVyDCpYWewhLw51" rel="stylesheet">
+<link href="style.css" integrity="sha384-urAjeGlzhqK4afBuEGtewoQ6GkLUCObUU2cxjvd3Uaz1Y7zNuJ4O8cCmdZ1/+IDe" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -315,20 +315,19 @@
   </div>
 </div>
 <dialog id="out" class="panel glass">
-  <h2>Share</h2>
-  <div class="seg" role="radiogroup"><label><input type="radio" name="out-kind" value="dialogue" checked> As said</label><label><input type="radio" name="out-kind" value="argued"> Best argument</label><label><input type="radio" name="out-kind" value="story"> Story</label><label><input type="radio" name="out-kind" value="essay"> Essay</label></div>
+  <div class="out-head"><h2>Share</h2><button id="out-cancel" class="x" aria-label="Close">✕</button></div>
+  <div class="seg" role="radiogroup" aria-label="What to share"><label><input type="radio" name="out-kind" value="dialogue" checked>As said</label><label><input type="radio" name="out-kind" value="argued">Best argument</label><label><input type="radio" name="out-kind" value="story">Story</label><label><input type="radio" name="out-kind" value="essay">Essay</label></div>
   <p id="out-note" class="small"></p>
-  <button id="out-go">Write it</button> <button id="out-cancel" class="link">Cancel</button>
   <div id="out-piece" class="piece" hidden></div>
   <div id="out-more" hidden>
-    <label class="small">Your opinion: what's off, what's missing, anything to add. It's rewritten once with it, and that's final.
+    <label class="small">Anything off or missing? It's rewritten once with your note, and that's final.
       <textarea id="out-opinion" rows="3"></textarea></label>
-    <button id="out-rewrite">Rewrite with my opinion</button>
+    <button id="out-rewrite" class="ghost wide">Rewrite with my note</button>
   </div>
-  <p><button id="out-pub" hidden>Publish link</button></p>
-  <div id="out-link" hidden><input id="out-url" readonly aria-label="Link"><button id="out-share">Share link</button> <button id="out-down" class="link">Take it down</button></div>
+  <div id="out-link" hidden><input id="out-url" readonly aria-label="Link"><button id="out-share">Share link</button><button id="out-down" class="link danger">Take it down</button></div>
+  <div class="out-actions"><button id="out-go" class="big">Prepare it</button><button id="out-pub" class="big" hidden>Publish link</button></div>
   <p id="out-status" class="small" aria-live="polite"></p>
-  <p class="small">Publishing makes a page anyone with the link can read. Personal details are removed first; you see exactly what's published, and can take it down.</p>
+  <p class="small out-foot">Published pages can be read by anyone with the link. You see it first, and can take it down.</p>
 </dialog>
 <dialog id="share" class="panel glass">
   <h2>Send this conversation to the builder?</h2>
@@ -342,8 +341,8 @@
 <script src="config.js" integrity="sha384-gljLHNloS98zMQca0ap0EwZk55NJdcojChrmxds2KqynFnwwpLc4IN6tqR6/dQmX"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
-<script src="piece.js" integrity="sha384-mLAj7FvLie4GZo9OgAT+1m2N5Y84A/gBuFkMlISMpTvvmnKTlTcmikwnqvNRom7B"></script>
+<script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-C2MatIQazwVKt1RE7dxcui+urE1LBPzIEvv7gmSyMV0XxsuJlmB7GirqeYBo2ja1"></script>
+<script src="app.js" integrity="sha384-6gI+i17W121ONIaEIfTMjrexe/cRhQ0u8ybH5g6OVEs91/IrSy9SyeF0NKCCNKWF"></script>
 </body>
 </html>

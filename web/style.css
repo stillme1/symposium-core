@@ -288,7 +288,6 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
 .test-banner { margin: 0; padding: 8px 16px; text-align: center; font: 500 13px/18px var(--sans); color: var(--btn-ink); background: var(--warn); }
 #share pre { max-height: 50vh; overflow: auto; font-size: 14px; }
 #out textarea { width: 100%; max-height: 50vh; font: 14px/1.5 var(--sans); background: var(--s1); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 12px; margin: 8px 0 12px; box-sizing: border-box; }
-#out .seg { display: flex; gap: 16px; margin: 4px 0 8px; }
 
 @media (max-width: 380px) {
   .rules { grid-template-columns: 1fr; }
@@ -406,7 +405,6 @@ body.reading main { padding-bottom: 48px; }
 body.reading #piece-from { margin: 24px 0 8px; }
 dialog .piece { font-size: 16px; line-height: 25px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-in); padding: 4px 14px; margin: 12px 0; }
 dialog .piece h1, body.talking dialog .piece h1 { display: block; font-size: 22px; line-height: 28px; margin: 14px 0; }
-#out .seg { flex-wrap: wrap; }
 #out-url { margin-bottom: 8px; }
 /* the sign-in page: one centred column at every width */
 .hero.narrow { display: block; max-width: 440px; margin: 0 auto; text-align: center; }
@@ -421,3 +419,38 @@ body.app .badge.ok { display: none; }
 #pp-form label input, #pp-change label input { width: 100%; }
 /* the minimized call bar doesn't cover the first lines of the chat */
 body:has(#call.mini:not([hidden])) #log { padding-top: 64px; }
+/* Share: a header with a close, the four kinds as one segmented control, one primary action; busy text sits in the button */
+#out { width: min(560px, 100vw - 32px); padding: 22px 24px; }
+#out .out-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+#out .out-head h2 { margin: 0; }
+#out .x { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: none; border: 1px solid var(--line2); color: var(--muted); font-size: 14px; }
+#out .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--s1); }
+#out .seg label { position: relative; padding: 8px 4px; border-radius: 999px; text-align: center; font: 500 14px var(--sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
+#out .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#out .seg label:has(input:checked) { background: var(--ink); color: var(--bg); }
+#out .seg label:has(input:focus-visible) { outline: 2px solid var(--c); outline-offset: 2px; }
+#out .seg label:has(input:disabled):not(:has(input:checked)) { opacity: .5; cursor: default; }
+#out-note { margin: 0 0 16px; min-height: 2.8em; }
+#out .out-actions button { width: 100%; }
+#out button.busy { opacity: .7; }
+#out-status { margin: 10px 0 0; } #out-status:empty { display: none; }
+#out-more button { margin-top: 4px; }
+#out-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; } #out-url { flex: 1 1 100%; margin: 0; }
+#out .out-foot { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+@media (max-width: 480px) { #out .seg { grid-template-columns: repeat(2, 1fr); border-radius: 18px; } #out .seg label { border-radius: 14px; } }
+/* a shared conversation reads as one: the character on the left (as in the app), the person on the right */
+.piece.dialogue { display: flex; flex-direction: column; gap: 20px; }
+.piece.dialogue h1 { align-self: stretch; text-align: center; margin: 8px 0 12px; }
+.piece.dialogue p { margin: 0; }
+.piece .turn.me { align-self: flex-end; max-width: 82%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--s2); color: var(--body); font: 15px/22px var(--sans); }
+.piece .turn.me b { display: none; }
+.piece .turn.ai { align-self: flex-start; max-width: 92%; padding-left: 14px; border-left: 2px solid var(--c); color: var(--ink); }
+.piece .turn.ai b { display: block; margin-bottom: 6px; font: 600 11px/14px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+dialog .piece.dialogue { gap: 14px; padding: 14px; } dialog .piece .turn.me { font-size: 14px; line-height: 20px; }
+/* the reading page: one calm column, and a short card at the end */
+body.reading:not(.talking):not(.ending):not(.signed) main { width: min(680px, 100% - 40px); max-width: none; margin: 0 auto; padding: 24px 0 64px; }
+body.reading .piece { margin-top: 24px; }
+.piece-end { margin-top: 48px; padding: 24px; border: 1px solid var(--line); border-radius: var(--r); background: var(--s1); text-align: center; }
+.piece-about { margin: 0 0 16px; font: 400 18px/27px var(--serif); color: var(--ink); }
+.piece-end a.btn.big { display: inline-flex; width: auto; padding-inline: 32px; }
+.piece-end .small { margin: 14px 0 0; color: var(--muted); }
