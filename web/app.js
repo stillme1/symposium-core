@@ -1173,7 +1173,9 @@ async function unlock(kind) {
     let k;
     if (setup) { k = MCrypto.newK(); await saveWrap(u, k); } else k = await openWith(u);
     status(""); await opened(k, u.cred);
-    if (setup) pendingNote = (`Your passphrase is ${pass}. Save it in your password manager or write it down: you'll need it on a new device, and we can't reset it.`);
+    if (setup) pendingNote = ownPass   // your own passphrase isn't repeated on screen: you know it
+      ? "Passphrase set. Save it in your password manager or write it down: you'll need it on a new device, and we can't reset it."
+      : `Your passphrase is ${pass}. Save it in your password manager or write it down: you'll need it on a new device, and we can't reset it.`;
     return true;
   } catch (e) {
     idCache = null; me = null; status(""); show("lock");
@@ -1620,9 +1622,9 @@ $("pk-save-no").onclick = () => { local(PP_ASKED, "1"); show("pk-save", false); 
 $("pp-change-open").onclick = openPassChange;
 $("pp-change").onsubmit = changePassphrase;
 $("unlock-side").onclick = () => { noNb = false; newChat(char.id); };
-$("no-nb").onclick = () => { noNb = true; show("lock", false); start(false); notice("This chat isn't kept or remembered. Unlock your chats from the menu any time."); };
+$("no-nb").onclick = () => { noNb = true; show("lock", false); start(false); notice(`This chat won't be saved, and ${NAME} won't remember it. To save your chats, tap "Unlock your chats" in the menu.`); };
 $("set-no-nb").onclick = async () => { const was = noNb; noNb = true; await newChat(char.id); noNb = was && !idCache;
-  notice("This chat isn't kept or remembered."); };
+  notice(`This chat won't be saved, and ${NAME} won't remember it.`); };
 $("delete-everything").onclick = deleteEverything;
 $("delete-account").onclick = deleteAccount;
 document.addEventListener("click", () => document.querySelectorAll(".chat-menu").forEach((m) => m.remove()));
