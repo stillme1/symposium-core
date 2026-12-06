@@ -387,7 +387,7 @@ body[data-char="zarathustra"] .intro-q { font-weight: 600; }
   .hero .sample { grid-area: s; align-self: center; padding: 22px 24px 26px; }
   .hero .sample li.socrates { font-size: 21px; line-height: 30px; }
   .hero .cta { grid-area: c; max-width: 380px; margin-top: 0; } .hero .cta .small { text-align: left; }
-  .hero .trust { grid-area: t; max-width: 420px; }
+  .hero .trust { grid-area: t; max-width: 380px; }
   .who { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
@@ -410,3 +410,4 @@ dialog .piece h1, body.talking dialog .piece h1 { display: block; font-size: 22p
 .hero.narrow { display: block; max-width: 440px; margin: 0 auto; text-align: center; }
 .hero.narrow .lede { margin: 12px auto 24px; }
 .hero.narrow .form label { text-align: left; }
+#have-acct a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
