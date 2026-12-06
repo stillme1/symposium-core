@@ -1,5 +1,6 @@
 // Sign-in: asks the server to email a one-time link (relay/accounts.py). The link opens index.html#signin=<token>,
-// which trades it for a session. Turnstile runs here only when config.js names a site key.
+// which trades it for a session. Turnstile runs here only when config.js names a site key. Or "Sign in with Google"
+// (config.js googleClientId): Google's ID token is traded for a session here, and only the email is kept.
 "use strict";
 const C = window.MIDWIFE_CONFIG, $ = (id) => document.getElementById(id);
 let robot = "";
@@ -14,7 +15,7 @@ async function send() {
   $("error").textContent = "";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { $("error").textContent = "That doesn't look like an email address."; return; }
   if (C.turnstileSiteKey && !robot) { $("error").textContent = "Wait for the check above to finish."; return; }
-  $("send").disabled = true;
+  $("send-link").disabled = true;
   try {
     const r = await fetch(C.apiBase + "/api/signin", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, turnstile: robot }) });
@@ -24,8 +25,40 @@ async function send() {
   } catch (e) {
     $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
     if (window.turnstile) { turnstile.reset(); robot = ""; }
-  } finally { $("send").disabled = false; }
+  } finally { $("send-link").disabled = false; }
 }
-$("send").onclick = send;
+if (C.googleClientId) {
+  window.onGoogle = () => {
+    google.accounts.id.initialize({ client_id: C.googleClientId, callback: withGoogle });
+    google.accounts.id.renderButton($("google"), { theme: "filled_black", size: "large", text: "continue_with", shape: "pill" });
+    $("google").hidden = false; $("or").hidden = false;
+  };
+  const g = document.createElement("script");
+  g.src = "https://accounts.google.com/gsi/client"; g.async = true; g.onload = () => window.onGoogle();
+  document.head.append(g);
+}
+function deviceId() {                         // the same random id the talking page uses (one free week per device)
+  let d = null;
+  try { d = localStorage.getItem("ayigora-device"); } catch (e) { /* storage off */ }
+  if (!d) {
+    d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem("ayigora-device", d); } catch (e) { /* storage off */ }
+  }
+  return d;
+}
+async function withGoogle(res) {
+  $("error").textContent = "";
+  try {
+    const r = await fetch(C.apiBase + "/api/session", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ google: res.credential, device: deviceId() }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || `the server answered ${r.status}`);
+    localStorage.setItem("ayigora-session", out.session);
+    location.href = "index.html";
+  } catch (e) {
+    $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
+  }
+}
+$("send-link").onclick = send;
 $("email").onkeydown = (e) => { if (e.key === "Enter") send(); };
 $("again").onclick = () => { $("sent").hidden = true; $("ask").hidden = false; $("email").focus(); };

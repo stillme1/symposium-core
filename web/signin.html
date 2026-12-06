@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14120f">
-<!-- Sign-in lives on its own page so the robot check (Cloudflare Turnstile, a third-party script) never runs on the
-     page you talk on. This page handles no keys: only your email address. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self'; connect-src 'self' https:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<!-- Sign-in lives on its own page so third-party scripts (Cloudflare Turnstile, Google's sign-in button) never run on
+     the page you talk on. This page handles no keys: only your email address. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com/gsi/client; frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' https:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Sign in · Ayigora</title>
 <link rel="icon" href="icon-192.png">
 <link href="style.css" integrity="sha384-UVeZfIkAObl2l4ZXZCYBbnRAfmEgWz5ih/p04qIk0pjPNCg8rpTQkWyTis7uuvlF" rel="stylesheet">
@@ -16,11 +16,13 @@
 <main>
   <section id="ask" class="hero">
     <h2>Start your free week</h2>
-    <p class="lede">7 days free, no card. We'll email you a link to sign in: no password.</p>
+    <p class="lede">7 days free, no card. Continue with Google, or we'll email you a link: no password either way.</p>
     <div class="card form">
+      <div id="google" hidden></div>
+      <p id="or" class="small" hidden>or</p>
       <label>Your email <input id="email" type="email" autocomplete="email" maxlength="254"></label>
       <div id="turnstile"></div>
-      <button id="send" class="big">Send my sign-in link</button>
+      <button id="send-link" class="big">Send my sign-in link</button>
       <p id="error" class="error"></p>
       <p class="small">By signing in you agree to the <a href="index.html#terms">terms</a> and <a href="index.html#privacy">privacy</a>. You must be 18 or older.</p>
     </div>
@@ -31,7 +33,7 @@
     <button id="again" class="ghost wide">Use another email</button>
   </section>
 </main>
-<script src="config.js" integrity="sha384-W0t3/nAOlu1fg8qbSGsBPNqygIxD/IbZiebHBo437rRh9pfixq0c2z6o8eKAgRSi"></script>
-<script src="signin.js" integrity="sha384-9C4yD8rnB4oWGHD2MBRzc5uySGq6Vj8MBE7wQHsTw+n5qYeCk40WoUh0TmC/vG6w"></script>
+<script src="config.js" integrity="sha384-EP+rCQ9oFRciAFQNFVTWe9QUw2cxH7hn3fUCeeaL/3axq+22/4KD2OpmZsSbMxau"></script>
+<script src="signin.js" integrity="sha384-R4r/35M/ehKLMFtI6B+SJwIno9Zel5Vq1RvARbi9BC5HTZV8wbcv9cPNMX7Wyjq/"></script>
 </body>
 </html>
