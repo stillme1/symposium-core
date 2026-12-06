@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-LnxwE1T5bJ2oQ3ajrOTcOj1SPhzp88Jh7Xq3EFo+lwO1jMlkPu8DnSRiMuEr1y8X" rel="stylesheet">
+<link href="style.css" integrity="sha384-LLDOmQ+seE/OsXtVOUewjbcbZoFW9qCAIlJDdCsLXx2XKMNPR99iRcIQZflyBOIV" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -326,9 +326,14 @@
     <button id="out-rewrite" class="ghost wide">Rewrite with my note</button>
   </div>
   <div id="out-link" hidden><input id="out-url" readonly aria-label="Link"><button id="out-share">Share link</button><button id="out-down" class="link danger">Take it down</button></div>
+  <div id="out-where" hidden>
+    <label><input type="radio" name="out-where" value="link" checked>Only people with the link</label>
+    <label><input type="radio" name="out-where" value="listed">Also in Discover, under a pen name</label>
+    <input id="out-pen" maxlength="40" placeholder="Pen name" aria-label="Pen name" hidden>
+  </div>
   <div class="out-actions"><button id="out-go" class="big">Prepare it</button><button id="out-pub" class="big" hidden>Publish link</button></div>
   <p id="out-status" class="small" aria-live="polite"></p>
-  <p class="small out-foot">Published pages can be read by anyone with the link. You see it first, and can take it down.</p>
+  <p class="small out-foot">Published pages can be read by anyone with the link; listed ones are also in <a href="read" target="_blank">Discover</a>, where others can argue with them. You see it first, and can take it down.</p>
   <p class="small out-keep">Or keep it to yourself: <button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button></p>
 </dialog>
 <dialog id="share" class="panel glass">
@@ -345,6 +350,6 @@
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
 <script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-RC2FDYun9oau+v6KUIkg3Tg+Gzy46MOmIG0kI7eRfDuSTF5jhD3GrrfxwmvTzkJi"></script>
+<script src="app.js" integrity="sha384-5+1GI+o47T2k6bd5tv7e00G0mn2n16M4hCfrlQmtRnVUv7utsy2odgoYQpmBkqPK"></script>
 </body>
 </html>

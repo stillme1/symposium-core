@@ -462,3 +462,21 @@ body:has(#intro:not([hidden])) .share-btn { display: none; }
 #talk[hidden] { display: none; }
 #talk.on { color: var(--bg); background: var(--c); border-color: var(--c); }
 .out-keep { margin-top: 4px; } .out-keep button.link { font-size: inherit; padding: 0 2px; }
+/* Discover and the tree: a piece says what it was built on and lists what was built on it */
+.hdr-link { grid-column: 3; justify-self: end; font: 500 13px var(--sans); color: var(--body); text-decoration: none; }
+.disc-h { font: 400 30px/36px var(--serif); text-transform: none; letter-spacing: -.01em; margin: 28px 0 8px; color: var(--ink); }
+.disc-sub { margin: 0 0 24px; color: var(--muted); }
+.disc-h3 { font: 600 12px/16px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--c); margin: 28px 0 8px; }
+.disc-list { list-style: none; padding: 0; margin: 0; }
+.disc-list li { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+.disc-list li a { font: 400 19px/26px var(--serif); color: var(--ink); text-decoration: none; }
+.disc-list li a:hover { color: var(--c); }
+.disc-list li .small { color: var(--muted); }
+.piece-parent { margin: 24px 0 0; color: var(--muted); } .piece-parent a { color: var(--c); }
+.piece-tools { margin: 14px 0 0; color: var(--muted); } .piece-tools button.link { font: 500 13px var(--sans); color: var(--body); padding: 0 4px; }
+#kids-box { margin-top: 32px; }
+#out-where { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; font: 14px var(--sans); }
+#out-where label { display: flex; align-items: center; gap: 8px; }
+#out-where input[type="radio"] { width: auto; margin: 0; }
+#out-pen { margin: 2px 0 0 24px; width: calc(100% - 24px); }
+.from-card a { color: var(--c); }

@@ -22,7 +22,8 @@ The host can talk to this process only over vsock, in these ops:
              Every encrypted record is padded to a fixed size bucket (channel.pad), so its length tells little.
 Inside an encrypted msg, the browser sends JSON:
   {"type": "start", "character": id, "memory": bool, "user_key": b64, "create": bool, "today": "YYYY-MM-DD",
-   ["test": true]}
+   ["test": true], ["piece": text]}
+             piece: a published piece the person chose to argue with (the reader page); the dialogue opens from it.
              character: which pack runs the dialogue (unknown ids are refused). A notebook belongs to one
              character: it is stamped with the character's id when created and opens only for it. The page
              also derives a separate notebook id per character (web/crypto.js), so they are stored apart.
@@ -529,7 +530,7 @@ def handle_inner(st, m, user_id, stored, side):
                     "insight": s.pack.has("insight"), "voice": voice.available(), "speak": tts.available(),
                     "character": cid, "chat": st["hid"]}
         st["session"], st["character"] = s, cid
-        return {"reply": s.open(), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
+        return {"reply": s.open(m.get("piece")), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
     if t == "resume":
         if st.get("session"):

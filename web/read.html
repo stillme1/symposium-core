@@ -11,21 +11,30 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-LnxwE1T5bJ2oQ3ajrOTcOj1SPhzp88Jh7Xq3EFo+lwO1jMlkPu8DnSRiMuEr1y8X" rel="stylesheet">
+<link href="style.css" integrity="sha384-LLDOmQ+seE/OsXtVOUewjbcbZoFW9qCAIlJDdCsLXx2XKMNPR99iRcIQZflyBOIV" rel="stylesheet">
 </head>
 <body class="idle reading">
-<header><h1><a href="./">Ayigora</a></h1></header>
+<header><h1><a href="./">Ayigora</a></h1><a class="hdr-link" href="read">Discover</a></header>
 <main>
+  <section id="discover" hidden>
+    <h2 class="disc-h">Discover</h2>
+    <p class="small disc-sub">Pieces people wrote from their conversations, most built on first. Each one can be argued with, and the argument published as a piece of its own.</p>
+    <div id="saved-box" hidden><h3 class="disc-h3">Saved</h3><ol id="saved" class="disc-list"></ol></div>
+    <ol id="disc" class="disc-list"><li class="small">Loading…</li></ol>
+  </section>
+  <p id="piece-parent" class="small piece-parent" hidden></p>
   <article id="piece" class="piece"><p class="small">Loading…</p></article>
-  <aside class="piece-end">
+  <aside id="piece-end" class="piece-end" hidden>
     <p id="piece-about" class="piece-about">Ayigora's characters are AIs that ask why you believe what you believe. No flattery, no answers handed over.</p>
-    <a id="piece-talk" class="btn big" href="./">Talk it through yourself</a>
+    <a id="piece-talk" class="btn big" href="./">Argue with this</a>
+    <p class="piece-tools"><button id="piece-save" class="link">Save</button> · <button id="piece-copy" class="link">Share link</button></p>
     <p id="piece-from" class="small" hidden></p>
-    <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-down" class="link danger">Take it down</button></p>
+    <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-list" class="link"></button> · <button id="piece-down" class="link danger">Take it down</button></p>
   </aside>
+  <section id="kids-box" hidden><h3 class="disc-h3" id="kids-h"></h3><ol id="kids" class="disc-list"></ol></section>
 </main>
 <script src="config.js" integrity="sha384-gljLHNloS98zMQca0ap0EwZk55NJdcojChrmxds2KqynFnwwpLc4IN6tqR6/dQmX"></script>
 <script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
-<script src="read.js" integrity="sha384-iHG7hfByOO24dqg4uLXSrC1PkcjbEHNLAP4XC4Wqt7PzEA4r3jKyN27SdzHclq5X"></script>
+<script src="read.js" integrity="sha384-3hCCDVlQl3VhACYsIFEHg2TigJX32OKayce+fl6WcK37IZyR8tVsrsWnpw8oTe8c"></script>
 </body>
 </html>

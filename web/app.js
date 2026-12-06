@@ -898,9 +898,39 @@ async function resumeSaved() {
   }
 }
 
+// "Argue with this" on a published piece (read.html) opens here as ?from=<id>: the next new chat opens from that
+// piece (kept through sign-in), and the chat remembers it, so a piece published from it is built on that one.
+const PEN = "ayigora-pen", FROM_KEY = "ayigora-from", FROM_CHATS = "ayigora-from-chats";
+let fromPiece = null, curFrom = null;     // the piece the next new chat opens from {id, title, text}; this chat's {id, title}
+const fromChats = (() => { try { return JSON.parse(localStorage.getItem(FROM_CHATS) || "{}"); } catch (e) { return {}; } })();
+const fromReady = (async () => {
+  let id = QUERY.get("from");
+  try { if (id) sessionStorage.setItem(FROM_KEY, id); else id = sessionStorage.getItem(FROM_KEY); } catch (e) { /* this load only */ }
+  if (!/^[A-Za-z0-9_-]{22}$/.test(id || "")) return;
+  try {
+    const r = await fetch(C.pieces ? `${C.pieces}${id}.json` : `${C.apiBase}/api/piece/${id}`, { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    const rec = await r.json();
+    const t = rec.text || "", h = t.match(/^#+\s*(.+)$/m), me = t.match(/^Me:\s*(.+)$/m);   // as relay storage._title
+    fromPiece = { id, text: t, title: ((h && h[1]) || (me && me[1]) || "a shared conversation").trim().slice(0, 80) };
+  } catch (e) { try { sessionStorage.removeItem(FROM_KEY); } catch (e2) { /* ignore */ } }
+})();
+function introFrom() {                    // a new chat that will open from a piece says so before it starts
+  if (fromPiece && !$("intro").hidden) $("intro-q").textContent = `Arguing with “${fromPiece.title}”. Say what you make of it.`;
+}
+fromReady.then(() => introFrom());
+function fromCard(p) {
+  const li = document.createElement("li"); li.className = "notice from-card";
+  const a = Object.assign(document.createElement("a"), { href: `read#${p.id}`, target: "_blank", textContent: p.title });
+  li.append("Arguing with ", a); $("log").append(li);
+}
+
 async function start(memory) {
   show("setup", false); show("chat"); show("intro", false); $("log").innerHTML = ""; document.body.classList.add("talking");
   if (pendingNote) { notice(pendingNote); pendingNote = null; }
+  await fromReady;
+  const from = fromPiece; fromPiece = null; curFrom = from ? { id: from.id, title: from.title } : null;
+  if (from) { try { sessionStorage.removeItem(FROM_KEY); } catch (e) { /* ignore */ } fromCard(from); }
   forget(); memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
   $("input").disabled = false; $("send").disabled = false;
   const wait = addLine("…", "socrates thinking");
@@ -910,8 +940,10 @@ async function start(memory) {
     if (TEST) msg.test = true;
     if (memory) Object.assign(msg, { user_key: MCrypto.b64(me.key), create: me.create, share_diary: $("exp-share").checked });
     if (memory && APP) msg.history = histMode;   // where this chat's sealed history goes
+    if (from) msg.piece = from.text;
     const res = await channel.send(msg);
     keep(res); ready(res); chatId = res.chat || null;
+    if (from && chatId) { fromChats[chatId] = curFrom; try { localStorage.setItem(FROM_CHATS, JSON.stringify(fromChats)); } catch (e) { /* this visit only */ } }
     if (memory && !APP) me.create = false;   // (the app keeps a new notebook "new" until it's first saved)
     settle(wait, res.reply); $("input").focus();
     return true;
@@ -1074,7 +1106,7 @@ async function enterApp(resumed) {
 }
 
 function intro() {                         // a new chat: who is here, and (locked) how the notebook opens
-  show("intro"); $("intro-q").textContent = char.quote ? `“${char.quote}”` : "";
+  show("intro"); $("intro-q").textContent = char.quote ? `“${char.quote}”` : ""; introFrom();
   const locked = !idCache && !noNb, pass = wraps.some((w) => w.kind === "passphrase"), pk = wraps.some((w) => w.kind === "passkey");
   const setup = !pass && !pk, passkeyOnly = !pass && pk, inp = $("pp-in");
   show("lock", locked); show("unlock-side", !idCache);
@@ -1355,6 +1387,7 @@ async function openChat(e) {               // a past chat, continued: a new dial
     if (TEST) msg.test = true;
     const res = await channel.send(msg);
     wait.remove(); mood(null); keep(res); ready(res); chatId = res.chat; renderChats();
+    curFrom = fromChats[chatId] || null; if (curFrom) fromCard(curFrom);
     for (const [who, text] of res.log) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     toBottom(true); $("input").focus();
   } catch (err) { settle(wait, `Couldn't open this chat: ${err.message}`, "socrates thinking"); channel = null; if (err.code === "paywall") paywalled(); }
@@ -1467,7 +1500,7 @@ function outShow() {
   show("out-go", !p); $("out-go").disabled = false;
   $("out-go").textContent = kind === "story" || kind === "essay" ? "Write it" : "Prepare it";
   show("out-piece", !!p); show("out-more", !!p && !p.final && !p.published);
-  show("out-pub", !!p && !p.published); show("out-link", !!(p && p.published));
+  show("out-pub", !!p && !p.published); show("out-where", !!p && !p.published); show("out-link", !!(p && p.published));
   if (p) drawPiece($("out-piece"), p.text, kind, NAME);
   if (p && p.published) $("out-url").value = p.url;
 }
@@ -1518,7 +1551,18 @@ async function outPublish() {
       const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
       mine[id] = { token, kind, at: Date.now() }; localStorage.setItem("ayigora-published", JSON.stringify(mine));
     } catch (e) { /* the link still works; only taking it down later from this browser won't */ }
-    outBusy(false, "Published.");
+    const listed = document.querySelector('input[name="out-where"]:checked').value === "listed", pen = $("out-pen").value.trim();
+    if (listed) local(PEN, pen);
+    const parent = chatId ? fromChats[chatId] : curFrom;
+    let said = listed ? `Published, and listed in Discover as ${pen || "Anonymous"}.` : "Published.";
+    if (listed || parent) {                // its place in the tree: listed or not, and the piece it was built on
+      try {
+        const m = await fetch(`${C.apiBase}/api/piece-meta`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, token, listed, pen, parent: parent ? parent.id : null }) });
+        if (!m.ok) throw new Error(m.status);
+      } catch (e) { said = "Published, but not listed yet: open the link and list it from there."; }
+    }
+    outBusy(false, said);
   } catch (e) { outBusy(false, `Couldn't publish: ${e.message}`); }
   outShow();
 }
@@ -1546,6 +1590,10 @@ function openShare() {
   outBusy(false); outShow(); $("out").showModal();
 }
 document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });
+document.querySelectorAll('input[name="out-where"]').forEach((r) => { r.onchange = () => {
+  const on = document.querySelector('input[name="out-where"]:checked').value === "listed";
+  show("out-pen", on); if (on) { $("out-pen").value = $("out-pen").value || local(PEN) || ""; $("out-pen").focus(); }
+}; });
 $("share-out").onclick = openShare; $("share-end").onclick = openShare;
 $("out-go").onclick = outWrite; $("out-rewrite").onclick = outRewrite; $("out-pub").onclick = outPublish;
 $("out-share").onclick = outShareLink; $("out-down").onclick = outTakeDown; $("out-cancel").onclick = () => $("out").close();

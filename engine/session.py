@@ -62,6 +62,11 @@ spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
 PRIVATE = re.compile(r"^\s*(NOTE):\s*(.*)$", re.M)
 OPENING = "(The person has just sat down with you. Give your opening line.)"
+# A dialogue started from a published piece ("Argue with this" on the reader page): the piece stays in the history.
+FROM_PIECE = ("(The person has just sat down with you, straight from reading this piece on Ayigora. Someone else wrote "
+              "it from their own conversation; the person may or may not agree with it. Give your opening line, "
+              "starting from the piece.)\n\n[PIECE]\n{text}\n[/PIECE]")
+PIECE_CHARS = 12000
 
 # Only exact, clearly intended phrases: ordinary speech ("let me put it differently", "I'll keep asking",
 # "I'll come back to that", "I will call that your first premise") must never match.
@@ -449,8 +454,10 @@ class Session:
         public = PRIVATE.sub("", raw).strip() or "(No reply came. Say that again?)"
         return raw, public, stop == "max_tokens"
 
-    def open(self):
-        self.history.append({"role": "user", "content": OPENING})
+    def open(self, piece=None):
+        """The opening line; with `piece` (a published piece's text), opening from it."""
+        piece = str(piece or "").strip()[:PIECE_CHARS]
+        self.history.append({"role": "user", "content": FROM_PIECE.format(text=piece) if piece else OPENING})
         raw, public, tr = self._ask_persona()
         self.history.append({"role": "assistant", "content": raw})
         self.convo.append((0, self.name, public))
