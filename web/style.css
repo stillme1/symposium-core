@@ -378,6 +378,8 @@ body[data-char="zarathustra"] .intro-q { font-weight: 600; }
   body.signed #menu, body.signed #scrim { display: none !important; }
   body.signed .dock { left: var(--side); padding-inline: max(20px, calc((100vw - var(--side) - var(--col)) / 2)); }
   body.signed #newmsg { left: calc(50% + var(--side) / 2); }
+  /* the minimized call sits over the chat column, not under the sidebar (where its orb and state were hidden) */
+  body.signed .call.mini { left: calc(var(--side) + max(20px, (100vw - var(--side) - var(--col)) / 2)); right: auto; width: min(var(--col), 100vw - var(--side) - 40px); }
   body:not(.talking):not(.ending):not(.signed) header, body:not(.talking):not(.ending):not(.signed) main { width: min(1080px, 100% - 64px); }
   #setup, #paywall { max-width: var(--col); margin-inline: auto; }
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr;
@@ -417,3 +419,5 @@ body.app .badge.ok { display: none; }
 .pp-words { font: 500 15px/1.4 var(--mono, ui-monospace, monospace); color: var(--ink); word-break: break-all; margin: 6px 0 2px; }
 .pp-words:empty { display: none; }
 #pp-form label input, #pp-change label input { width: 100%; }
+/* the minimized call bar doesn't cover the first lines of the chat */
+body:has(#call.mini:not([hidden])) #log { padding-top: 64px; }
