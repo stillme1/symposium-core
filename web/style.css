@@ -75,7 +75,8 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0; f
 summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
 
 /* ---------- the seal ---------- */
-.badge { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--s1); border: 1px solid var(--line); font: 500 12px var(--sans); color: var(--body); }
+.hdr-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--s1); border: 1px solid var(--line); font: 500 12px var(--sans); color: var(--body); }
 .badge .lock { color: var(--muted); }
 .badge.ok .lock { color: var(--ok); }
 .badge.pending .lock { animation: pulse 1.2s ease-in-out infinite; }
@@ -168,11 +169,9 @@ body[data-char="zarathustra"] li.socrates { font-weight: 600; }
 #mic .stop { display: none; align-items: center; gap: 6px; font: 500 14px var(--sans); }
 #mic.on .stop { display: inline-flex; } #mic.on .mic-ico { display: none; }
 #send { font-size: 18px; }
-.actions { display: flex; justify-content: space-between; align-items: center; margin: 4px 4px 0; position: relative; }
+.actions { display: flex; justify-content: flex-end; align-items: center; margin: 4px 4px 0; position: relative; }
 .actions button.link { font: 400 13px/28px var(--sans); color: var(--muted); }
 .actions button.link.strong { font-weight: 500; color: var(--body); }
-.actions .more summary { font: 400 13px/28px var(--sans); color: var(--muted); padding: 6px 2px; }
-.actions .more .menu { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 14px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r); white-space: nowrap; }
 #talk.on { color: var(--c); }
 #newmsg { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock-h, 130px) + 8px); z-index: 5; height: 36px; font-size: 13px; }
 
@@ -454,3 +453,12 @@ body.reading .piece { margin-top: 24px; }
 .piece-about { margin: 0 0 16px; font: 400 18px/27px var(--serif); color: var(--ink); }
 .piece-end a.btn.big { display: inline-flex; width: auto; padding-inline: 32px; }
 .piece-end .small { margin: 14px 0 0; color: var(--muted); }
+
+/* Share sits in the header, on its own; Talk sits in the composer beside the mic and send */
+.share-btn { display: none; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 999px; background: var(--c); color: var(--bg); border: none; font: 600 13px var(--sans); }
+body.talking .share-btn { display: inline-flex; }
+body:has(#intro:not([hidden])) .share-btn { display: none; }
+#talk { width: 42px; height: 42px; padding: 0; flex: none; display: grid; place-items: center; color: var(--ink); background: transparent; border: 1px solid var(--line2); }
+#talk[hidden] { display: none; }
+#talk.on { color: var(--bg); background: var(--c); border-color: var(--c); }
+.out-keep { margin-top: 4px; } .out-keep button.link { font-size: inherit; padding: 0 2px; }

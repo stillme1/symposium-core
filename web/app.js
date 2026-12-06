@@ -673,7 +673,7 @@ async function startTalk() {
   stopSpeaking();
   talkOn = true; speakerUsed = true;
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { actx = null; }   // on the tap: a phone allows sound only then
-  $("talk").textContent = "Stop talking"; $("talk").classList.add("on"); $("mic").hidden = true;
+  $("talk").setAttribute("aria-label", "Stop talking"); $("talk").title = "Stop talking"; $("talk").classList.add("on"); $("mic").hidden = true;
   // On a computer, voice stays on the chat page (the call shrinks to a bar); on a phone it takes the screen.
   miniCall(matchMedia("(min-width: 760px) and (pointer: fine)").matches); show("call"); document.body.classList.add("calling"); callClock(true); caption("");
   talkState(busy ? "thinking" : "idle");
@@ -684,7 +684,7 @@ function stopTalk(why) {
   if (!talkOn) return;
   talkOn = false; talkState(null); stopSpeaking();
   const r = rec; rec = null; if (r) dropRecording(r);
-  $("talk").textContent = "Talk"; $("talk").classList.remove("on"); $("mic").hidden = !voiceOn;
+  $("talk").setAttribute("aria-label", "Talk aloud"); $("talk").title = "Talk aloud"; $("talk").classList.remove("on"); $("mic").hidden = !voiceOn;
   show("call", false); document.body.classList.remove("calling"); callClock(false);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if (why) notice(`${why} You can keep typing.`);
@@ -867,7 +867,7 @@ function cantResume(e) {
   const b = document.createElement("button"); b.textContent = "Start a fresh conversation"; b.className = "ghost";
   b.onclick = () => { if (APP) { newChat(); return; } channel = null; show("chat", false); document.body.classList.remove("talking"); show("setup"); };
   const li = document.createElement("li"); li.className = "notice"; li.append(b); $("log").append(li); toBottom(true);
-  $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true;
+  $("input").disabled = true; $("send").disabled = true;
 }
 function ready(res) {
   explainOn = res.explain === true; moveOnOn = res.move_on === true; insightOn = res.insight === true;
@@ -889,7 +889,7 @@ async function resumeSaved() {
     show("chat"); $("log").innerHTML = ""; document.body.classList.add("talking");
     for (const [who, text] of res.log || []) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     ready(res);
-    if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; }
+    if (res.closed) { $("input").disabled = true; $("send").disabled = true; }
     else $("input").focus();
     return true;
   } catch (e) {
@@ -902,7 +902,7 @@ async function start(memory) {
   show("setup", false); show("chat"); show("intro", false); $("log").innerHTML = ""; document.body.classList.add("talking");
   if (pendingNote) { notice(pendingNote); pendingNote = null; }
   forget(); memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
-  $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false;
+  $("input").disabled = false; $("send").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
@@ -948,7 +948,7 @@ async function send(text, how) {
   if (audio) { stopSpeaking(); out.played = playAudio(audio, playing); out.played.catch(() => {}); }
   let shown = "";
   try {
-    explainMore = true; $("sum").disabled = false;
+    explainMore = true;
     const res = await talk(audio ? { type: "say", text, speak: true } : { type: "say", text }, (delta) => {
       if (delta === null) { shown = ""; li.textContent = ""; return; }
       if (!shown) { li.className = "socrates"; li.textContent = ""; }
@@ -963,9 +963,9 @@ async function send(text, how) {
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
     if (res.warning) notice(res.warning);
-    if (res.closed) { $("input").disabled = true; $("send").disabled = true; $("sum").disabled = true; out.closed = true; return out; }
+    if (res.closed) { $("input").disabled = true; $("send").disabled = true; out.closed = true; return out; }
     const t = res.timing_ms;
-    if (t) $("timing").textContent = `first words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;
+    if (t && res.reply) li.title = `First words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;   // the reply's info, on hover
   } catch (e) {
     if (audio) audio.fail(e);
     if (e.code === "cap" || e.code === "paywall") {
@@ -978,16 +978,6 @@ async function send(text, how) {
   }
   if (!$("input").disabled) { $("send").disabled = false; if (how !== "talk") $("input").focus(); }
   return out;
-}
-
-async function sumUp() {
-  $("sum").disabled = true;                 // once per exchange; writing again re-enables it
-  const wait = addLine("…", "socrates thinking");
-  try {
-    const r = await talk({ type: "summary" }); keep(r);
-    if (r.reply) { explainMore = r.explain === true; settle(wait, r.reply); } else { wait.remove(); mood(null); }   // "Explain" explains the summary
-  }
-  catch (e) { settle(wait, e.message, "socrates thinking"); }
 }
 
 // ---------------------------------------------------------------- 4. end
@@ -1113,7 +1103,7 @@ function chatView() {                      // an empty dialogue on screen
   show("setup", false); show("ended", false); show("paywall", lapsed); show("settings", false); $("ph-send").disabled = false;
   document.body.classList.remove("ending"); document.body.classList.add("talking");
   show("chat"); $("log").innerHTML = ""; show("intro", false); show("pk-save", false);
-  $("input").disabled = false; $("send").disabled = false; $("sum").disabled = false; show("save-chat", false);
+  $("input").disabled = false; $("send").disabled = false; show("save-chat", false);
 }
 async function newChat(id) {
   const was = char.id;
@@ -1660,10 +1650,9 @@ for (const c of CHARS) { const o = document.createElement("option"); o.value = c
 pickChar(char.id);
 document.body.classList.toggle("multi", CHARS.length > 1);      // the character menu, when there's a choice
 if (TEST) { show("test-banner"); show("share-open"); show("test-note"); }
-$("share-open").onclick = shareConversation;
+$("share-open").onclick = () => { $("out").close(); shareConversation(); };
 $("share-send").onclick = shareConfirmed;
 $("share-cancel").onclick = () => $("share").close();
-$("sum").onclick = sumUp;
 // Start on touch-down, not on release: people start talking the moment their finger lands. Keyboard users get click.
 $("mic").onpointerdown = (e) => { e.preventDefault(); dictate(); };
 $("mic").onclick = (e) => { if (e.detail === 0) dictate(); };
@@ -1707,6 +1696,7 @@ $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
 $("save-pdf").onclick = () => {
+  $("out").close();
   const t = document.title; document.title = `Ayigora ${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;
 };
