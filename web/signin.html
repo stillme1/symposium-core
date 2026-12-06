@@ -16,13 +16,15 @@
 <main>
   <section id="ask" class="hero">
     <h2>Start your free week</h2>
-    <p class="lede">7 days free, no card. Continue with Google, or we'll email you a link: no password either way.</p>
+    <p id="lede" class="lede">7 days free, no card. Continue with Google, or we'll email you a link: no password either way.</p>
     <div class="card form">
       <div id="google" hidden></div>
-      <p id="or" class="small" hidden>or</p>
-      <label>Your email <input id="email" type="email" autocomplete="email" maxlength="254"></label>
-      <div id="turnstile"></div>
-      <button id="send-link" class="big">Send my sign-in link</button>
+      <div id="by-email">
+        <p id="or" class="small" hidden>or</p>
+        <label>Your email <input id="email" type="email" autocomplete="email" maxlength="254"></label>
+        <div id="turnstile"></div>
+        <button id="send-link" class="big">Send my sign-in link</button>
+      </div>
       <p id="error" class="error"></p>
       <p class="small">By signing in you agree to the <a href="index.html#terms">terms</a> and <a href="index.html#privacy">privacy</a>. You must be 18 or older.</p>
     </div>
@@ -33,7 +35,7 @@
     <button id="again" class="ghost wide">Use another email</button>
   </section>
 </main>
-<script src="config.js" integrity="sha384-VAqreE4HeneOjDztK2wGI81/a84irAystfaxgfzfHzm1+lvSDtTZ5I8ty/IU3Aw8"></script>
-<script src="signin.js" integrity="sha384-R4r/35M/ehKLMFtI6B+SJwIno9Zel5Vq1RvARbi9BC5HTZV8wbcv9cPNMX7Wyjq/"></script>
+<script src="config.js" integrity="sha384-gljLHNloS98zMQca0ap0EwZk55NJdcojChrmxds2KqynFnwwpLc4IN6tqR6/dQmX"></script>
+<script src="signin.js" integrity="sha384-XyPHMEoCCAg2Z24BvU1RwoFnHjQG4+0RP8NdQ6a36Uk7oCgm72sSrUGjhYmHiMJA"></script>
 </body>
 </html>

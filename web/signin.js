@@ -4,7 +4,9 @@
 "use strict";
 const C = window.MIDWIFE_CONFIG, $ = (id) => document.getElementById(id);
 let robot = "";
-if (C.turnstileSiteKey) {
+const EMAIL = C.emailSignin !== false;        // config.js emailSignin: false hides the emailed link (and its robot check)
+if (!EMAIL) { $("by-email").hidden = true; $("lede").textContent = "7 days free, no card. Continue with Google: no password."; }
+if (EMAIL && C.turnstileSiteKey) {
   window.onTurnstile = () => turnstile.render("#turnstile", { sitekey: C.turnstileSiteKey, callback: (t) => { robot = t; } });
   const s = document.createElement("script");
   s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstile"; s.async = true;
@@ -31,7 +33,7 @@ if (C.googleClientId) {
   window.onGoogle = () => {
     google.accounts.id.initialize({ client_id: C.googleClientId, callback: withGoogle });
     google.accounts.id.renderButton($("google"), { theme: "filled_black", size: "large", text: "continue_with", shape: "pill" });
-    $("google").hidden = false; $("or").hidden = false;
+    $("google").hidden = false; $("or").hidden = !EMAIL;
   };
   const g = document.createElement("script");
   g.src = "https://accounts.google.com/gsi/client"; g.async = true; g.onload = () => window.onGoogle();
