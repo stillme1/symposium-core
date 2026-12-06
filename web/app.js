@@ -125,6 +125,7 @@ function packFingerprints(userData) {
 // history) opens with a passkey (crypto.js: its PRF makes the key in the browser), or a passphrase where the browser
 // can't; the account never sees the key. The older name + passphrase form stays, for notebooks made before.
 const ACC = C.accounts === true;
+if (!ACC) $("choose").textContent = "Choose who questions you";   // the page's own text is for accounts (no flicker)
 const SESSION = "ayigora-session", UNSAVED = "ayigora-unsaved";
 let account = null, unsaved = false;          // unsaved: a notebook dialogue has turns its notebook doesn't have yet
 const local = (k, v) => {                     // localStorage, quietly absent when storage is off
@@ -1458,7 +1459,7 @@ async function outPublish() {
     const r = await talk({ type: "piece_publish", kind });
     if (!r.published) throw new Error(r.error || "nothing came back");
     const { id, token } = r.published;
-    const url = new URL(`read.html#${id}`, location.href).href;
+    const url = new URL(`read#${id}`, location.href).href;
     Object.assign(outPieces[kind], { published: true, url, id, token });
     try {
       const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
@@ -1546,7 +1547,7 @@ function openPage() {
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
 $("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
-$("choose").onclick = () => { if (ACC && !MCrypto.session) { location.href = "signin.html"; return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+$("choose").onclick = () => { if (ACC && !MCrypto.session) { location.href = "signin"; return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
 document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();

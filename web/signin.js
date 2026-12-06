@@ -56,7 +56,7 @@ async function withGoogle(res) {
     const out = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(out.error || `the server answered ${r.status}`);
     localStorage.setItem("ayigora-session", out.session);
-    location.href = "index.html";
+    location.href = "./";
   } catch (e) {
     $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
   }

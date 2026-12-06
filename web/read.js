@@ -18,7 +18,7 @@
   const what = { dialogue: "A conversation", argued: "A conversation, the person's side at its best", story: "A story", essay: "An essay" }[rec.kind] || "A piece";
   $("piece-from").textContent = `${what}, from a conversation with ${ch.name} on Ayigora. Personal details were removed.`;
   $("piece-from").hidden = false;
-  $("piece-talk").href = `index.html?c=${encodeURIComponent(ch.id)}`;
+  $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}`;
   $("piece-talk").textContent = `Talk with ${ch.name}`;
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}"); } catch (e) { /* none */ }
