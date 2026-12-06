@@ -46,7 +46,7 @@
   const title = titleOf(rec);
   document.title = `${title} · Ayigora`;
   const what = { dialogue: "A conversation", argued: "A conversation, the person's side at its best", story: "A story", essay: "An essay" }[rec.kind] || "A piece";
-  $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora${rec.pen ? ` by ${rec.pen}` : ""}. Names and other personal details were replaced.`;
+  $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora${rec.pen ? ` by ${rec.pen}` : ""}.${rec.kind === "story" || rec.kind === "essay" ? " Names and other personal details were replaced." : ""}`;
   $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over. Argue with this piece, and publish what comes of it as a piece of your own.`;
   $("piece-from").hidden = false; $("piece-end").hidden = false;
   $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}`;

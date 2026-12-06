@@ -761,7 +761,7 @@ class Session:
 
     def share_argued(self):
         """Share as "the best argument version" (the pack's "share_argue"): each of the person's turns put at its
-        strongest, landing where they landed, details removed; the same shape as share_redacted."""
+        strongest, landing where they landed, details kept (only a story or an essay removes them)."""
         return self._rewrite_turns("share_argue", WRITER_MODEL)
 
     def _rewrite_turns(self, prompt, model):

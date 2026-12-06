@@ -422,7 +422,10 @@ def _piece(st, s, t, m, side):
     if t == "piece" and m.get("kind") in ("dialogue", "argued"):     # the dialogue, as said or argued; details removed
         if st.get("capped"):
             return CAPPED
-        log = s.share_redacted() if m["kind"] == "dialogue" else s.share_argued()
+        # As said: the conversation literally, as it happened. Best argument: their turns at their strongest, details
+        # kept. Only a story or an essay takes the details out (they're the abstract, shareable forms).
+        log = ([["me" if w == "User" else "ai", t] for _, w, t in s.convo] if s.user_messages() else None) \
+            if m["kind"] == "dialogue" else s.share_argued()
         if not log:
             return {"error": "nothing to share yet"}
         text = "\n\n".join(("Me: " if w == "me" else "AI: ") + re.sub(r"\n\s*\n+", "\n", t.strip()) for w, t in log)

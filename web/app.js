@@ -1482,13 +1482,14 @@ async function exportText() {             // switched on by support, once, for a
 function closeDrawer() { document.body.classList.remove("drawer"); show("scrim", false); }
 function openDrawer() { document.body.classList.add("drawer"); show("scrim"); }
 
-// Share: always as a link to a page (read.html), never pasted text. Four kinds, all with personal details removed by
-// the enclave: the dialogue as said, the dialogue with the person's side at its best, a story, an essay. A story or
+// Share: always as a link to a page (read.html), never pasted text. Four kinds: the dialogue as it happened, the
+// dialogue with the person's side at its best (both literal, details kept), and a story or an essay (abstract, with
+// personal details removed: that's why they exist). A story or
 // essay is drafted, examined and rebuilt, then the person may give their opinion once (final). Nothing is public until
 // they press Publish; what's published is exactly what they see. The token to take it down stays in this browser.
 const OUT_NOTES = {
-  dialogue: () => `Your words and ${NAME}'s, with names, places and other details that could identify anyone replaced.`,
-  argued: () => `Each of your turns put at its strongest, ending exactly where you ended. ${NAME}'s turns stay. Details removed.`,
+  dialogue: () => `Your words and ${NAME}'s, exactly as they happened, names and details included. Check it before you publish.`,
+  argued: () => `Each of your turns put at its strongest, ending exactly where you ended. ${NAME}'s turns stay. Names and details stay too.`,
   story: () => "A short story from your thinking and where you landed, in a writer's words. Details removed. Takes a minute or two.",
   essay: () => "An essay making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
 };
@@ -1520,7 +1521,7 @@ function outBusy(on, text = "") {
 function outSay(text) { if (outBtn) outBtn.textContent = text; else $("out-status").textContent = text; }
 async function outWrite() {
   const kind = outKindNow();
-  outBusy(true, kind === "story" || kind === "essay" ? "Starting…" : "Removing details…");
+  outBusy(true, kind === "story" || kind === "essay" ? "Starting…" : "Preparing…");
   try {
     const r = await talk({ type: "piece", kind }, undefined, (rec) => { if (STAGES[rec.stage]) outSay(STAGES[rec.stage]); });
     if (!r.piece) throw new Error(r.error || "nothing came back");
