@@ -118,6 +118,8 @@ body.talking .hero, body.talking #foot, body.ending .hero, body.ending #foot { d
 .rule span { font: 13px/18px var(--sans); color: var(--muted); }
 .form { padding-top: 4px; }
 .form .small { margin-top: 10px; }
+#google { display: flex; justify-content: center; min-height: 44px; }
+#google[hidden] { display: none; }
 .or { display: flex; align-items: center; gap: 12px; margin: 16px 0; font: 12px var(--sans); color: var(--muted); }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 #no-memory-box .small { margin-top: 8px; }
