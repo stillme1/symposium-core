@@ -42,8 +42,11 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "share_redacted"} (the dialogue with details removed)   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
   {"type": "save"}   a notebook dialogue: add it so far to the notebook (sealed for the host), and carry on
              "say" and "save" are exchanges: their last chunk carries "exchange": 1 outside the encryption, for the
-             host to count (accounts); when the host sends "capped": true, both are refused (code "cap")
-  {"type": "keep_training"}       after "end": release the training text it showed, once
+             host to count (accounts); when the host sends "capped": true, "say" is refused (code "cap"); "save" still
+             works, uncounted, so leaving a chat at the limit loses nothing
+  {"type": "training_offer"}      the training text for this dialogue so far ({"placeholder": {"text", "exchanges"} | null}),
+                                  shown by the page every 50 exchanges (signed in, unless they said never)
+  {"type": "keep_training"}       after "end" or "training_offer": release the training text it showed, once
   {"type": "share_preview"}       test mode only: the exact text "share" would send (the visible conversation)
   {"type": "share"}               test mode only: release that text, exactly as previewed
   {"type": "resume", "blob": "...", ["user_key": b64]}   continue a dialogue after a restart (server/resume.py);
@@ -617,10 +620,15 @@ def handle_inner(st, m, user_id, stored, side):
         text = s.explain()
         st.setdefault("said", set()).add(text)
         return {"reply": text, "explain": s.can_explain()} if text else {"error": "nothing more to explain; say which step you don't follow"}
+    if t == "training_offer":           # the training ask (the page asks every 50 exchanges): this dialogue so far
+        try:
+            p = s.placeholder()
+        except RuntimeError as e:
+            return {"error": str(e)}
+        st["training"] = p
+        return {"placeholder": p}
     if t == "save":                     # a mid-dialogue Save: the notebook gets this dialogue so far; it stays open
-        if st.get("capped"):
-            return CAPPED
-        if not s.user:
+        if not s.user:                  # (allowed at the weekly limit too: leaving a chat saves it, and nothing is lost)
             return {"error": "no notebook to save to"}
         out = {"saved": False}
         if not _save_notebook(st, s, stored, side, out):
@@ -776,7 +784,7 @@ def msg(req):
             final = {"error": f"model unavailable: {e}"}
         if inner.get("type") in RESUMABLE and "error" not in final:
             final["resume"] = _resume_blob(st)
-        if inner.get("type") in COUNTED and "error" not in final:
+        if inner.get("type") in COUNTED and "error" not in final and not (inner.get("type") == "save" and st.get("capped")):
             side["exchange"] = 1
         if st.pop("wrote_piece", None) and "error" not in final:
             side["piece_written"] = 1

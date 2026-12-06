@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-LLDOmQ+seE/OsXtVOUewjbcbZoFW9qCAIlJDdCsLXx2XKMNPR99iRcIQZflyBOIV" rel="stylesheet">
+<link href="style.css" integrity="sha384-kEAYWO7Za9zuyNga2L/I6cbdcTKi75aF92nhV4P6QwgaxoJ2sce/Xjyr9Ke6EUiS" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -336,6 +336,13 @@
   <p class="small out-foot">Published pages can be read by anyone with the link; listed ones are also in <a href="read" target="_blank">Discover</a>, where others can argue with them. You see it first, and can take it down.</p>
   <p class="small out-keep">Or keep it to yourself: <button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button></p>
 </dialog>
+<dialog id="train" class="panel glass">
+  <h2>Help train <span class="cname">Midwife</span>?</h2>
+  <p class="small">The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
+  <pre id="train-text"></pre>
+  <button id="train-keep">Keep this for training</button> <button id="train-skip" class="link">Not now</button> <button id="train-never" class="link">Don't ask again</button>
+  <p id="train-status" class="small"></p>
+</dialog>
 <dialog id="share" class="panel glass">
   <h2>Send this conversation to the builder?</h2>
   <p class="small">This is exactly what would be sent. The people running this service will read it. Nothing is sent unless you press Send.</p>
@@ -350,6 +357,6 @@
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
 <script src="piece.js" integrity="sha384-EE54kp+1njnKq+P2tWRKD3RoG5SBS4sI5YZg9N9GVqAtk2pgdTqzr5Hy5lzWSYRr"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-5+1GI+o47T2k6bd5tv7e00G0mn2n16M4hCfrlQmtRnVUv7utsy2odgoYQpmBkqPK"></script>
+<script src="app.js" integrity="sha384-9IakRBZTNYwxhOUXyTYrvfOoECTUgbVQvF2fe64O5wWty3nkuBNoyt/Ayg3CrZVj"></script>
 </body>
 </html>

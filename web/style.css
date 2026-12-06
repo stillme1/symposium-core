@@ -480,3 +480,7 @@ body:has(#intro:not([hidden])) .share-btn { display: none; }
 #out-where input[type="radio"] { width: auto; margin: 0; }
 #out-pen { margin: 2px 0 0 24px; width: calc(100% - 24px); }
 .from-card a { color: var(--c); }
+
+/* Signed in, there's no End: the chat saves itself, Insight says where it stands, the training ask comes every 50 exchanges */
+body.app .actions { display: none; }
+#train pre { white-space: pre-wrap; max-height: 40vh; overflow: auto; font: 14px/21px var(--sans); }

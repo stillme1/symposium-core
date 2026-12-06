@@ -207,8 +207,8 @@ async function saveChat() {
   } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "paywall") paywalled(); }
   $("save-chat").disabled = false;
 }
-const PAY_NOTE = "Your free week is over. Subscribe to keep talking; your chats and notebook stay yours to read, download or delete. You can still End to save this dialogue.";
-const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days). You can still End to save this dialogue.";
+const PAY_NOTE = "Your free week is over. Subscribe to keep talking; your chats and notebook stay yours to read, download or delete.";
+const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days).";
 function saveLeftover() {                  // a chat that closed before its notebook had it: saved now, without asking
   let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
   if (ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id) saveUnsaved();
@@ -990,6 +990,7 @@ async function send(text, how) {
     if (audio) audio.end();
     if (memoryChat) unsaved = true;
     keep(res); touchChat();
+    if (APP && res.reply) trainTick();
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
@@ -1001,7 +1002,7 @@ async function send(text, how) {
   } catch (e) {
     if (audio) audio.fail(e);
     if (e.code === "cap" || e.code === "paywall") {
-      li.remove(); mine.remove(); notice(e.code === "cap" ? CAP_NOTE : PAY_NOTE); $("input").value = text; out.error = e.message; $("send").disabled = false;
+      li.remove(); mine.remove(); notice(`${e.code === "cap" ? CAP_NOTE : PAY_NOTE} ${APP ? "What you said is kept: the chat saves itself when you leave it." : "You can still End to save this dialogue."}`); $("input").value = text; out.error = e.message; $("send").disabled = false;
       if (e.code === "paywall") paywalled();
       return out;
     }
@@ -1402,7 +1403,7 @@ function openSettings() {
   closeDrawer(); show("proof", false); show("pricing", false);
   const nb = !!(me && !me.create);
   show("nb-tools", !!idCache); show("exp-view", nb); show("exp-entries", false);
-  $("set-nb-note").textContent = !idCache ? "Locked: send a message, or Unlock your chats, to open it." : nb ? "" : "Nothing in it yet: it's written when you Save or End a chat.";
+  $("set-nb-note").textContent = !idCache ? "Locked: send a message, or Unlock your chats, to open it." : nb ? "" : "Nothing in it yet: it fills in as your chats are saved.";
   document.querySelectorAll('input[name="hist-mode"]').forEach((r) => { r.disabled = !idCache; });
   show("hist-export", !!(account && account.export && idCache && chats.length));
   show("exp-delete-all", !!idCache); show("delete-everything", !!idCache); renderKeys();
@@ -1613,6 +1614,31 @@ async function shareConfirmed() {
   try { await channel.send({ type: "share" }); $("share").close(); status("Sent to the builder. Thank you."); }
   catch (e) { $("share-status").textContent = `Not sent (${e.message}).`; $("share-send").disabled = false; }
 }
+
+// Signed in, there's no End: every 50 exchanges (across chats, counted in this browser) the training ask comes up for
+// the chat in progress, unless they said never. The enclave writes the text and releases exactly that, once.
+const TRAIN_N = "ayigora-train-n", TRAIN_OFF = "ayigora-train-off", TRAIN_EVERY = 50;
+function trainTick() {
+  if (local(TRAIN_OFF) === "1") return;
+  const n = (parseInt(local(TRAIN_N), 10) || 0) + 1;
+  if (n < TRAIN_EVERY) { local(TRAIN_N, String(n)); return; }
+  local(TRAIN_N, "0"); offerTraining();
+}
+async function offerTraining() {
+  try {
+    const r = await talk({ type: "training_offer" });
+    if (!r.placeholder) return;
+    $("train-text").textContent = r.placeholder.text; $("train-status").textContent = ""; $("train-keep").disabled = false;
+    $("train").showModal();
+  } catch (e) { /* not this time */ }
+}
+$("train-keep").onclick = async () => {
+  $("train-keep").disabled = true;
+  try { await channel.send({ type: "keep_training" }); $("train").close(); status("Kept for training. Thank you."); }
+  catch (e) { $("train-status").textContent = `Not kept (${e.message}).`; $("train-keep").disabled = false; }
+};
+$("train-skip").onclick = () => $("train").close();
+$("train-never").onclick = () => { local(TRAIN_OFF, "1"); $("train").close(); };
 
 // The enclave releases the exact text it showed, once, through the encrypted channel; the page can't change it.
 async function keepTraining() {
