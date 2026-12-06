@@ -53,10 +53,13 @@ EXPERIENCE_MODEL = os.getenv("EXPERIENCE_MODEL", os.getenv("NOTEBOOK_MODEL", "cl
 WRITER_MODEL = os.getenv("WRITER_MODEL", "claude-opus-5-5")     # Share as a story or an essay (piece_*)
 WRITER_TIMEOUT = int(os.getenv("WRITER_TIMEOUT", "300"))        # seconds per call: a whole piece is written at once
 PIECE_KINDS = ("story", "essay")             # written pieces; Share also publishes "dialogue" and "argued"
-PIECE_PROMPTS = ("share_spine", "share_review", "share_rebuild", "share_opinion")
+PIECE_PROMPTS = ("share_spine", "share_draft", "share_review", "share_rebuild", "share_opinion")
+# The most words a piece can have: what fits CAPS["piece"]. The spine pass never sees it (it judges the length the
+# piece needs, by quality alone); the writer is then given the smaller of the two.
+PIECE_WORDS_MAX = 2400
 CAPS = {"persona": 1000, "reader": 600, "experience": 800, "insight": 700,
         "takeaway": 600, "placeholder": 1000, "tension": 4000, "share": 8000,
-        "piece": 3500, "piece_review": 1200}   # tension: room for a model that thinks first
+        "piece": 3500, "piece_review": 1200, "spine": 800}   # tension: room for a model that thinks first
 
 spent = llm.spent
 pool = ThreadPoolExecutor(max_workers=int(os.getenv("WORKERS", "32")))
@@ -807,14 +810,21 @@ class Session:
         return out[m.start():].strip()
 
     def piece_draft(self, kind):
-        """Step 1: the spine (the person's question, where they landed, what stayed open), and a draft around it.
-        -> {"spine", "text"}."""
-        out = self._write(kind, [self.pack.text("share_spine")], CAPS["piece"])
-        spine = re.search(r"^SPINE:\s*(.+?)\s*(?:^===|^# )", out, re.S | re.M)
-        return {"spine": spine.group(1).strip() if spine else "", "text": self._piece_text(out)}
+        """Step 1: the spine (question, landing, feeling, and the length the piece needs, judged without knowing any
+        limit); step 2: a draft around it, at the smaller of that length and PIECE_WORDS_MAX. -> {"spine", "text"}."""
+        out = self._write(kind, [self.pack.text("share_spine")], CAPS["spine"])
+        out = re.sub(r"^```\w*\n|\n```\s*$", "", out.strip())
+        spine = re.sub(r"^\s*SPINE:\s*", "", out).strip()
+        if not spine:
+            raise RuntimeError("the writer gave no spine")
+        n = re.search(r"^LENGTH:\D*(\d[\d,]*)", spine, re.M)
+        words = min(int(n.group(1).replace(",", "")), PIECE_WORDS_MAX) if n else PIECE_WORDS_MAX
+        spine = re.sub(r"^LENGTH:.*$", "", spine, flags=re.M).strip() + f"\nLENGTH: {words} words"
+        text = self._piece_text(self._write(kind, [f"SPINE:\n{spine}", self.pack.text("share_draft")], CAPS["piece"]))
+        return {"spine": spine, "text": text}
 
     def _draft_steps(self, piece):
-        return [f"SPINE: {piece['spine']}", "YOUR DRAFT:\n\n" + piece["text"]]
+        return [f"SPINE:\n{piece['spine']}", "YOUR DRAFT:\n\n" + piece["text"]]
 
     def piece_review(self, kind, piece):
         """Step 2: the writer examines its own draft the Socratic way, against the spine."""
