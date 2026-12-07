@@ -1484,7 +1484,8 @@ function openDrawer() { document.body.classList.add("drawer"); show("scrim"); }
 
 // Share: always as a link to a page (read.html), never pasted text. Three kinds: the dialogue (kind "argued": the
 // person's turns tidied, nothing added, details kept), and an essay or a short story (abstract, with personal details
-// removed: that's why they exist). Pieces of the old literal kind "dialogue" still render. A story or
+// removed: that's why they exist). Pieces of the old literal kind "dialogue" still render. The story is hidden for
+// now (its trials read as one template): stories already published still render. A story or
 // essay is drafted, examined and rebuilt, then the person may give their opinion once (final). Nothing is public until
 // they press Publish; what's published is exactly what they see. The token to take it down stays in this browser.
 const OUT_NOTES = {
