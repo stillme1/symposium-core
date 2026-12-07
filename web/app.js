@@ -10,7 +10,8 @@ const status = (t) => { $("status").textContent = t || ""; };
 // The characters on offer (web/config.js); the first is picked unless ?c=<id> picks another.
 const QUERY = new URLSearchParams(location.search);
 const CHARS = C.characters;
-let char = CHARS.find((c) => c.id === QUERY.get("c")) || CHARS[0];
+const SHOWN = CHARS.filter((c) => !c.hidden);   // a hidden one isn't offered; its past chats still open
+let char = SHOWN.find((c) => c.id === QUERY.get("c")) || SHOWN[0];
 let NAME = char.name;           // the character's display name
 // Test mode (?test=1): a banner, and a button to send the conversation to the builder, with consent each time.
 const TEST = QUERY.get("test") === "1";
@@ -232,8 +233,8 @@ function pickChar(id) {
   $("pick").value = char.id;
 }
 function buildChooser() {
-  if (CHARS.length < 2) return;
-  for (const c of CHARS) {
+  if (SHOWN.length < 2) return;
+  for (const c of SHOWN) {
     const l = document.createElement("label"), r = document.createElement("input");
     l.dataset.id = c.id;
     r.type = "radio"; r.name = "who"; r.value = c.id; r.checked = c.id === char.id;
@@ -1140,7 +1141,7 @@ function chatView() {                      // an empty dialogue on screen
 }
 async function newChat(id) {
   const was = char.id;
-  pickChar(CHARS.some((c) => c.id === id) ? id : char.id); local(LAST_CHAR, char.id);
+  pickChar(SHOWN.some((c) => c.id === id) ? id : SHOWN.some((c) => c.id === char.id) ? char.id : SHOWN[0].id); local(LAST_CHAR, char.id);
   chatView(); intro(); renderChats();
   if (idCache && (was !== char.id || !me)) await nbFor();
   if (idCache || noNb) start(!noNb);
@@ -1734,9 +1735,9 @@ $("input").oninput = grow;
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
 if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (stick) toBottom(); });
 buildChooser();
-for (const c of CHARS) { const o = document.createElement("option"); o.value = c.id; o.textContent = c.name; $("pick").append(o); }
+for (const c of SHOWN) { const o = document.createElement("option"); o.value = c.id; o.textContent = c.name; $("pick").append(o); }
 pickChar(char.id);
-document.body.classList.toggle("multi", CHARS.length > 1);      // the character menu, when there's a choice
+document.body.classList.toggle("multi", SHOWN.length > 1);      // the character menu, when there's a choice
 if (TEST) { show("test-banner"); show("share-open"); show("test-note"); }
 $("share-open").onclick = () => { $("out").close(); shareConversation(); };
 $("share-send").onclick = shareConfirmed;
