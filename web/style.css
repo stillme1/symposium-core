@@ -395,6 +395,7 @@ body[data-char="zarathustra"] .intro-q { font-weight: 600; }
 .piece { font: 18px/29px var(--serif); color: var(--ink); }
 .piece h1 { text-transform: none; font: 400 30px/36px var(--serif); letter-spacing: -.01em; margin: 28px 0 22px; color: var(--ink); }
 .piece h2 { font: 600 19px/26px var(--serif); margin: 28px 0 10px; }
+.piece-audio { display: block; width: 100%; margin: 0 0 22px; }
 .piece p { margin: 0 0 16px; }
 .piece hr { border: 0; text-align: center; margin: 26px 0; }
 .piece hr::after { content: "*"; color: var(--muted); }

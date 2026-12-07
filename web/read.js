@@ -43,6 +43,10 @@
   const ch = C.characters.find((c) => c.id === rec.character) || C.characters[0];
   document.body.dataset.char = ch.id;
   drawPiece(box, rec.text, rec.kind, ch.name);
+  if (rec.audio && C.pieces) {                        // an essay read aloud, kept beside its text
+    const a = el("audio", { controls: true, preload: "none", src: `${C.pieces}${id}.mp3`, className: "piece-audio" });
+    const h = box.querySelector("h1"); if (h) h.after(a); else box.prepend(a);
+  }
   const title = titleOf(rec);
   document.title = `${title} · Ayigora`;
   const what = { dialogue: "A conversation", argued: "A conversation", story: "A short story", essay: "An essay" }[rec.kind] || "A piece";
