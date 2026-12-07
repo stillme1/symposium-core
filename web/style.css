@@ -421,12 +421,12 @@ body.app .badge.ok { display: none; }
 #pp-form label input, #pp-change label input { width: 100%; }
 /* the minimized call bar doesn't cover the first lines of the chat */
 body:has(#call.mini:not([hidden])) #log { padding-top: 64px; }
-/* Share: a header with a close, the four kinds as one segmented control, one primary action; busy text sits in the button */
+/* Share: a header with a close, the kinds as one segmented control, one primary action; busy text sits in the button */
 #out { width: min(560px, 100vw - 32px); padding: 22px 24px; }
 #out .out-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 #out .out-head h2 { margin: 0; }
 #out .x { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: none; border: 1px solid var(--line2); color: var(--muted); font-size: 14px; }
-#out .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--s1); }
+#out .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--s1); }
 #out .seg label { position: relative; padding: 8px 4px; border-radius: 999px; text-align: center; font: 500 14px var(--sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
 #out .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 #out .seg label:has(input:checked) { background: var(--ink); color: var(--bg); }
