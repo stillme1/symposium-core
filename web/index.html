@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-huY4ZPcYE7yLeHyGpKpfijm+bYYy6RUdXBIpIj7qLI8xVF3qBPCY5o7Q1tUEaFGk" rel="stylesheet">
+<link href="style.css" integrity="sha384-aSn50zgE7jWS/dbf/zfAtxVGOq4VbazeYO4dOa67c+6LLblvZ3yZSCm/seghdb6N" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -331,6 +331,7 @@
     <label><input type="radio" name="out-where" value="listed">Also in Discover, under a pen name</label>
     <input id="out-pen" maxlength="40" placeholder="Pen name" aria-label="Pen name" hidden>
   </div>
+  <label id="out-dlink" class="small" hidden><input type="checkbox" id="out-dlink-on"> Link the dialogue it came from (readers will see its names and details)</label>
   <div class="out-actions"><button id="out-go" class="big">Prepare it</button><button id="out-pub" class="big" hidden>Publish link</button></div>
   <p id="out-status" class="small" aria-live="polite"></p>
   <p class="small out-foot">Published pages can be read by anyone with the link; listed ones are also in <a href="read" target="_blank">Discover</a>, where others can argue with them. You see it first, and can take it down.</p>
@@ -357,6 +358,6 @@
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
 <script src="piece.js" integrity="sha384-da2c9+ueU2L0zXoF1ikjkVCTaSfCFMrMxDIAhm/tFjI+HKoymgBomPoLMMiW5WUY"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-vB2iUoBuK9m7QXanMDucuwGn0hea+dOaCE8z/FT7wyLUAPc8qvHzZz9lVoDv3/JD"></script>
+<script src="app.js" integrity="sha384-cFI5EapglFc9KEbDNtvTnPpvwqPNFgbMtCH5rbcel0gDPLGB0jBIvk0qtnaO1EY0"></script>
 </body>
 </html>

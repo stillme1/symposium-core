@@ -1495,6 +1495,16 @@ const OUT_NOTES = {
 };
 const STAGES = { drafting: "Finding the spine, drafting…", reviewing: "Questioning the draft…", rebuilding: "Rebuilding it…" };
 let outPieces = {};
+// The dialogue of this chat, if it was published from this browser: an essay may link to it (the person's choice).
+function dialogueOfChat() {
+  const d = outPieces.argued;
+  if (d && d.published) return { id: d.id, token: d.token };
+  try {
+    const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
+    const hit = chatId && Object.entries(mine).find(([, v]) => v.kind === "argued" && v.chat === chatId);
+    return hit ? { id: hit[0], token: hit[1].token } : null;
+  } catch (e) { return null; }
+}
 function outKindNow() { return document.querySelector('input[name="out-kind"]:checked').value; }
 function outShow() {
   const kind = outKindNow(), p = outPieces[kind];
@@ -1502,7 +1512,8 @@ function outShow() {
   show("out-go", !p); $("out-go").disabled = false;
   $("out-go").textContent = kind === "story" || kind === "essay" ? "Write it" : "Prepare it";
   show("out-piece", !!p); show("out-more", !!p && !p.final && !p.published);
-  show("out-pub", !!p && !p.published); show("out-where", !!p && !p.published); show("out-link", !!(p && p.published));
+  show("out-pub", !!p && !p.published); show("out-where", !!p && !p.published && kind !== "argued");  // a dialogue keeps names: link only
+  show("out-dlink", !!p && !p.published && kind !== "argued" && !!dialogueOfChat()); show("out-link", !!(p && p.published));
   if (p) drawPiece($("out-piece"), p.text, kind, NAME);
   if (p && p.published) $("out-url").value = p.url;
 }
@@ -1551,16 +1562,18 @@ async function outPublish() {
     Object.assign(outPieces[kind], { published: true, url, id, token });
     try {
       const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
-      mine[id] = { token, kind, at: Date.now() }; localStorage.setItem("ayigora-published", JSON.stringify(mine));
+      mine[id] = { token, kind, chat: chatId || null, at: Date.now() }; localStorage.setItem("ayigora-published", JSON.stringify(mine));
     } catch (e) { /* the link still works; only taking it down later from this browser won't */ }
-    const listed = document.querySelector('input[name="out-where"]:checked').value === "listed", pen = $("out-pen").value.trim();
+    const listed = kind !== "argued" && document.querySelector('input[name="out-where"]:checked').value === "listed", pen = $("out-pen").value.trim();
+    const dlg = kind !== "argued" && $("out-dlink-on").checked ? dialogueOfChat() : null;
     if (listed) local(PEN, pen);
     const parent = chatId ? fromChats[chatId] : curFrom;
     let said = listed ? `Published, and listed in Discover as ${pen || "Anonymous"}.` : "Published.";
-    if (listed || parent) {                // its place in the tree: listed or not, and the piece it was built on
+    if (listed || parent || dlg) {         // its place in the tree: listed or not, the piece it was built on, its dialogue
       try {
         const m = await fetch(`${C.apiBase}/api/piece-meta`, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, token, listed, pen, parent: parent ? parent.id : null }) });
+          body: JSON.stringify({ id, token, listed, pen, parent: parent ? parent.id : null,
+                                 dialogue: dlg ? dlg.id : null, dialogue_token: dlg ? dlg.token : null }) });
         if (!m.ok) throw new Error(m.status);
       } catch (e) { said = "Published, but not listed yet: open the link and list it from there."; }
     }
@@ -1588,7 +1601,7 @@ async function outTakeDown() {
   outShow();
 }
 function openShare() {
-  outPieces = {}; document.querySelector('input[name="out-kind"][value="argued"]').checked = true;
+  outPieces = {}; document.querySelector('input[name="out-kind"][value="argued"]').checked = true; $("out-dlink-on").checked = false;
   outBusy(false); outShow(); $("out").showModal();
 }
 document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });

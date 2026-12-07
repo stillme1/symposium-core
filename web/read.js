@@ -64,6 +64,10 @@
       p.append(el("a", { href: `read#${rec.parent}`, textContent: titleOf(await r.json()) }));
     } catch (e) { p.textContent = "Built on a piece that was taken down."; }
   }
+  if (rec.dialogue && ID.test(rec.dialogue)) {       // the conversation it was written from, linked by its writer
+    const p = $("piece-dialogue"); p.hidden = false;
+    p.append(el("a", { href: `read#${rec.dialogue}`, textContent: "Read the conversation it came from" }));
+  }
   const kids = rec.children || [];                   // what was built on it (the listed ones)
   if (rec.builds) {
     $("kids-box").hidden = false;
@@ -90,7 +94,9 @@
   if (mine[id]) {
     $("piece-own").hidden = false;
     let listed = !!rec.listed;
-    const drawList = () => { $("piece-list").textContent = listed ? "Remove from Discover" : "List in Discover"; };
+    const lb = $("piece-list");
+    if (rec.kind === "argued" || rec.kind === "dialogue") { lb.nextSibling.remove(); lb.remove(); }   // a dialogue is link-only
+    const drawList = () => { lb.textContent = listed ? "Remove from Discover" : "List in Discover"; };
     drawList();
     const post = async (path, body) => {
       const r = await fetch(`${C.apiBase}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, token: mine[id].token, ...body }) });
@@ -100,7 +106,7 @@
       if (C.wakeUrl) fetch(C.wakeUrl, { method: "POST" }).catch(() => {});      // it sleeps when idle
       alert(`Couldn't ${what} (${e.message}). The server may be asleep: it's waking now, so try again in a minute or two.`);
     };
-    $("piece-list").onclick = async () => {
+    lb.onclick = async () => {
       let pen = store("ayigora-pen") || "";
       if (!listed) { pen = prompt("Pen name to list it under (shown with the piece):", pen || ""); if (pen === null) return; store("ayigora-pen", pen.trim()); }
       try { await post("/api/piece-meta", { listed: !listed, pen: pen.trim() }); listed = !listed; drawList(); }

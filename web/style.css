@@ -481,6 +481,8 @@ body:has(#intro:not([hidden])) .share-btn { display: none; }
 #out-where { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; font: 14px var(--sans); }
 #out-where label { display: flex; align-items: center; gap: 8px; }
 #out-where input[type="radio"] { width: auto; margin: 0; }
+#out-dlink { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
+#out-dlink input { width: auto; margin: 0; }
 #out-pen { margin: 2px 0 0 24px; width: calc(100% - 24px); }
 .from-card a { color: var(--c); }
 
