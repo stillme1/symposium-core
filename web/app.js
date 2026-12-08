@@ -161,7 +161,7 @@ async function signIn() {                     // true if signed in (a link just 
   }
   return true;
 }
-function signedOut() { devKey.drop(); local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed", "app"); }
+function signedOut() { devKey.drop(); local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed", "app"); document.documentElement.classList.remove("returning"); }
 function accountLine() {
   if (!account) return;
   const a = account;                      // no exchange counter (owner): 350 is a fair-use backstop, never a meter
@@ -173,7 +173,7 @@ function accountLine() {
 // After the proof: without accounts, straight to choosing; with them, the landing until signed in, then the app.
 async function landing() {
   if (!ACC) { show("setup"); return; }
-  if (!(await signIn())) { $("choose").textContent = "Start your free week"; return; }
+  if (!(await signIn())) { $("choose").textContent = "Start your free week"; document.documentElement.classList.remove("returning"); return; }
   document.body.classList.add("signed"); accountLine();
   await enterApp();
   if (account && account.state === "paywall") paywalled();

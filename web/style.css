@@ -647,3 +647,11 @@ body:not(.signed):not(.talking):not(.ending) #status { display: none; }
 .side-link { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 9px 10px; border-radius: var(--r-in); font: 500 14px/20px var(--sans); color: var(--body); text-decoration: none; }
 .side-link:hover { background: var(--s2); color: var(--ink); }
 .side-link svg { color: var(--muted); }
+/* returning (boot.js): no landing while the seal is checked; then the chat (or, signed out after all, the landing) */
+.boot { display: none; }
+html.returning body:not(.signed) .boot { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); }
+html.returning body:not(.signed) #landing, html.returning body:not(.signed) #foot, html.returning body:not(.signed) header { visibility: hidden; }
+html.returning body:not(.signed) #status { display: block; position: fixed; left: 0; right: 0; bottom: 28vh; z-index: 4; width: auto; }
+.boot-mark { font: 500 30px/1 var(--serif); letter-spacing: -.01em; color: var(--ink); }
+.boot-text { display: flex; align-items: center; gap: 8px; font: 14px/20px var(--sans); color: var(--muted); }
+.boot-text svg { animation: pulse 1.2s ease-in-out infinite; }
