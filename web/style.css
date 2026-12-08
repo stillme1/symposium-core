@@ -617,9 +617,9 @@ dialog .piece.essay > p:first-of-type::first-letter { float: none; font: inherit
 }
 
 /* ---------- second pass (after review): the mark, journeys, quieter app chrome ---------- */
-/* the wordmark "Ayigora;": the name, then the mark, the Greek question mark (owner, 2026-12-06/08; as in icon.svg) */
+/* the wordmark "Ayigora;": the name, then the mark, the Greek question mark (owner, 2026-12-06/08). One lockup in
+   every theme, as in icon.svg: cream name and dot, gold comma, on near-black. */
 .logo { display: inline-block; width: .23em; height: .6em; margin-left: .05em; vertical-align: -.14em; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-70%20-150%20140%20380%22%3E%3Ccircle%20cx%3D%220%22%20cy%3D%22-84%22%20r%3D%2260%22%20fill%3D%22%23f3ede0%22/%3E%3Cpath%20fill%3D%22%23dba743%22%20d%3D%22M60%2084%20A60%2060%200%201%200%20-8%20143.5%20C-10%20168%20-28%20188%20-58%20204%20L-50%20222%20C14%20200%2060%20150%2060%2084Z%22/%3E%3C/svg%3E") center / contain no-repeat; }
-@media (prefers-color-scheme: light) { .logo { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-70%20-150%20140%20380%22%3E%3Ccircle%20cx%3D%220%22%20cy%3D%22-84%22%20r%3D%2260%22%20fill%3D%22%231a1713%22/%3E%3Cpath%20fill%3D%22%2396660d%22%20d%3D%22M60%2084%20A60%2060%200%201%200%20-8%20143.5%20C-10%20168%20-28%20188%20-58%20204%20L-50%20222%20C14%20200%2060%20150%2060%2084Z%22/%3E%3C/svg%3E"); } }
 body.signed .wordmark { font: 500 19px/1 var(--serif); letter-spacing: -.01em; text-transform: none; }
 body.signed #side { background: var(--bg); }
 #chats:empty::before { content: "Your chats appear here."; display: block; padding: 10px; font: 13px/19px var(--sans); color: var(--muted); }
@@ -660,5 +660,11 @@ html.returning body:not(.signed) #status { display: block; position: fixed; left
 .boot-text { font: 500 14px/20px var(--sans); color: var(--muted); letter-spacing: .01em; }
 .boot-dots i { font-style: normal; animation: fade 1.2s infinite; } .boot-dots i:nth-child(2) { animation-delay: .2s; } .boot-dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes orbit { from { transform: rotate(-90deg); stroke-dasharray: 8 92; } 50% { stroke-dasharray: 40 60; } to { transform: rotate(270deg); stroke-dasharray: 8 92; } }
-@keyframes bob { 50% { transform: translateY(-34px); } }
+@keyframes bob { 50% { transform: translateY(-12px); } }
 @keyframes fade { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }
+body:not(.signed):not(.talking):not(.ending) header h1 a, .foot-mark a, .wordmark {
+  display: inline-flex; align-items: baseline; padding: .22em .55em .3em; border-radius: .32em; background: #12100d; color: #f4eee1 !important; }
+.foot-mark a { align-self: flex-start; }
+body.signed .wordmark { margin: 6px 0 12px 6px; align-self: flex-start; }
+.boot-seal .b-disc { fill: #12100d; }
+.boot-seal .b-dot { fill: #f4eee1; } .boot-seal .b-comma { fill: #dba743; }
