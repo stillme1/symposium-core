@@ -617,8 +617,10 @@ dialog .piece.essay > p:first-of-type::first-letter { float: none; font: inherit
 }
 
 /* ---------- second pass (after review): the mark, journeys, quieter app chrome ---------- */
-.logo { display: inline-block; width: .62em; height: .62em; margin-right: .42em; border: 1.5px solid var(--c); border-radius: 50%; vertical-align: .02em; }
-.wordmark .logo, .hdr-char .logo { width: 9px; height: 9px; }
+/* the mark: the Greek question mark ";" (owner, 2026-12-06), as in icon.svg */
+.logo { display: inline-block; width: .42em; height: 1.05em; margin-right: .34em; vertical-align: -.2em; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-70%20-150%20140%20380%22%3E%3Ccircle%20cx%3D%220%22%20cy%3D%22-84%22%20r%3D%2260%22%20fill%3D%22%23f3ede0%22/%3E%3Cpath%20fill%3D%22%23dba743%22%20d%3D%22M60%2084%20A60%2060%200%201%200%20-8%20143.5%20C-10%20168%20-28%20188%20-58%20204%20L-50%20222%20C14%20200%2060%20150%2060%2084Z%22/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (prefers-color-scheme: light) { .logo { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-70%20-150%20140%20380%22%3E%3Ccircle%20cx%3D%220%22%20cy%3D%22-84%22%20r%3D%2260%22%20fill%3D%22%231a1713%22/%3E%3Cpath%20fill%3D%22%2396660d%22%20d%3D%22M60%2084%20A60%2060%200%201%200%20-8%20143.5%20C-10%20168%20-28%20188%20-58%20204%20L-50%20222%20C14%20200%2060%20150%2060%2084Z%22/%3E%3C/svg%3E"); } }
+.wordmark .logo { width: 8px; height: 19px; }
 body.signed .wordmark { font: 500 19px/1 var(--serif); letter-spacing: -.01em; text-transform: none; }
 body.signed #side { background: var(--bg); }
 #chats:empty::before { content: "Your chats appear here."; display: block; padding: 10px; font: 13px/19px var(--sans); color: var(--muted); }
