@@ -501,9 +501,9 @@ body:not(.signed):not(.talking):not(.ending) main:has(#landing) { width: min(var
 
 /* ---------- Discover ---------- */
 body.reading main { width: min(var(--wide), 100% - 40px); padding: 0 0 24px; }
-.disc-head { padding: 56px 0 28px; max-width: 760px; }
-.disc-h { font: 400 clamp(36px, 5.4vw, 60px)/1.04 var(--serif); letter-spacing: -.02em; color: var(--ink); margin: 0 0 18px; text-wrap: balance; }
-.disc-sub { font: 17px/27px var(--sans); color: var(--body); max-width: 34em; }
+.disc-head { padding: 28px 0 18px; max-width: 760px; }
+.disc-h { font: 400 clamp(24px, 3vw, 30px)/1.2 var(--serif); letter-spacing: -.01em; color: var(--ink); margin: 0 0 6px; text-wrap: balance; }
+.disc-sub { font: 15px/23px var(--sans); color: var(--muted); max-width: 44em; margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
 .chips button { height: 34px; padding: 0 15px; font: 500 14px var(--sans); color: var(--body); background: transparent; border: 1px solid var(--line2); }
 .chips button[aria-pressed="true"] { color: var(--btn-ink); background: var(--btn); border-color: var(--btn); }
@@ -602,7 +602,7 @@ dialog .piece.essay > p:first-of-type::first-letter { float: none; font: inherit
   .cards[data-n="2"] { grid-template-columns: 1fr 1fr; }
   .cards[data-n="2"] .pcard.lead { grid-column: auto; grid-row: auto; }
   .closing { margin-top: 136px; padding: 72px 24px 64px; }
-  .disc-head { padding: 88px 0 36px; }
+  .disc-head { padding: 40px 0 22px; }
   .piece-head { padding-top: 96px; }
 }
 @media (max-width: 560px) {
