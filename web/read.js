@@ -15,6 +15,7 @@
   }
   const invite = () => el("p", { className: "invite" }, "Every piece here began as a conversation. ", el("a", { href: "./", textContent: "Start one →" }));
   const fail = (t) => { document.querySelectorAll(".piece-head, .rule-orn").forEach((e) => { e.hidden = true; }); box.replaceChildren(el("div", { className: "empty" }, el("b", { textContent: t }), el("a", { href: "read", className: "small", textContent: "Go to Discover" }))); };
+  try { if (localStorage.getItem("ayigora-session")) { const a = document.querySelector(".nav-signin"); a.textContent = "Your chats"; a.href = "./"; } } catch (e) { /* storage off */ }
   window.addEventListener("hashchange", () => location.reload());
   const id = location.hash.slice(1);
   const saved = store("ayigora-saved") || [];

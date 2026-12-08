@@ -643,3 +643,7 @@ body.signed .sheet-cta { display: none; }
 .site-foot .small, .cta-note, .pcard .m, .byline { font-size: 14px; }
 /* the landing wakes the sleeping server as it loads (the proof check does), but a visitor isn't shown the countdown */
 body:not(.signed):not(.talking):not(.ending) #status { display: none; }
+/* signed in, the way to Discover is in the sidebar (the site's top links are hidden in the app) */
+.side-link { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 9px 10px; border-radius: var(--r-in); font: 500 14px/20px var(--sans); color: var(--body); text-decoration: none; }
+.side-link:hover { background: var(--s2); color: var(--ink); }
+.side-link svg { color: var(--muted); }
