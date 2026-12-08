@@ -652,6 +652,13 @@ body:not(.signed):not(.talking):not(.ending) #status { display: none; }
 html.returning body:not(.signed) .boot { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); }
 html.returning body:not(.signed) #landing, html.returning body:not(.signed) #foot, html.returning body:not(.signed) header { visibility: hidden; }
 html.returning body:not(.signed) #status { display: block; position: fixed; left: 0; right: 0; bottom: 28vh; z-index: 4; width: auto; }
-.boot-mark { font: 500 30px/1 var(--serif); letter-spacing: -.01em; color: var(--ink); }
-.boot-text { display: flex; align-items: center; gap: 8px; font: 14px/20px var(--sans); color: var(--muted); }
-.boot-text svg { animation: pulse 1.2s ease-in-out infinite; }
+.boot-seal { overflow: visible; }
+.boot-seal .ring-base { fill: none; stroke: var(--line2); stroke-width: 1; }
+.boot-seal .ring-run { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 22 78; transform-origin: 0 0; animation: orbit 1.6s cubic-bezier(.5,.1,.5,.9) infinite; }
+.boot-seal .b-dot { fill: var(--ink); animation: bob 1.6s ease-in-out infinite; }
+.boot-seal .b-comma { fill: var(--c); }
+.boot-text { font: 500 14px/20px var(--sans); color: var(--muted); letter-spacing: .01em; }
+.boot-dots i { font-style: normal; animation: fade 1.2s infinite; } .boot-dots i:nth-child(2) { animation-delay: .2s; } .boot-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes orbit { from { transform: rotate(-90deg); stroke-dasharray: 8 92; } 50% { stroke-dasharray: 40 60; } to { transform: rotate(270deg); stroke-dasharray: 8 92; } }
+@keyframes bob { 50% { transform: translateY(-34px); } }
+@keyframes fade { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }

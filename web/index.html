@@ -15,10 +15,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-w0kS+NeNPSOzOQsoqct/Ub+lxuIK5AFxj+6z7/kyj4NRA2sGIRi52ImKYzDIvxBm" rel="stylesheet">
+<link href="style.css" integrity="sha384-NIQHVV1EHD695/wlM8kvOxtoX2bm6KS1C7J05oze2f/60FhoV5a28VwTIHZZlDVc" rel="stylesheet">
 </head>
 <body class="idle">
-<div id="boot" class="boot" aria-live="polite"><p class="boot-mark">Ayigora<span class="logo" aria-hidden="true"></span></p><p class="boot-text"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg>Checking the seal…</p></div>
+<div id="boot" class="boot" aria-live="polite">
+  <svg class="boot-seal" width="120" height="120" viewBox="-60 -60 120 120" aria-hidden="true">
+    <circle class="ring-base" r="52"/>
+    <circle class="ring-run" r="52" pathLength="100"/>
+    <g transform="scale(.2) translate(0 -20)"><circle class="b-dot" cx="0" cy="-84" r="60"/><path class="b-comma" d="M60 84 A60 60 0 1 0 -8 143.5 C-10 168 -28 188 -58 204 L-50 222 C14 200 60 150 60 84Z"/></g>
+  </svg>
+  <p class="boot-text">Checking the seal<span class="boot-dots"><i>.</i><i>.</i><i>.</i></span></p>
+</div>
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
 <aside id="side" aria-label="Your chats">
   <div class="side-top"><p class="wordmark">Ayigora<span class="logo" aria-hidden="true"></span></p><button id="new-chat" class="ghost wide">New chat</button><a id="side-disc" class="side-link" href="read"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></svg>Discover</a></div>
