@@ -1800,3 +1800,28 @@ $("unsaved-save").onclick = saveUnsaved;
 $("unsaved-drop").onclick = () => { local(UNSAVED, null); show("unsaved", false); };
 $("signout").onclick = async () => { try { await accountCall("/api/signout"); } catch (e) { /* signed out here anyway */ } await devKey.drop(); signedOut(); location.reload(); };
 verify();
+
+// The landing's "From Discover": the listed pieces, so a visitor sees what comes of a conversation before starting one.
+(async () => {
+  if (!window.Pieces || document.body.classList.contains("signed")) return;
+  const rows = await Pieces.index();
+  if (!rows || !rows.length) return;
+  show("featured-box");
+  await Pieces.draw($("featured"), rows, { max: 3 });
+  if (rows.length < 3) $("featured").append(Object.assign(document.createElement("a"), { className: "pcard ghost", href: "read", innerHTML: "" }));
+  const g = $("featured").querySelector(".pcard.ghost");
+  if (g) g.append(Object.assign(document.createElement("h3"), { textContent: "Read them all in Discover." }), Object.assign(document.createElement("span"), { className: "go", textContent: "Go to Discover →" }));
+})();
+// A sheet (the proof, the arrangement, settings) is a panel over the page: Escape, or a click beside it, closes it.
+const closeSheets = () => {
+  const open = [...document.querySelectorAll("section.sheet")].filter((s) => !s.hidden);
+  if (!open.length) return false;
+  open.forEach((s) => { s.hidden = true; });
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  return true;
+};
+addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheets(); });
+addEventListener("click", (e) => {
+  if (e.target.closest("section.sheet, [data-open], #badge, a[href^='#'], #open-settings, #choose")) return;
+  if (document.querySelector("section.sheet:not([hidden])")) { closeSheets(); e.preventDefault(); }
+}, true);

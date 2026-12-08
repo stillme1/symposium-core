@@ -10,11 +10,12 @@
 <title>Sign in · Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-aSn50zgE7jWS/dbf/zfAtxVGOq4VbazeYO4dOa67c+6LLblvZ3yZSCm/seghdb6N" rel="stylesheet">
+<link href="style.css" integrity="sha384-Y02YjA/OcDdq9RgQ/bdJG+lJPvQLFX/ynYqYI/eOQH4vCO9dQizdXB7hz7aENst3" rel="stylesheet">
 </head>
 <body class="idle">
-<header><h1><a href="./">Ayigora</a></h1></header>
-<main>
+<header><h1><a href="./">Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="./#pricing">Pricing</a></nav></header>
+<main class="signin-wrap">
+  <div>
   <section id="ask" class="hero narrow">
     <h2>Sign in, or start your free week</h2>
     <p id="lede" class="lede">7 days free, no card. Continue with Google, or we'll email you a link: no password either way.</p>
@@ -35,6 +36,8 @@
     <p class="lede">We sent a link to <b id="sent-to"></b>. It works once, for 15 minutes. Open it on this device.</p>
     <button id="again" class="ghost wide">Use another email</button>
   </section>
+  <p class="signin-quote">"I don't know the answer. I think you might."<span>○ Midwife</span></p>
+  </div>
 </main>
 <script src="config.js" integrity="sha384-SQGpDM1VturIQQe+0pifRRzpyCOohWHWYEbis+ImsQ3REKuXOXc7qymI4AUjrJwl"></script>
 <script src="signin.js" integrity="sha384-jRzQV0Pb7bRiXAnee2tDrYeQVHxopeKKuZXyskgwUAqQwBFxE1ZEF7ylufbVUFi8"></script>

@@ -11,31 +11,51 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-aSn50zgE7jWS/dbf/zfAtxVGOq4VbazeYO4dOa67c+6LLblvZ3yZSCm/seghdb6N" rel="stylesheet">
+<link href="style.css" integrity="sha384-Y02YjA/OcDdq9RgQ/bdJG+lJPvQLFX/ynYqYI/eOQH4vCO9dQizdXB7hz7aENst3" rel="stylesheet">
 </head>
 <body class="idle reading">
-<header><h1><a href="./">Ayigora</a></h1><a class="hdr-link" href="read">Discover</a></header>
+<div id="progress" class="progress" hidden></div>
+<header><h1><a href="./">Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read" id="nav-disc">Discover</a><a href="./#pricing">Pricing</a><a href="signin" class="nav-signin">Sign in</a></nav></header>
 <main>
   <section id="discover" hidden>
-    <h2 class="disc-h">Discover</h2>
-    <p class="small disc-sub">Pieces people wrote from their conversations, most built on first. Each one can be argued with, and the argument published as a piece of its own.</p>
-    <div id="saved-box" hidden><h3 class="disc-h3">Saved</h3><ol id="saved" class="disc-list"></ol></div>
-    <ol id="disc" class="disc-list"><li class="small">Loading…</li></ol>
+    <div class="disc-head">
+      <p class="kicker">Discover</p>
+      <h2 class="disc-h">What people found when someone asked them why.</h2>
+      <p class="disc-sub">Pieces people wrote from their conversations, most built on first. Each one can be argued with, and the argument published as a piece of its own.</p>
+    </div>
+    <div id="chips" class="chips" role="group" aria-label="Show" hidden></div>
+    <div id="disc" class="cards"><div class="pcard skel"></div><div class="pcard skel"></div><div class="pcard skel"></div></div>
+    <div id="saved-box" hidden><h3 class="disc-h3">Saved in this browser</h3><ol id="saved" class="disc-list"></ol></div>
   </section>
-  <p id="piece-parent" class="small piece-parent" hidden></p>
-  <p id="piece-dialogue" class="small piece-parent" hidden></p>
-  <article id="piece" class="piece"><p class="small">Loading…</p></article>
-  <aside id="piece-end" class="piece-end" hidden>
-    <p id="piece-about" class="piece-about">Ayigora's characters are AIs that ask why you believe what you believe. No flattery, no answers handed over.</p>
-    <a id="piece-talk" class="btn big" href="./">Argue with this</a>
-    <p class="piece-tools"><button id="piece-save" class="link">Save</button> · <button id="piece-copy" class="link">Share link</button></p>
-    <p id="piece-from" class="small" hidden></p>
-    <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-list" class="link"></button> · <button id="piece-down" class="link danger">Take it down</button></p>
-  </aside>
-  <section id="kids-box" hidden><h3 class="disc-h3" id="kids-h"></h3><ol id="kids" class="disc-list"></ol></section>
+  <div id="reader" class="reader" hidden>
+    <div class="piece-head">
+      <p id="piece-kind" class="kicker"></p>
+      <h1 id="piece-title"></h1>
+      <p id="piece-by" class="byline"></p>
+      <p id="piece-parent" class="piece-parent" hidden></p>
+      <p id="piece-dialogue" class="piece-parent" hidden></p>
+      <div id="listen" class="listen" hidden><button id="listen-go" aria-label="Listen"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path id="listen-ico" d="M3 1.5v11l9.5-5.5z" fill="currentColor"/></svg></button><div id="listen-track" class="track"><div id="listen-bar" class="bar"></div></div><span id="listen-t" class="t">Listen</span></div>
+    </div>
+    <div class="rule-orn" aria-hidden="true"></div>
+    <article id="piece" class="piece"><p class="small">Loading…</p></article>
+    <aside id="piece-end" class="piece-end" hidden>
+      <p class="kicker">Your turn</p>
+      <p id="piece-about" class="piece-about">Ayigora's characters are AIs that ask why you believe what you believe. No flattery, no answers handed over.</p>
+      <a id="piece-talk" class="btn big" href="./">Argue with this</a>
+      <p class="piece-tools"><button id="piece-save">Save</button><button id="piece-copy">Share link</button></p>
+      <p id="piece-from" class="small" hidden></p>
+      <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-list" class="link"></button> · <button id="piece-down" class="link danger">Take it down</button></p>
+    </aside>
+    <section id="kids-box" hidden><h3 class="disc-h3" id="kids-h"></h3><ol id="kids" class="disc-list"></ol></section>
+  </div>
+  <section id="more-box" hidden><h3 class="disc-h3">More from Discover</h3><div id="more" class="cards"></div></section>
 </main>
+<footer class="site-foot">
+  <div class="foot-in"><p class="foot-mark"><a href="./">Ayigora</a><span>Say what you think. Someone will ask you why.</span></p>
+  <nav aria-label="More"><a href="read">Discover</a><a href="./#pricing">Pricing</a><a href="./#privacy">Privacy</a><a href="./#terms">Terms</a><a href="mailto:support@ayigora.com">Contact</a></nav></div>
+</footer>
 <script src="config.js" integrity="sha384-SQGpDM1VturIQQe+0pifRRzpyCOohWHWYEbis+ImsQ3REKuXOXc7qymI4AUjrJwl"></script>
-<script src="piece.js" integrity="sha384-da2c9+ueU2L0zXoF1ikjkVCTaSfCFMrMxDIAhm/tFjI+HKoymgBomPoLMMiW5WUY"></script>
-<script src="read.js" integrity="sha384-SzZoIkr0anBSPqokIWiYdfq6w9uRpoeX/VHOcVtlBZStyi0GsXB6oNdyxBRP5bFQ"></script>
+<script src="piece.js" integrity="sha384-NNmfm9STBGC5yZJqq+20dW8lfaAOiSL/vQUjB5U18PKQjC2t+K0AlaGfsct3cyj7"></script>
+<script src="read.js" integrity="sha384-xg0rqe/68V90a7y6vdUd22HhzPGaUCN5bftpKAw9c0dGR9ZWekJXKSGJa8PnJ2tt"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
-<link href="style.css" integrity="sha384-aSn50zgE7jWS/dbf/zfAtxVGOq4VbazeYO4dOa67c+6LLblvZ3yZSCm/seghdb6N" rel="stylesheet">
+<link href="style.css" integrity="sha384-Y02YjA/OcDdq9RgQ/bdJG+lJPvQLFX/ynYqYI/eOQH4vCO9dQizdXB7hz7aENst3" rel="stylesheet">
 </head>
 <body class="idle">
 <p id="test-banner" class="test-banner" hidden>Test mode: you can send this conversation to the builder.</p>
@@ -27,9 +27,10 @@
 <div id="scrim" hidden></div>
 <header>
   <button id="menu" class="icon" aria-label="Your chats"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h9"/></svg></button>
-  <h1>Ayigora</h1>
+  <h1><a href="./">Ayigora</a></h1>
   <select id="pick" aria-label="Who questions you"></select>
   <p id="hdr-char" class="hdr-char" aria-hidden="true"><span class="cname">Midwife</span></p>
+  <nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="#pricing">Pricing</a><a href="signin" class="nav-signin">Sign in</a></nav>
   <div class="hdr-end"><button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text">Checking…</span></button><button id="share-out" class="share-btn" aria-label="Share this conversation"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>Share</span></button></div>
 </header>
 
@@ -181,17 +182,53 @@
 </section>
 
 <main>
-  <section id="hero" class="hero">
-    <h2 class="display">Say what you think.<br>Someone will ask you why.</h2>
-    <p class="lede">Philosopher characters who question your reasoning. No flattery, no answers handed over.</p>
-    <div class="card sample"><h3>An example</h3>
-    <ol class="turns" aria-label="An example">
-      <li class="me">You're just a bot with a prompt. Why should I trust you?</li>
-      <li class="socrates" data-who="Midwife">You shouldn't, not on my word. I'm a model with instructions. So test me: tell me something you believe, and see whether you leave with more clarity or less, either way. That's my test for me. If it isn't yours, name your own and hold me to it.</li>
-    </ol></div>
-    <div class="cta"><button id="choose" class="big">Start your free week</button><p class="small"><a href="#pricing">7 days free, no card. Then $7.99 a month.</a></p><p id="have-acct" class="small">Already have an account? <a href="signin">Sign in</a></p></div>
-    <a class="trust" href="#" data-open="proof"><span class="ico"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg></span><span><b>Even we can't read what you say</b><span>Sealed server. See the proof.</span></span><span class="go">›</span></a>
+  <div id="landing">
+  <section class="hero">
+    <div class="hero-text">
+      <p class="kicker">After Plato's Socrates</p>
+      <h2 class="display">Say what you think.<br><em>Someone will ask you&nbsp;why.</em></h2>
+      <p class="lede">Philosopher characters who question your reasoning. No flattery, no answers handed over.</p>
+      <div class="cta"><button id="choose" class="big">Start your free week</button><a class="btn-quiet" href="read">Read what people found <span aria-hidden="true">→</span></a></div>
+      <p class="cta-note small"><a href="#pricing">7 days free, no card. Then $7.99 a month.</a><span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
+    </div>
+    <figure class="sample">
+      <ol class="turns" aria-label="An example">
+        <li class="me">You're just a bot with a prompt. Why should I trust you?</li>
+        <li class="socrates" data-who="Midwife">You shouldn't, not on my word. I'm a model with instructions. So test me: tell me something you believe, and see whether you leave with more clarity or less, either way. That's my test for me. If it isn't yours, name your own and hold me to it.</li>
+      </ol>
+      <figcaption>An example</figcaption>
+    </figure>
   </section>
+
+  <section class="band how" aria-labelledby="how-h">
+    <h2 id="how-h" class="sec-h">How it goes</h2>
+    <ol class="steps">
+      <li><span class="n">I</span><b>Say what you believe.</b><span>A choice, a worry, an opinion you've held for years.</span></li>
+      <li><span class="n">II</span><b>Get asked why.</b><span>It asks, and tests what you say against your own life.</span></li>
+      <li><span class="n">III</span><b>Keep what you find.</b><span>Write it up as an essay to publish, or keep it to yourself.</span></li>
+    </ol>
+  </section>
+
+  <section id="featured-box" class="band featured" aria-labelledby="feat-h" hidden>
+    <div class="band-head"><h2 id="feat-h" class="sec-h">From Discover</h2><a class="more-link" href="read">See all <span aria-hidden="true">→</span></a></div>
+    <p class="band-sub">Pieces people wrote from their conversations. Each can be argued with.</p>
+    <div id="featured" class="cards"></div>
+  </section>
+
+  <section class="band sealed" aria-labelledby="seal-h">
+    <div class="seal-mark"><svg width="26" height="30" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg></div>
+    <h2 id="seal-h" class="sec-h big">Even we can't read what you say.</h2>
+    <p class="band-sub">Your messages are encrypted on your device to a key that exists only inside a sealed part of an Amazon server (an enclave) that we cannot look into. Your browser checks a hardware-signed proof of this every time.</p>
+    <p class="seal-links"><a href="#" data-open="proof" class="trust">See the proof <span aria-hidden="true">→</span></a><a href="https://github.com/stillme1/symposium-core#readme" target="_blank" rel="noopener">Check it yourself <span aria-hidden="true">↗</span></a></p>
+  </section>
+
+  <section class="band closing">
+    <p class="price-line"><b>$7.99</b> a month</p>
+    <p class="band-sub">The first 7 days are free, no card. Leave whenever you like.</p>
+    <a class="btn big" href="signin">Start your free week</a>
+    <p class="small"><a href="#pricing">The small print, in plain words</a></p>
+  </section>
+  </div>
 
   <section id="paywall" class="card" hidden>
     <h2>Your free week is over</h2>
@@ -294,8 +331,9 @@
     
   </section>
 </main>
-<footer id="foot">
-  <p><a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#pricing">Pricing</a></p>
+<footer id="foot" class="site-foot">
+  <div class="foot-in"><p class="foot-mark"><a href="./">Ayigora</a><span>Say what you think. Someone will ask you why.</span></p>
+  <nav aria-label="More"><a href="read">Discover</a><a href="#pricing">Pricing</a><a href="#" data-open="proof">The proof</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="mailto:support@ayigora.com">Contact</a></nav></div>
 </footer>
 <dialog id="insight-sheet" class="bsheet">
   <div class="grab" aria-hidden="true"></div>
@@ -356,8 +394,8 @@
 <script src="config.js" integrity="sha384-SQGpDM1VturIQQe+0pifRRzpyCOohWHWYEbis+ImsQ3REKuXOXc7qymI4AUjrJwl"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
-<script src="piece.js" integrity="sha384-da2c9+ueU2L0zXoF1ikjkVCTaSfCFMrMxDIAhm/tFjI+HKoymgBomPoLMMiW5WUY"></script>
+<script src="piece.js" integrity="sha384-NNmfm9STBGC5yZJqq+20dW8lfaAOiSL/vQUjB5U18PKQjC2t+K0AlaGfsct3cyj7"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-AZuHDhb2GdirPcRMavo7uw/9uo94RZMfrvB5CzcvCcCkA3GaqoV1TrOJHYH2GRUb"></script>
+<script src="app.js" integrity="sha384-Er0u2s7N5aX+I1GUca6xGU3BJ1o1hcoN33cIrQ+EkadyZKz+Ch3ebB6xo8E2eHlH"></script>
 </body>
 </html>

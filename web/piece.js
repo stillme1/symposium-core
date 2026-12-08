@@ -31,3 +31,49 @@ window.drawPiece = function (box, text, kind, name) {
     box.append(el);
   }
 };
+
+// The pieces listed in Discover, as cards: shared by Discover (read.html) and the landing's "From Discover".
+window.Pieces = (() => {
+  const C = window.MIDWIFE_CONFIG;
+  const KINDS = { dialogue: "Dialogue", argued: "Dialogue", story: "Short story", essay: "Essay" };
+  const url = (id) => (C.pieces ? `${C.pieces}${id}.json` : `${C.apiBase}/api/piece/${id}`);
+  const indexUrl = C.pieces ? `${C.pieces}index.json` : `${C.apiBase}/api/pieces`;
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; };
+  const words = (t) => (String(t).match(/\S+/g) || []).length;
+  const minutes = (t) => Math.max(1, Math.round(words(t) / 230));
+  function excerpt(text) {          // the first lines of prose: no title, no speaker labels, no markup
+    for (const b of String(text).split(/\n\s*\n/)) {
+      const s = b.trim().replace(/^(Me|AI):\s*/, "").replace(/\*+/g, "");
+      if (!s || /^#/.test(s) || /^(---|\* \* \*)$/.test(s)) continue;
+      return s.length > 240 ? s.slice(0, 240).replace(/\s+\S*$/, "") + "…" : s;
+    }
+    return "";
+  }
+  async function index() {          // null when it couldn't be loaded
+    try {
+      const r = await fetch(indexUrl, { cache: "no-cache" });
+      if (r.ok) return (await r.json()).pieces || [];
+      return r.status === 404 || r.status === 403 ? [] : null;
+    } catch (e) { return null; }
+  }
+  async function get(id) { try { const r = await fetch(url(id), { cache: "no-cache" }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+  function card(p, rec, lead) {     // p: an index row; rec: the piece itself, when fetched (for its first lines)
+    const meta = [p.pen ? `by ${p.pen}` : "", rec ? `${minutes(rec.text)} min read` : "", p.builds ? `built on ${p.builds} time${p.builds === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+    const a = el("a", { className: "pcard" + (lead ? " lead" : ""), href: `read#${p.id}` },
+      el("span", { className: "k", textContent: KINDS[p.kind] || "Piece" }),
+      el("h3", { textContent: p.title || "Untitled" }));
+    const ex = rec ? excerpt(rec.text) : "";
+    if (ex) a.append(el("p", { textContent: ex }));
+    a.append(el("span", { className: "m", textContent: meta }));
+    return a;
+  }
+  // Draws up to `max` cards into `box`, the first one large when `lead`; resolves to how many were drawn.
+  async function draw(box, rows, { max = 12, lead = true } = {}) {
+    rows = rows.slice(0, max);
+    box.replaceChildren(...rows.map(() => el("div", { className: "pcard skel" })));
+    const recs = await Promise.all(rows.map((p) => get(p.id)));
+    box.replaceChildren(...rows.map((p, i) => card(p, recs[i], lead && i === 0)));
+    return rows.length;
+  }
+  return { C, KINDS, url, index, get, card, draw, excerpt, minutes, el };
+})();

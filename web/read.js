@@ -2,67 +2,92 @@
 // with where it came from (the piece it was built on) and what was built on it. read.html alone: Discover, the
 // listed pieces, most built on first, and the ones saved in this browser.
 (async () => {
-  const C = window.MIDWIFE_CONFIG, $ = (id) => document.getElementById(id);
+  const P = window.Pieces, C = P.C, el = P.el, $ = (id) => document.getElementById(id);
   const ID = /^[A-Za-z0-9_-]{22}$/, box = $("piece");
-  const url = (id) => (C.pieces ? `${C.pieces}${id}.json` : `${C.apiBase}/api/piece/${id}`);
-  const indexUrl = C.pieces ? `${C.pieces}index.json` : `${C.apiBase}/api/pieces`;
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } return v; };
-  const KINDS = { dialogue: "Dialogue", argued: "Dialogue", story: "Short story", essay: "Essay" };
   const titleOf = (rec) => {               // as the host works it out (relay storage._title)
     const t = rec.text || "", h = t.match(/^#+\s*(.+)$/m), me = t.match(/^Me:\s*(.+)$/m);
     return ((h && h[1]) || (me && me[1]) || "A shared conversation").trim().slice(0, 80);
   };
-  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; };
   function row(p) {          // one line of a list: title, then kind · pen name · builds
-    const meta = [KINDS[p.kind] || "Piece", p.pen, p.builds ? `built on ${p.builds} time${p.builds === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+    const meta = [P.KINDS[p.kind] || "Piece", p.pen, p.builds ? `built on ${p.builds} time${p.builds === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
     return el("li", null, el("a", { href: `read#${p.id}`, textContent: p.title || "Untitled" }), el("span", { className: "small", textContent: meta }));
   }
-  const fail = (t) => { box.replaceChildren(el("p", { className: "small", textContent: t })); };
+  const invite = () => el("a", { className: "pcard ghost", href: "./" },
+    el("h3", { textContent: "Every piece here began as a conversation." }),
+    el("p", { textContent: "Say what you think, get asked why, and publish what you find." }),
+    el("span", { className: "go", textContent: "Start one →" }));
+  const fail = (t) => { document.querySelectorAll(".piece-head, .rule-orn").forEach((e) => { e.hidden = true; }); box.replaceChildren(el("div", { className: "empty" }, el("b", { textContent: t }), el("a", { href: "read", className: "small", textContent: "Go to Discover" }))); };
   window.addEventListener("hashchange", () => location.reload());
   const id = location.hash.slice(1);
   const saved = store("ayigora-saved") || [];
 
   if (!id) {                                         // Discover
-    document.title = "Discover · Ayigora"; box.hidden = true; $("discover").hidden = false;
+    document.title = "Discover · Ayigora"; $("discover").hidden = false; $("nav-disc").setAttribute("aria-current", "page");
     if (saved.length) { $("saved-box").hidden = false; $("saved").replaceChildren(...saved.map(row)); }
-    try {
-      const r = await fetch(indexUrl, { cache: "no-cache" });
-      const rows = r.ok ? (await r.json()).pieces || [] : r.status === 404 || r.status === 403 ? [] : null;
-      if (!rows) throw new Error();
-      $("disc").replaceChildren(...(rows.length ? rows.map(row) : [el("li", { className: "small", textContent: "Nothing listed yet." })]));
-    } catch (e) { $("disc").replaceChildren(el("li", { className: "small", textContent: "Couldn't load the list. Try again in a minute." })); }
+    const rows = await P.index();
+    if (!rows) { $("disc").replaceChildren(el("div", { className: "empty" }, el("b", { textContent: "Couldn't load the list." }), el("span", { className: "small", textContent: "Try again in a minute." }))); return; }
+    if (!rows.length) { $("disc").replaceChildren(el("div", { className: "empty" }, el("b", { textContent: "Nothing listed yet." }), el("a", { href: "./", className: "small", textContent: "Be the first: start a conversation" }))); return; }
+    const kinds = [...new Set(rows.map((p) => P.KINDS[p.kind] || "Piece"))];
+    const draw = async (k) => {
+      const shown = k ? rows.filter((p) => (P.KINDS[p.kind] || "Piece") === k) : rows;
+      await P.draw($("disc"), shown, { max: 30, lead: !k });
+      if (shown.length < 3) $("disc").append(invite());
+    };
+    if (kinds.length > 1) {                          // a filter only when there's more than one kind to choose
+      $("chips").hidden = false;
+      const bs = [null, ...kinds].map((k) => el("button", { textContent: k ? `${k}s` : "All", onclick: () => { bs.forEach((b) => b.setAttribute("aria-pressed", b === bs[[null, ...kinds].indexOf(k)])); draw(k); } }));
+      bs[0].setAttribute("aria-pressed", "true"); $("chips").replaceChildren(...bs);
+    }
+    await draw(null);
     return;
   }
+  $("reader").hidden = false;
   if (!ID.test(id)) return fail("This link isn't complete.");
   let rec;
   try {
-    const r = await fetch(url(id), { cache: "no-cache" });
+    const r = await fetch(P.url(id), { cache: "no-cache" });
     if (!r.ok) return fail(r.status === 404 || r.status === 403 ? "This was taken down, or the link is wrong." : "Couldn't load it. Try again in a minute.");
     rec = await r.json();
   } catch (e) { return fail("Couldn't load it. Try again in a minute."); }
   const ch = C.characters.find((c) => c.id === rec.character) || C.characters[0];
   document.body.dataset.char = ch.id;
   drawPiece(box, rec.text, rec.kind, ch.name);
-  if (rec.audio && C.pieces) {                        // an essay read aloud, kept beside its text
-    const a = el("audio", { controls: true, preload: "none", src: `${C.pieces}${id}.mp3`, className: "piece-audio" });
-    const h = box.querySelector("h1"); if (h) h.after(a); else box.prepend(a);
-  }
+  box.classList.toggle("essay", rec.kind === "essay" || rec.kind === "story");
+  const dialogue = rec.kind === "dialogue" || rec.kind === "argued";
+  const h = box.querySelector("h1");                  // the title moves up, into the head of the page
   const title = titleOf(rec);
+  $("piece-title").textContent = dialogue ? title : h ? h.textContent : title; if (h) h.remove();
   document.title = `${title} · Ayigora`;
+  $("piece-kind").textContent = `${P.KINDS[rec.kind] || "Piece"} · ${P.minutes(rec.text)} min read`;
+  $("piece-by").replaceChildren(...(rec.pen ? ["By ", el("b", { textContent: rec.pen }), " · "] : []),
+    dialogue ? `A conversation with ${ch.name}` : `Written from a conversation with ${ch.name}`);
   const what = { dialogue: "A conversation", argued: "A conversation", story: "A short story", essay: "An essay" }[rec.kind] || "A piece";
   $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora${rec.pen ? ` by ${rec.pen}` : ""}.${rec.kind === "story" || rec.kind === "essay" ? " Names and other personal details were replaced." : ""}`;
   $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over. Argue with this piece, and publish what comes of it as a piece of your own.`;
   $("piece-from").hidden = false; $("piece-end").hidden = false;
   $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}`;
-  $("piece-talk").textContent = `Argue with this`;
+
+  if (rec.audio && C.pieces) {                        // an essay read aloud, kept beside its text
+    const a = new Audio(); a.preload = "none"; a.src = `${C.pieces}${id}.mp3`;
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    const ico = (playing) => $("listen-ico").setAttribute("d", playing ? "M3 1.5h3v11H3zM8 1.5h3v11H8z" : "M3 1.5v11l9.5-5.5z");
+    $("listen").hidden = false;
+    $("listen-go").onclick = () => { if (a.paused) a.play(); else a.pause(); };
+    a.onplay = () => { ico(true); $("listen-go").setAttribute("aria-label", "Pause"); };
+    a.onpause = () => { ico(false); $("listen-go").setAttribute("aria-label", "Listen"); };
+    a.ontimeupdate = () => { if (a.duration) { $("listen-bar").style.width = `${(a.currentTime / a.duration) * 100}%`; $("listen-t").textContent = `${fmt(a.currentTime)} / ${fmt(a.duration)}`; } };
+    a.onended = () => { ico(false); };
+    $("listen-track").onclick = (e) => { if (a.duration) a.currentTime = (e.offsetX / e.currentTarget.clientWidth) * a.duration; };
+  }
+  const bar = $("progress"); bar.hidden = false;      // how far through the piece
+  const onScroll = () => { const r = box.getBoundingClientRect(); const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight))); bar.style.width = `${p * 100}%`; };
+  addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
   if (rec.parent && ID.test(rec.parent)) {           // where it came from
     const p = $("piece-parent"); p.hidden = false; p.textContent = "Built on ";
-    try {
-      const r = await fetch(url(rec.parent), { cache: "no-cache" });
-      if (!r.ok) throw new Error();
-      p.append(el("a", { href: `read#${rec.parent}`, textContent: titleOf(await r.json()) }));
-    } catch (e) { p.textContent = "Built on a piece that was taken down."; }
+    const par = await P.get(rec.parent);
+    if (par) p.append(el("a", { href: `read#${rec.parent}`, textContent: titleOf(par) })); else p.textContent = "Built on a piece that was taken down.";
   }
   if (rec.dialogue && ID.test(rec.dialogue)) {       // the conversation it was written from, linked by its writer
     const p = $("piece-dialogue"); p.hidden = false;
@@ -95,7 +120,7 @@
     $("piece-own").hidden = false;
     let listed = !!rec.listed;
     const lb = $("piece-list");
-    if (rec.kind === "argued" || rec.kind === "dialogue") { lb.nextSibling.remove(); lb.remove(); }   // a dialogue is link-only
+    if (dialogue) { lb.nextSibling.remove(); lb.remove(); }   // a dialogue is link-only
     const drawList = () => { lb.textContent = listed ? "Remove from Discover" : "List in Discover"; };
     drawList();
     const post = async (path, body) => {
@@ -121,4 +146,7 @@
       } catch (e) { asleep(e, "take it down"); }
     };
   }
+
+  const others = ((await P.index()) || []).filter((p) => p.id !== id);   // somewhere to go next
+  if (others.length) { $("more-box").hidden = false; await P.draw($("more"), others, { max: 3, lead: false }); }
 })();
