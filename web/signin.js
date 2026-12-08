@@ -61,6 +61,8 @@ async function withGoogle(res) {
     $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
   }
 }
+if (EMAIL) $("no-google").hidden = true;
+try { if (sessionStorage.getItem("ayigora-from")) $("from-note").hidden = false; } catch (e) { /* storage off */ }
 $("send-link").onclick = send;
 $("email").onkeydown = (e) => { if (e.key === "Enter") send(); };
 $("again").onclick = () => { $("sent").hidden = true; $("ask").hidden = false; $("email").focus(); };

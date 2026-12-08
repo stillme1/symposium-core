@@ -11,23 +11,25 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-Y02YjA/OcDdq9RgQ/bdJG+lJPvQLFX/ynYqYI/eOQH4vCO9dQizdXB7hz7aENst3" rel="stylesheet">
+<link href="style.css" integrity="sha384-rsHSz1UqpFm93T58otK/9UeZJwS7zGgtRgVbibvo4tcXEBLJmoq0ermz0W6rURck" rel="stylesheet">
 </head>
 <body class="idle reading">
 <div id="progress" class="progress" hidden></div>
-<header><h1><a href="./">Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read" id="nav-disc">Discover</a><a href="./#pricing">Pricing</a><a href="signin" class="nav-signin">Sign in</a></nav></header>
+<header><h1><a href="./"><span class="logo" aria-hidden="true"></span>Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read" id="nav-disc">Discover</a><a href="./#pricing">Pricing</a><a href="signin" class="nav-signin">Sign in</a></nav></header>
 <main>
   <section id="discover" hidden>
     <div class="disc-head">
       <p class="kicker">Discover</p>
       <h2 class="disc-h">What people found when someone asked them why.</h2>
-      <p class="disc-sub">Pieces people wrote from their conversations, most built on first. Each one can be argued with, and the argument published as a piece of its own.</p>
+      <p class="disc-sub">Pieces people wrote from their conversations. Each one can be argued with, and the argument published as a piece of its own.</p>
     </div>
     <div id="chips" class="chips" role="group" aria-label="Show" hidden></div>
     <div id="disc" class="cards"><div class="pcard skel"></div><div class="pcard skel"></div><div class="pcard skel"></div></div>
+    <div id="disc-invite"></div>
     <div id="saved-box" hidden><h3 class="disc-h3">Saved in this browser</h3><ol id="saved" class="disc-list"></ol></div>
   </section>
   <div id="reader" class="reader" hidden>
+    <p id="about-strip" class="about-strip">Written on <a href="./">Ayigora</a>, where an AI asks why you believe what you believe. <a href="./" class="strip-go">Try it free →</a></p>
     <div class="piece-head">
       <p id="piece-kind" class="kicker"></p>
       <h1 id="piece-title"></h1>
@@ -51,11 +53,11 @@
   <section id="more-box" hidden><h3 class="disc-h3">More from Discover</h3><div id="more" class="cards"></div></section>
 </main>
 <footer class="site-foot">
-  <div class="foot-in"><p class="foot-mark"><a href="./">Ayigora</a><span>Say what you think. Someone will ask you why.</span></p>
+  <div class="foot-in"><p class="foot-mark"><a href="./"><span class="logo" aria-hidden="true"></span>Ayigora</a><span>Say what you think. Someone will ask you why.</span></p>
   <nav aria-label="More"><a href="read">Discover</a><a href="./#pricing">Pricing</a><a href="./#privacy">Privacy</a><a href="./#terms">Terms</a><a href="mailto:support@ayigora.com">Contact</a></nav></div>
 </footer>
 <script src="config.js" integrity="sha384-SQGpDM1VturIQQe+0pifRRzpyCOohWHWYEbis+ImsQ3REKuXOXc7qymI4AUjrJwl"></script>
 <script src="piece.js" integrity="sha384-NNmfm9STBGC5yZJqq+20dW8lfaAOiSL/vQUjB5U18PKQjC2t+K0AlaGfsct3cyj7"></script>
-<script src="read.js" integrity="sha384-xg0rqe/68V90a7y6vdUd22HhzPGaUCN5bftpKAw9c0dGR9ZWekJXKSGJa8PnJ2tt"></script>
+<script src="read.js" integrity="sha384-RqFPRwgNAz1knqXgbP8bW7hxe+4N2jvrxzwO1+psjh8F2tvx1U1I+Tb3wcxBGLS4"></script>
 </body>
 </html>

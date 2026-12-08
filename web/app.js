@@ -1802,16 +1802,23 @@ $("signout").onclick = async () => { try { await accountCall("/api/signout"); } 
 verify();
 
 // The landing's "From Discover": the listed pieces, so a visitor sees what comes of a conversation before starting one.
+// While there are only a few, the links go straight to a piece rather than to a near-empty list.
 (async () => {
   if (!window.Pieces || document.body.classList.contains("signed")) return;
   const rows = await Pieces.index();
   if (!rows || !rows.length) return;
   show("featured-box");
+  if (rows.length < 4) { show("see-all", false); $("hero-read").href = `read#${rows[0].id}`; }
   await Pieces.draw($("featured"), rows, { max: 3 });
-  if (rows.length < 3) $("featured").append(Object.assign(document.createElement("a"), { className: "pcard ghost", href: "read", innerHTML: "" }));
-  const g = $("featured").querySelector(".pcard.ghost");
-  if (g) g.append(Object.assign(document.createElement("h3"), { textContent: "Read them all in Discover." }), Object.assign(document.createElement("span"), { className: "go", textContent: "Go to Discover →" }));
+  $("featured").dataset.n = Math.min(rows.length, 3);
 })();
+// Signed out, after "Argue with this" on a piece: the landing says which piece the first chat will open from.
+fromReady.then(() => {
+  if (!fromPiece || !ACC || MCrypto.session) return;
+  const s = $("from-strip"); s.hidden = false;
+  s.append("You're about to argue with ", Object.assign(document.createElement("a"), { href: `read#${fromPiece.id}`, textContent: `“${fromPiece.title}”` }),
+    ". Start your free week and your first chat opens from it.");
+});
 // A sheet (the proof, the arrangement, settings) is a panel over the page: Escape, or a click beside it, closes it.
 const closeSheets = () => {
   const open = [...document.querySelectorAll("section.sheet")].filter((s) => !s.hidden);

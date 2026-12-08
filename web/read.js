@@ -13,10 +13,7 @@
     const meta = [P.KINDS[p.kind] || "Piece", p.pen, p.builds ? `built on ${p.builds} time${p.builds === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
     return el("li", null, el("a", { href: `read#${p.id}`, textContent: p.title || "Untitled" }), el("span", { className: "small", textContent: meta }));
   }
-  const invite = () => el("a", { className: "pcard ghost", href: "./" },
-    el("h3", { textContent: "Every piece here began as a conversation." }),
-    el("p", { textContent: "Say what you think, get asked why, and publish what you find." }),
-    el("span", { className: "go", textContent: "Start one →" }));
+  const invite = () => el("p", { className: "invite" }, "Every piece here began as a conversation. ", el("a", { href: "./", textContent: "Start one →" }));
   const fail = (t) => { document.querySelectorAll(".piece-head, .rule-orn").forEach((e) => { e.hidden = true; }); box.replaceChildren(el("div", { className: "empty" }, el("b", { textContent: t }), el("a", { href: "read", className: "small", textContent: "Go to Discover" }))); };
   window.addEventListener("hashchange", () => location.reload());
   const id = location.hash.slice(1);
@@ -32,7 +29,8 @@
     const draw = async (k) => {
       const shown = k ? rows.filter((p) => (P.KINDS[p.kind] || "Piece") === k) : rows;
       await P.draw($("disc"), shown, { max: 30, lead: !k });
-      if (shown.length < 3) $("disc").append(invite());
+      $("disc").dataset.n = Math.min(shown.length, 3);
+      $("disc-invite").replaceChildren(...(shown.length < 6 ? [invite()] : []));
     };
     if (kinds.length > 1) {                          // a filter only when there's more than one kind to choose
       $("chips").hidden = false;
@@ -148,5 +146,5 @@
   }
 
   const others = ((await P.index()) || []).filter((p) => p.id !== id);   // somewhere to go next
-  if (others.length) { $("more-box").hidden = false; await P.draw($("more"), others, { max: 3, lead: false }); }
+  if (others.length) { $("more-box").hidden = false; await P.draw($("more"), others, { max: 2, lead: false }); $("more").dataset.n = Math.min(others.length, 2); }
 })();

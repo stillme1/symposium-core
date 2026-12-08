@@ -10,10 +10,10 @@
 <title>Sign in · Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-Y02YjA/OcDdq9RgQ/bdJG+lJPvQLFX/ynYqYI/eOQH4vCO9dQizdXB7hz7aENst3" rel="stylesheet">
+<link href="style.css" integrity="sha384-rsHSz1UqpFm93T58otK/9UeZJwS7zGgtRgVbibvo4tcXEBLJmoq0ermz0W6rURck" rel="stylesheet">
 </head>
 <body class="idle">
-<header><h1><a href="./">Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="./#pricing">Pricing</a></nav></header>
+<header><h1><a href="./"><span class="logo" aria-hidden="true"></span>Ayigora</a></h1><nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="./#pricing">Pricing</a></nav></header>
 <main class="signin-wrap">
   <div>
   <section id="ask" class="hero narrow">
@@ -28,6 +28,8 @@
         <button id="send-link" class="big">Send my sign-in link</button>
       </div>
       <p id="error" class="error"></p>
+      <p id="from-note" class="small from-note" hidden>After you sign in, you'll go straight to arguing with the piece you chose.</p>
+      <p class="small">We take only your email from Google (not your name, photo or birthday).</p>
       <p class="small">By signing in you agree to the <a href="./#terms">terms</a> and <a href="./#privacy">privacy</a>. You must be 18 or older.</p>
     </div>
   </section>
@@ -36,10 +38,11 @@
     <p class="lede">We sent a link to <b id="sent-to"></b>. It works once, for 15 minutes. Open it on this device.</p>
     <button id="again" class="ghost wide">Use another email</button>
   </section>
+  <p id="no-google" class="small no-google">No Google account? Sign-in by email is coming: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> to hear when it opens.</p>
   <p class="signin-quote">"I don't know the answer. I think you might."<span>○ Midwife</span></p>
   </div>
 </main>
 <script src="config.js" integrity="sha384-SQGpDM1VturIQQe+0pifRRzpyCOohWHWYEbis+ImsQ3REKuXOXc7qymI4AUjrJwl"></script>
-<script src="signin.js" integrity="sha384-jRzQV0Pb7bRiXAnee2tDrYeQVHxopeKKuZXyskgwUAqQwBFxE1ZEF7ylufbVUFi8"></script>
+<script src="signin.js" integrity="sha384-tEA3lRf9lJjU50g6XNkcpcSdxAvuKQHXkj1nNtV7npXdPms1XYGsS2bKgmgmjoWx"></script>
 </body>
 </html>
