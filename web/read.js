@@ -67,18 +67,6 @@
   $("piece-from").hidden = false; $("piece-end").hidden = false;
   $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}`;
 
-  if (rec.audio && C.pieces) {                        // an essay read aloud, kept beside its text
-    const a = new Audio(); a.preload = "none"; a.src = `${C.pieces}${id}.mp3`;
-    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-    const ico = (playing) => $("listen-ico").setAttribute("d", playing ? "M3 1.5h3v11H3zM8 1.5h3v11H8z" : "M3 1.5v11l9.5-5.5z");
-    $("listen").hidden = false;
-    $("listen-go").onclick = () => { if (a.paused) a.play(); else a.pause(); };
-    a.onplay = () => { ico(true); $("listen-go").setAttribute("aria-label", "Pause"); };
-    a.onpause = () => { ico(false); $("listen-go").setAttribute("aria-label", "Listen"); };
-    a.ontimeupdate = () => { if (a.duration) { $("listen-bar").style.width = `${(a.currentTime / a.duration) * 100}%`; $("listen-t").textContent = `${fmt(a.currentTime)} / ${fmt(a.duration)}`; } };
-    a.onended = () => { ico(false); };
-    $("listen-track").onclick = (e) => { if (a.duration) a.currentTime = (e.offsetX / e.currentTarget.clientWidth) * a.duration; };
-  }
   const bar = $("progress"); bar.hidden = false;      // how far through the piece
   const onScroll = () => { const r = box.getBoundingClientRect(); const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight))); bar.style.width = `${p * 100}%`; };
   addEventListener("scroll", onScroll, { passive: true }); onScroll();

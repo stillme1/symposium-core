@@ -524,11 +524,6 @@ body.reading main { width: min(var(--wide), 100% - 40px); padding: 0 0 24px; }
 .byline { margin: 20px 0 0; font: 14px/21px var(--sans); color: var(--muted); }
 .byline b { font-weight: 500; color: var(--body); }
 .piece-parent { margin: 10px 0 0; font: 14px/20px var(--sans); color: var(--muted); } .piece-parent a { color: var(--c); }
-.listen { display: inline-flex; align-items: center; gap: 12px; margin: 26px auto 0; padding: 6px 16px 6px 6px; border: 1px solid var(--line2); border-radius: 999px; background: var(--s1); }
-.listen button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
-.listen .track { width: 140px; height: 3px; border-radius: 2px; background: var(--s2); overflow: hidden; cursor: pointer; }
-.listen .bar { height: 100%; width: 0; background: var(--c); }
-.listen .t { font: 500 13px/1 var(--sans); color: var(--body); font-variant-numeric: tabular-nums; min-width: 6.5em; text-align: left; }
 .rule-orn { margin: 40px auto 36px; width: 56px; height: 1px; background: var(--line2); }
 .piece { font: 20px/33px var(--serif); color: var(--ink); }
 .piece h1 { text-transform: none; font: 400 30px/36px var(--serif); letter-spacing: -.01em; margin: 28px 0 22px; color: var(--ink); }
@@ -612,8 +607,7 @@ dialog .piece.essay > p:first-of-type::first-letter { float: none; font: inherit
   .cta button.big { width: 100%; }
   .cta { justify-content: center; } .hero .cta-note { text-align: center; }
   .piece { font-size: 19px; line-height: 31px; }
-  .listen .track { width: 90px; }
-  section.sheet { padding-inline: 20px; } section.sheet .shead { margin: 0 -20px; padding-inline: 20px; }
+    section.sheet { padding-inline: 20px; } section.sheet .shead { margin: 0 -20px; padding-inline: 20px; }
 }
 
 /* ---------- second pass (after review): the mark, journeys, quieter app chrome ---------- */
