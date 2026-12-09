@@ -11,9 +11,10 @@ window.drawPiece = function (box, text, kind, name) {
   };
   const dialogue = kind === "dialogue" || kind === "argued";
   box.classList.toggle("dialogue", dialogue);   // laid out as a conversation: the character on the left, you on the right
+  const head = String(text).match(/^# (.+)$/m);   // a dialogue's generated title, else who it was with
   if (dialogue) {
     const h = document.createElement("h1");
-    h.textContent = `A conversation with ${name}`;
+    h.textContent = head ? head[1].trim() : `A conversation with ${name}`;
     box.append(h);
   }
   for (const block of String(text).split(/\n\s*\n/)) {
@@ -21,7 +22,8 @@ window.drawPiece = function (box, text, kind, name) {
     if (!b) continue;
     let el;
     if (/^(\*|---|\* \* \*)$/.test(b)) el = document.createElement("hr");
-    else if (/^# /.test(b) && !dialogue) { el = document.createElement("h1"); el.textContent = b.slice(2).trim(); }
+    else if (/^# /.test(b) && dialogue) continue;
+    else if (/^# /.test(b)) { el = document.createElement("h1"); el.textContent = b.slice(2).trim(); }
     else if (/^## /.test(b)) { el = document.createElement("h2"); el.textContent = b.slice(3).trim(); }
     else if (dialogue && /^(Me|AI): /.test(b)) {
       el = document.createElement("p"); el.className = b.startsWith("Me") ? "turn me" : "turn ai";

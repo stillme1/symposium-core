@@ -849,7 +849,7 @@ async function resumeOn(ch, blob) {
 }
 // Sends a message; if the server restarted, verifies the new enclave, continues the dialogue there, and sends again.
 async function talk(obj, onDelta, onRecord) {
-  if (histOn() && HIST_OPS.includes(obj.type)) obj = await withIndex(obj, me.userId);
+  if (histOn() && (HIST_OPS.includes(obj.type) || (obj.type === "piece" && /^(dialogue|argued)$/.test(obj.kind)))) obj = await withIndex(obj, me.userId);
   const res = await talkOnce(obj, onDelta, onRecord);
   await histKeep(res);
   if (res.history_error) status(`Your chat history wasn't updated: ${res.history_error}`);

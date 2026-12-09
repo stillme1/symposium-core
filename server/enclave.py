@@ -448,6 +448,11 @@ def _piece(st, s, t, m, side):
         if not log:
             return {"error": "nothing to share yet"}
         text = "\n\n".join(("Me: " if w == "me" else "AI: ") + re.sub(r"\n\s*\n+", "\n", t.strip()) for w, t in log)
+        from engine import session as session_mod
+        title = _title(session_mod.run_title(s.pack, list(s.convo)))
+        if title:                                 # the piece's title, and the chat's from now on (unless they named it)
+            text = f"# {title}\n\n{text}"
+            st["title"], st["shared_title"] = title, True
         st.setdefault("pieces", {})[m["kind"]] = {"kind": m["kind"], "spine": "", "text": text, "final": True}
         return {"piece": text, "kind": m["kind"], "final": True}
     if t == "piece":
@@ -669,7 +674,7 @@ def handle_inner(st, m, user_id, stored, side):
         if s.user and not _save_notebook(st, s, stored, side, out):
             out["retry"] = True             # the dialogue stays open: "end" can be sent again
             return out
-        if out["page"]:
+        if out["page"] and not st.get("shared_title"):   # a shared dialogue's title stays
             st["title"] = _title(out["page"])     # the chat's title from now on: the first line of where it ended
         st["session"], st["training"], st["ended"] = None, out["placeholder"], s   # ended: kept for Share only
         return out
@@ -814,7 +819,8 @@ def msg(req):
             side["exchange"] = 1
         if st.pop("wrote_piece", None) and "error" not in final:
             side["piece_written"] = 1
-        if inner.get("type") in HISTORY_OPS and "error" not in final and not final.get("retry"):
+        titled = inner.get("type") == "piece" and inner.get("kind") in ("dialogue", "argued")   # it renames the chat
+        if (inner.get("type") in HISTORY_OPS or titled) and "error" not in final and not final.get("retry"):
             _put_history(st, inner, final, side)
         st["seen"], st["hist_index"], st["hist_chat"], st["hist_chats"] = time.time(), None, None, None
         side = {k: v for k, v in side.items() if v is not None}
