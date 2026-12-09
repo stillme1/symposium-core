@@ -126,6 +126,7 @@ function packFingerprints(userData) {
 // history) opens with a passkey (crypto.js: its PRF makes the key in the browser), or a passphrase where the browser
 // can't; the account never sees the key. The older name + passphrase form stays, for notebooks made before.
 const ACC = C.accounts === true;
+let GUEST = false;                        // not signed in: a few exchanges, then "sign in to keep going"
 if (!ACC) { $("choose").textContent = "Choose who questions you"; show("have-acct", false); }   // the page's own text is for accounts (no flicker)
 const SESSION = "ayigora-session", UNSAVED = "ayigora-unsaved";
 let account = null, unsaved = false;          // unsaved: a notebook dialogue has turns its notebook doesn't have yet
@@ -134,7 +135,7 @@ const local = (k, v) => {                     // localStorage, quietly absent wh
   catch (e) { /* storage off */ }
   return null;
 };
-function device() {                           // a random id for this browser: one free week per device, roughly
+function device() {                           // a random id for this browser (a guest's few exchanges; sign-in)
   let d = local("ayigora-device");
   if (!d) { d = Attest.hex(MCrypto.rand(16)); local("ayigora-device", d); }
   return d;
@@ -164,32 +165,42 @@ async function signIn() {                     // true if signed in (a link just 
 function signedOut() { devKey.drop(); local(SESSION, null); MCrypto.session = null; account = null; document.body.classList.remove("signed", "app"); document.documentElement.classList.remove("returning"); }
 function accountLine() {
   if (!account) return;
-  const a = account;                      // no exchange counter (owner): 350 is a fair-use backstop, never a meter
-  const trial = a.subscribed ? "" : `Free week: ${a.trial_days_left} day${a.trial_days_left === 1 ? "" : "s"} left`;
-  $("acct-line").textContent = trial; show("acct-line", !a.subscribed);
-  $("set-acct").textContent = a.email + (trial ? ` · ${trial}` : "");
+  const a = account;                      // no exchange counter (owner): fair use is never a meter; reflections are counted
+  const plan = { free: "Free plan", pro: "Pro", max: "Max" }[a.plan] || "";
+  const left = plan ? `${a.pieces_left} reflection${a.pieces_left === 1 ? "" : "s"} left this month` : "";
+  $("acct-line").textContent = a.plan === "free" ? "Free plan" : ""; show("acct-line", a.plan === "free");
+  $("set-acct").textContent = [a.email, plan, left].filter(Boolean).join(" · ");
   if (a.subscribed && C.portal) { $("portal").href = C.portal; show("portal"); }   // Dodo's portal: sign in by email
 }
 // After the proof: without accounts, straight to choosing; with them, the landing until signed in, then the app.
 async function landing() {
   if (!ACC) { show("setup"); return; }
-  if (!(await signIn())) { $("choose").textContent = "Start your free week"; document.documentElement.classList.remove("returning"); return; }
+  if (!(await signIn())) {                // a guest: a few exchanges before signing in (relay/accounts.py GUEST)
+    GUEST = true; MCrypto.guest = device(); document.body.classList.add("guest");
+    $("choose").textContent = "Start talking"; document.documentElement.classList.remove("returning"); return;
+  }
   document.body.classList.add("signed"); accountLine();
   await enterApp();
-  if (account && account.state === "paywall") paywalled();
+  if (account && (account.state === "paywall" || account.capped)) paywalled();
 }
-// Accounts never expire (owner): after the free week, chats and notebooks stay readable, downloadable and deletable;
-// only new exchanges wait for a subscription.
+// At the month's fair use, chats and notebooks stay readable, downloadable and deletable; new exchanges wait for
+// the 1st, or a bigger plan.
 let lapsed = false;
 function paywalled() { lapsed = true; payBox(); show("paywall"); scrollTo({ top: 0, behavior: "smooth" }); }
 function payBox() {                       // the checkout carries the account id back to us in its webhook
-  const url = C.checkout;
-  show("pay-soon", !url); show("pay-box", !!url);
-  if (url && account) $("pay").href = `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`;
+  const link = (url) => `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`;
+  const pro = account && account.plan === "free" && C.checkout, max = account && account.plan !== "max" && C.checkoutMax;
+  show("pay-soon", !pro && !max); show("pay-box", !!(pro || max)); show("pay", !!pro); show("pay-max", !!max);
+  if (pro) $("pay").href = link(C.checkout);
+  if (max) $("pay-max").href = link(C.checkoutMax);
+}
+function guestDone() {
+  notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on.");
+  show("guest-done"); $("guest-done").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
-  if (account.state === "ok") { lapsed = false; show("paywall", false); } else $("pay-check").textContent = "Not yet: give it a minute";
+  if (account.plan !== "free" && !account.capped) { lapsed = false; show("paywall", false); accountLine(); } else $("pay-check").textContent = "Not yet: give it a minute";
 };
 // A notebook dialogue's sealed copy is also kept in this browser while it has unsaved turns, so a closed tab can be
 // saved on the next visit (it opens only with the notebook's key, from the name and passphrase).
@@ -208,8 +219,8 @@ async function saveChat() {
   } catch (e) { notice(e.code === "cap" ? CAP_NOTE : `Not saved: ${e.message}`); if (e.code === "paywall") paywalled(); }
   $("save-chat").disabled = false;
 }
-const PAY_NOTE = "Your free week is over. Subscribe to keep talking; your chats and notebook stay yours to read, download or delete.";
-const CAP_NOTE = "You've used this week's exchanges. They come back as the week rolls on (an exchange counts for 7 days).";
+const PAY_NOTE = "Subscribe to keep talking; your chats and notebook stay yours to read, download or delete.";
+const CAP_NOTE = "You've used this month's fair use. It comes back on the 1st, or a bigger plan continues now.";
 function saveLeftover() {                  // a chat that closed before its notebook had it: saved now, without asking
   let u = null; try { u = JSON.parse(local(UNSAVED) || "null"); } catch (e) { /* not ours */ }
   if (ACC && u && me && !me.create && u.userId === me.userId && u.character === char.id) saveUnsaved();
@@ -1002,9 +1013,13 @@ async function send(text, how) {
     if (t && res.reply) li.title = `First words ${(t.first_words / 1000).toFixed(1)}s · done ${(t.done / 1000).toFixed(1)}s`;   // the reply's info, on hover
   } catch (e) {
     if (audio) audio.fail(e);
+    if (e.code === "signin") {             // a guest's free conversation is used
+      li.remove(); mine.remove(); $("input").value = text; out.error = e.message; $("send").disabled = false; guestDone();
+      return out;
+    }
     if (e.code === "cap" || e.code === "paywall") {
       li.remove(); mine.remove(); notice(`${e.code === "cap" ? CAP_NOTE : PAY_NOTE} ${APP ? "What you said is kept: the chat saves itself when you leave it." : "You can still End to save this dialogue."}`); $("input").value = text; out.error = e.message; $("send").disabled = false;
-      if (e.code === "paywall") paywalled();
+      paywalled();
       return out;
     }
     settle(li, `${shown ? shown + "\n\n" : ""}(Interrupted: ${e.message}.${$("input").disabled ? "" : " Try again."})`, "socrates thinking");
@@ -1492,7 +1507,7 @@ function openDrawer() { document.body.classList.add("drawer"); show("scrim"); }
 const OUT_NOTES = {
   argued: () => `Your conversation with ${NAME}. Your turns tidied, typos fixed, nothing added; ${NAME}'s stay word for word. Names and details stay too: check it before you publish.`,
   story: () => "A short story from your thinking and where you landed, in a writer's words. Details removed. Takes a minute or two.",
-  essay: () => "An essay making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
+  essay: () => "A reflection making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
 };
 const STAGES = { drafting: "Finding the spine, drafting…", reviewing: "Questioning the draft…", rebuilding: "Rebuilding it…" };
 let outPieces = {};
@@ -1689,7 +1704,7 @@ function openPage() {
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
 $("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
-$("choose").onclick = () => { if (ACC && !MCrypto.session) { location.href = "signin"; return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+$("choose").onclick = () => { if (GUEST) { show("setup"); $("setup").scrollIntoView({ behavior: "smooth" }); return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
 document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();
@@ -1794,7 +1809,7 @@ $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
 $("again").onclick = () => { if (APP) { newChat(); return; } channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
 // Leaving mid-dialogue asks first; with accounts, a notebook dialogue asks only while it has unsaved turns.
-window.addEventListener("beforeunload", (e) => { if (!ACC && !$("chat").hidden && $("log").children.length > 1) e.preventDefault(); });
+window.addEventListener("beforeunload", (e) => { if ((!ACC || GUEST) && !$("chat").hidden && $("log").children.length > 1) e.preventDefault(); });
 $("save-chat").onclick = saveChat;
 $("unsaved-save").onclick = saveUnsaved;
 $("unsaved-drop").onclick = () => { local(UNSAVED, null); show("unsaved", false); };
@@ -1812,12 +1827,13 @@ verify();
   await Pieces.draw($("featured"), rows, { max: 3 });
   $("featured").dataset.n = Math.min(rows.length, 3);
 })();
+document.querySelectorAll(".start-talk").forEach((b) => { b.onclick = () => { closeSheets(); $("choose").click(); }; });
 // Signed out, after "Argue with this" on a piece: the landing says which piece the first chat will open from.
 fromReady.then(() => {
   if (!fromPiece || !ACC || MCrypto.session) return;
   const s = $("from-strip"); s.hidden = false;
   s.append("You're about to argue with ", Object.assign(document.createElement("a"), { href: `read#${fromPiece.id}`, textContent: `“${fromPiece.title}”` }),
-    ". Start your free week and your first chat opens from it.");
+    ". Sign in and your first chat opens from it.");
 });
 // A sheet (the proof, the arrangement, settings) is a panel over the page: Escape, or a click beside it, closes it.
 const closeSheets = () => {

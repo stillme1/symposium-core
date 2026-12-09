@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-AfTEWs2qKSnWEGb99ON+QB9LhCUlYzyQYLYrTIw2KOTvQ9APE8I/oVAB2HoTKPDB" rel="stylesheet">
+<link href="style.css" integrity="sha384-Uxo8LynTHCWDr1TyTh7IHWj0qXVpqj6u9A0qa8YTFroMZS4x3VHsiYJOyQn7S5FQ" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" aria-live="polite">
@@ -87,10 +87,12 @@
 
 <section id="pricing" class="sheet legal" hidden>
   <div class="shead"><h3>Pricing</h3><button data-close="pricing" class="link">Close</button></div>
-  <p class="price"><b>$7.99</b><span>a month</span></p>
-  <span class="pill">No card to start</span>
-  <div class="facts"><div class="fact"><b>All</b><span>characters</span></div><div class="fact"><b>Voice</b><span>or typing</span></div><div class="fact"><b>7 days</b><span>free</span></div></div>
-  <p class="small">Leave whenever you like. Fair use applies (see the terms).</p>
+  <div class="plans">
+    <div class="plan"><b>Free</b><p class="pp">$0</p><p>Fair use</p><p>2 reflections a month</p></div>
+    <div class="plan"><b>Pro</b><p class="pp">$7.99<span> a month</span></p><p>8&times; Free</p><p>15 reflections a month</p></div>
+    <div class="plan"><b>Max</b><p class="pp">$15.99<span> a month</span></p><p>2&times; Pro</p><p>30 reflections a month, and the ones you publish to Discover don't count</p></div>
+  </div>
+  <p class="small">A reflection is a short piece written from your conversation, to keep or publish. You can try a conversation before signing in. All characters, voice or typing, on every plan. Leave whenever you like; fair use is in the terms.</p>
   <div class="sec"><h3>The small print, in plain words</h3>
   <div class="group">
   <details id="privacy" class="lr"><summary><b>What we keep</b><span>Your email, and whether you've paid. Not your conversations.</span><i>›</i></summary><div class="body"><h2>Privacy</h2>
@@ -101,11 +103,12 @@
 <h3>What we do keep</h3>
 <ul>
 <li><strong>Your email address,</strong> to sign you in and to write to you about your account.</li>
-<li><strong>Your subscription status and trial dates,</strong> from our payment partner.</li>
-<li><strong>How many exchanges you used this week,</strong> a count only, to apply the weekly limit.</li>
+<li><strong>Your plan,</strong> and whether you&apos;ve paid, from our payment partner.</li>
+<li><strong>How much you used this month,</strong> counts only (messages and reflections), to apply your plan&apos;s limits.</li>
+<li><strong>Before you sign in:</strong> a random id your browser makes and your IP address, with a count of messages, only to limit the free conversation.</li>
 <li><strong>A sealed history of your chats,</strong> if you keep a notebook and leave history "kept by us": each chat sealed on its own and updated as you talk, locked with your passphrase, so we can't open it. You see your chats in the list beside the conversation. Replaced copies are erased within 7 days, and deleting your notebook erases them. For a plain-text copy, write to <a href="mailto:support@ayigora.com">support@ayigora.com</a>.</li>
 <li><strong>Your notebook's key, locked,</strong> by your passphrase (and by any passkey you added before), with the date each was added. We can't unlock it.</li>
-<li><strong>What you publish from Share,</strong> only when you press Publish, exactly what you saw: the conversation, with your turns tidied (typos fixed, nothing added; names and details included), or a story or essay with personal details removed, on a page anyone with the link can read. It's not sealed: anyone with the link, us included, can read it. The browser you published from can take it down.</li>
+<li><strong>What you publish from Share,</strong> only when you press Publish, exactly what you saw: the conversation, with your turns tidied (typos fixed, nothing added; names and details included), or a reflection with personal details removed, on a page anyone with the link can read. It's not sealed: anyone with the link, us included, can read it. The browser you published from can take it down.</li>
 <li><strong>Connection data:</strong> your IP address, when you connect, and roughly how large your messages are (they're padded to fixed sizes). Used to run the service and stop abuse.</li>
 </ul>
 <p>We don't sell your data, show ads or use trackers.</p>
@@ -121,7 +124,7 @@
 </ul>
 <p>Each has its own privacy policy. Some are outside your country, including in the United States and Australia.</p>
 <h3>How long we keep it</h3>
-<p>Account data stays while your account exists. Delete your account and we delete your email, usage counts and trial record within 30 days, except what the law requires us to keep (such as billing records, held by the payment partner). Connection logs are kept for up to 30 days. Something you published stays until you take it down, or ask us to.</p>
+<p>Account data stays while your account exists. Delete your account and we delete your email, usage counts within 30 days, except what the law requires us to keep (such as billing records, held by the payment partner). Connection logs are kept for up to 30 days. Something you published stays until you take it down, or ask us to.</p>
 <h3>Your rights</h3>
 <p>You can ask to see, correct or delete your data, or object to how we use it, by writing to <a href="mailto:support@ayigora.com">support@ayigora.com</a>. You may also complain to your local data protection authority.</p>
 <h3>Changes</h3>
@@ -135,11 +138,11 @@
 <h3>Who can use it</h3>
 <p>You must be at least 18 years old.</p>
 <h3>Your account</h3>
-<p>You sign in with your email address, by an emailed link or with Google. Keep access to it secure. One free trial per person.</p>
-<h3>Subscription</h3>
-<p>After a 7-day free trial, Ayigora costs $7.99 a month (plus tax where it applies), billed by our payment partner, which is the merchant of record for your purchase. You can cancel anytime; access continues to the end of the paid period. Refunds: see <a href="#pricing">Pricing</a>. We may change the price with at least 30 days' notice by email; the change applies from your next billing period.</p>
+<p>You sign in with your email address, by an emailed link or with Google. Keep access to it secure. One free account per person.</p>
+<h3>Plans</h3>
+<p>Ayigora is free to use within the Free plan's fair use. Pro costs $7.99 a month and Max $15.99 a month (plus tax where it applies), billed by our payment partner, which is the merchant of record for your purchase. You can cancel anytime; access continues to the end of the paid period. Refunds: see <a href="#pricing">Pricing</a>. We may change the price with at least 30 days' notice by email; the change applies from your next billing period.</p>
 <h3>Fair use</h3>
-<p>Use is up to 350 exchanges per rolling 7 days, on the trial and on a subscription. An exchange is one message and its reply; saving a chat to your notebook counts as one. Don't misuse the service: no spam, automated or scripted use, attempts to extract the characters' hidden instructions, attacks on the service, or use that breaks the law. We may warn, limit or close accounts that do; if we close a paid account for a reason other than misuse, we refund the unused part.</p>
+<p>Each plan includes a monthly amount of use: Pro is 8 times Free, and Max is 2 times Pro. It renews on the 1st of each month (UTC). When it's used up, you can still read, save, download and delete; new messages wait for the 1st, or a bigger plan. Reflections (short pieces written from a conversation) are counted each month: Free 2, Pro 15, Max 30. On Max, a reflection you publish to Discover doesn't count, unless you take it off Discover or delete it within 30 days. A reflection needs a conversation of some length first. Before you sign in, you can try a short conversation for free. Don't misuse the service: no spam, automated or scripted use, attempts to extract the characters' hidden instructions, attacks on the service, or use that breaks the law. We may warn, limit or close accounts that do; if we close a paid account for a reason other than misuse, we refund the unused part.</p>
 <h3>Your words</h3>
 <p>What you write is yours. We can't read your conversations (see <a href="#privacy">Privacy</a>), and we use them for nothing. If you choose to send us something, such as lessons from a dialogue, you see the exact text first, and you let us use it to improve the service.</p>
 <h3>No warranty</h3>
@@ -156,7 +159,7 @@
   </div></details>
   </div>
   <p class="isnot"><b>This is not</b> therapy, advice, or help in a crisis.</p></div>
-  <div class="sheet-cta"><a class="btn big" href="signin">Start your free week</a><p class="small">7 days free, no card.</p></div>
+  <div class="sheet-cta"><button class="big start-talk">Start talking</button><p class="small">Free to start, no sign-in, no card.</p></div>
 </section>
 
 <section id="settings" class="sheet" hidden>
@@ -199,8 +202,8 @@
       <p class="kicker">After Plato's Socrates</p>
       <h2 class="display">Say what you think.<br><em>Someone will ask you&nbsp;why.</em></h2>
       <p class="lede">Philosopher characters who question your reasoning. No flattery, no answers handed over.</p>
-      <div class="cta"><button id="choose" class="big">Start your free week</button><a id="hero-read" class="btn-quiet" href="read">Read what people found <span aria-hidden="true">→</span></a></div>
-      <p class="cta-note small"><a href="#pricing">7 days free, no card. Then $7.99 a month.</a><span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
+      <div class="cta"><button id="choose" class="big">Start talking</button><a id="hero-read" class="btn-quiet" href="read">Read what people found <span aria-hidden="true">→</span></a></div>
+      <p class="cta-note small"><a href="#pricing">Free to start, no sign-in. Plans from $7.99 a month.</a><span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
     </div>
     <figure class="sample">
       <ol class="turns" aria-label="An example">
@@ -216,7 +219,7 @@
     <ol class="steps">
       <li><span class="n">I</span><b>Say what you believe.</b><span>A choice, a worry, an opinion you've held for years.</span></li>
       <li><span class="n">II</span><b>Get asked why.</b><span>It asks, and tests what you say against your own life.</span></li>
-      <li><span class="n">III</span><b>Keep what you find.</b><span>Write it up as an essay to publish, or keep it to yourself.</span></li>
+      <li><span class="n">III</span><b>Keep what you find.</b><span>Write it up as a reflection to publish, or keep it to yourself.</span></li>
     </ol>
   </section>
 
@@ -240,18 +243,23 @@
   </section>
 
   <section class="band closing">
-    <p class="price-line"><b>$7.99</b> a month</p>
-    <p class="band-sub">The first 7 days are free, no card. Leave whenever you like.</p>
-    <a class="btn big" href="signin">Start your free week</a>
+    <p class="price-line">Free to start</p>
+    <p class="band-sub">No sign-in, no card. Pro from $7.99 a month, when you want more.</p>
+    <button class="big start-talk">Start talking</button>
     <p class="small"><a href="#pricing">The small print, in plain words</a></p>
   </section>
   </div>
 
   <section id="paywall" class="card" hidden>
-    <h2>Your free week is over</h2>
-    <p class="small">Your chats and notebooks stay: read, download or delete them any time. Subscribing lets you keep talking.</p>
-    <p id="pay-soon">$7.99 a month continues it. Subscribing opens soon: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
-    <p id="pay-box" hidden><a id="pay" class="big btn" href="#">Subscribe, $7.99 a month</a><br><span class="small">Paid through Dodo Payments. Cancel any time. Back here after paying? <button id="pay-check" class="link">I've paid</button></span></p>
+    <h2>This month's fair use is used</h2>
+    <p class="small">Your chats and notebooks stay: read, download or delete them any time. It renews on the 1st; a bigger plan continues now.</p>
+    <p id="pay-soon">Pro is $7.99 a month (8&times; Free), Max $15.99 (2&times; Pro). Write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
+    <p id="pay-box" hidden><a id="pay" class="big btn" href="#">Pro, $7.99 a month</a> <a id="pay-max" class="big btn" href="#">Max, $15.99 a month</a><br><span class="small">Paid through Dodo Payments. Cancel any time. Back here after paying? <button id="pay-check" class="link">I've paid</button></span></p>
+  </section>
+  <section id="guest-done" class="card" hidden>
+    <h2>Sign in to keep going</h2>
+    <p class="small">It's free. From then on your chats are kept, and you can keep a notebook. This conversation, started before signing in, isn't kept.</p>
+    <p><a class="big btn" href="signin">Sign in</a></p>
   </section>
 
   <section id="setup" hidden>
@@ -262,7 +270,7 @@
       <div class="rule"><b>Skip any question.</b><span>You don't have to answer.</span></div>
       <div class="rule"><b>Don't lie.</b><span>It only works on what you actually think.</span></div>
     </div></div>
-    <div class="sec"><h3>A notebook, so <span class="cname">Midwife</span> remembers you</h3>
+    <div class="sec" id="nb-sec"><h3>A notebook, so <span class="cname">Midwife</span> remembers you</h3>
     <div id="exp-form" class="card form">
       <label>Your name <input id="exp-name" autocomplete="username" maxlength="80"></label>
       <label>Passphrase <input id="exp-pass" type="password" autocomplete="current-password" minlength="12"></label>
@@ -372,7 +380,7 @@
 </div>
 <dialog id="out" class="panel glass">
   <div class="out-head"><h2>Share</h2><button id="out-cancel" class="x" aria-label="Close">✕</button></div>
-  <div class="seg" role="radiogroup" aria-label="What to share"><label><input type="radio" name="out-kind" value="argued" checked>Dialogue</label><label><input type="radio" name="out-kind" value="essay">Essay</label></div>
+  <div class="seg" role="radiogroup" aria-label="What to share"><label><input type="radio" name="out-kind" value="argued" checked>Dialogue</label><label><input type="radio" name="out-kind" value="essay">Reflection</label></div>
   <p id="out-note" class="small"></p>
   <div id="out-piece" class="piece" hidden></div>
   <div id="out-more" hidden>
@@ -408,11 +416,11 @@
 </dialog>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-GXlMfLYuYMbMTNhRUjJbnZzTEbL5OPg/Xye/Yyds3v4HL06X8dG4x3Nn3k3BCjmg"></script>
+<script src="config.js" integrity="sha384-HtcKdNOInMJzEK3eA11HvLJx6AMN9X7a5jrLH73vCMUgnsgcaFMRtjswJ7x7TaIL"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-u8HltL2ow3Kd4NGEButBgS9kI1dwvt/+i1AfTfGwzBT0YF1YtvkhI5qn1Ho55gqO"></script>
-<script src="piece.js" integrity="sha384-NNmfm9STBGC5yZJqq+20dW8lfaAOiSL/vQUjB5U18PKQjC2t+K0AlaGfsct3cyj7"></script>
+<script src="crypto.js" integrity="sha384-E49dveGk7h+ONBIHgYr/e/mOxos9ATtdGVsQ/K2xVioykGFrRvD/kJmRMlYAPSZ8"></script>
+<script src="piece.js" integrity="sha384-DfoDLZ+3VMOzEdtB5Lf/auDGFeHgxaqkPnBs/lrwPOBd96QJ8lQKcqbI3Bcnsymp"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-uZH2Spmumvc+SWYVXFEz0NzkkpFbaSHVDASgScA07N7LGmyBU0w6MKEMsKxT/nJU"></script>
+<script src="app.js" integrity="sha384-pvHo5kv0Lq+sqzYRKJbIhEyhv02NIrVBzfaXkw+e1Vsk7Nb3aDF2XbEMjDNfs64B"></script>
 </body>
 </html>

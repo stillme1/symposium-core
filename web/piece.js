@@ -35,7 +35,7 @@ window.drawPiece = function (box, text, kind, name) {
 // The pieces listed in Discover, as cards: shared by Discover (read.html) and the landing's "From Discover".
 window.Pieces = (() => {
   const C = window.MIDWIFE_CONFIG;
-  const KINDS = { dialogue: "Dialogue", argued: "Dialogue", story: "Short story", essay: "Essay" };
+  const KINDS = { dialogue: "Dialogue", argued: "Dialogue", story: "Short story", essay: "Reflection" };
   const url = (id) => (C.pieces ? `${C.pieces}${id}.json` : `${C.apiBase}/api/piece/${id}`);
   const indexUrl = C.pieces ? `${C.pieces}index.json` : `${C.apiBase}/api/pieces`;
   const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; };

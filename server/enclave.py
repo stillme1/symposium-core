@@ -217,13 +217,20 @@ def _new_user(cid):
 
 
 UNKNOWN = {"error": "no such character", "code": "unknown_character"}
-CAPPED = {"error": "this week's exchanges are used up", "code": "cap"}   # the host says so (accounts, its weekly cap)
+CAPPED = {"error": "this month's fair use is used up", "code": "cap"}   # the host says so (accounts: the plan's monthly limit)
+GUEST_CAPPED = {"error": "sign in to keep going", "code": "signin"}     # a guest's few exchanges are used
 # Accounts never expire (owner): when the trial is over and there's no subscription, the host sends "lapsed" and every
 # new exchange (any op that calls a model) is refused; reading, continuing to read, downloading and deleting still work.
 LAPSED = {"error": "your free week is over: subscribe to keep talking", "code": "paywall"}
 LAPSED_OPS = ("say", "explain", "summary", "move_on", "insight", "piece_opinion")
-PIECES_CAPPED = {"error": "you've written this month's 5 stories and essays", "code": "piece_cap"}
+PIECES_CAPPED = {"error": "you've written this month's reflections", "code": "piece_cap"}
+PIECE_SHORT = {"error": "a reflection needs a longer conversation: keep talking a while first", "code": "piece_short"}
+PIECE_MIN = 10                                             # the person's turns before a reflection (owner, 2026-12-09)
 COUNTED = ("say", "save", "piece", "piece_opinion")       # exchanges: marked outside the encryption on the last chunk, for the host to count
+
+
+def _capped(st):
+    return GUEST_CAPPED if st.get("guest_capped") else CAPPED
 
 
 def _latest_notebook(st, stored):
@@ -421,7 +428,7 @@ def _piece(st, s, t, m, side):
         return {"error": "this conversation was closed for misuse", "closed": True}
     if t == "piece" and m.get("kind") in ("dialogue", "argued"):     # the dialogue, as said or argued; details removed
         if st.get("capped"):
-            return CAPPED
+            return _capped(st)
         # As said: the conversation literally, as it happened. Best argument: their turns at their strongest, details
         # kept. Only a story or an essay takes the details out (they're the abstract, shareable forms).
         log = ([["me" if w == "User" else "ai", t] for _, w, t in s.convo] if s.user_messages() else None) \
@@ -436,9 +443,11 @@ def _piece(st, s, t, m, side):
         if not s.can_write(kind):
             return {"error": "this character can't write that"}
         if st.get("capped"):
-            return CAPPED
+            return _capped(st)
         if st.get("pieces_capped"):
             return PIECES_CAPPED
+        if len(s.user_messages()) < PIECE_MIN:
+            return PIECE_SHORT
 
         def steps():
             yield {"stage": "drafting"}
@@ -459,7 +468,7 @@ def _piece(st, s, t, m, side):
         if p["final"] or p.get("published") or not text:
             return {"error": "already final" if p["final"] else "empty"}
         if st.get("capped"):
-            return CAPPED
+            return _capped(st)
         p["text"], p["final"] = s.piece_opinion(p["kind"], p, text), True
         return {"piece": p["text"], "kind": p["kind"], "final": True}
     if not p.get("published"):
@@ -597,7 +606,7 @@ def handle_inner(st, m, user_id, stored, side):
         return {"ok": True}
     if t == "say":
         if st.get("capped"):
-            return CAPPED
+            return _capped(st)
         text = str(m.get("text", "")).strip()[:4000]
         if not text:
             return {"error": "empty"}
@@ -768,7 +777,8 @@ def msg(req):
             return {"k": k, "iv": attestation.b64(iv), "ct": attestation.b64(ct)}
         side, k = {}, 0
         user_id = str(req.get("user_id") or "")
-        st["capped"], st["lapsed"] = req.get("capped") is True, req.get("lapsed") is True
+        st["capped"], st["lapsed"] = req.get("capped") is True or req.get("guest_capped") is True, req.get("lapsed") is True
+        st["guest_capped"] = req.get("guest_capped") is True
         st["pieces_capped"] = req.get("pieces_capped") is True        # the host's monthly limit on stories and essays
         # the host's sealed history, sent only when the page asks: the index ("" for none), a chat it continues, or
         # chats it reads (history_get)

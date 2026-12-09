@@ -39,6 +39,7 @@ async function openChannel(enclaveSpki, apiBase, userId = null) {
         key, pad(enc.encode(JSON.stringify(inner)))));
       const body = { sid, n: m, iv: b64(iv), ct: b64(ct) };
       if (m === 0) body.pub = b64(pub);
+      if (!window.MCrypto.session && window.MCrypto.guest) body.guest = window.MCrypto.guest;   // before sign-in: a few exchanges per browser
       if (userId) Object.assign(body, _host, { user_id: userId });   // lets the host fetch the user's sealed notebook
       // A network failure is named here, so the page never mistakes a bug (any other TypeError) for a restart.
       let r;

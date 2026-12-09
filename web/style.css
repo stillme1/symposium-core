@@ -668,3 +668,13 @@ body:not(.signed):not(.talking):not(.ending) header h1 a, .foot-mark a, .wordmar
 body.signed .wordmark { margin: 6px 0 12px 6px; align-self: flex-start; }
 .boot-seal .b-disc { fill: #12100d; }
 .boot-seal .b-dot { fill: #f4eee1; } .boot-seal .b-comma { fill: #dba743; }
+/* plans (pricing sheet) and guests */
+.plans { display: grid; gap: 10px; margin: 8px 0 14px; }
+.plan { border: 1px solid var(--line2); border-radius: 12px; padding: 12px 14px; }
+.plan b { font-size: 17px; }
+.plan p { margin: 2px 0; font-size: 15px; }
+.plan .pp { font-size: 20px; margin: 4px 0 6px; }
+.plan .pp span { font-size: 14px; color: var(--muted); }
+@media (min-width: 720px) { .plans { grid-template-columns: repeat(3, 1fr); } }
+.guest #nb-sec > h3, .guest #exp-form, .guest #no-memory-box .or { display: none; }
+#pay-max { margin-left: 8px; }

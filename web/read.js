@@ -61,7 +61,7 @@
   $("piece-kind").textContent = `${P.KINDS[rec.kind] || "Piece"} · ${P.minutes(rec.text)} min read`;
   $("piece-by").replaceChildren(...(rec.pen ? ["By ", el("b", { textContent: rec.pen }), " · "] : []),
     dialogue ? `A conversation with ${ch.name}` : `Written from a conversation with ${ch.name}`);
-  const what = { dialogue: "A conversation", argued: "A conversation", story: "A short story", essay: "An essay" }[rec.kind] || "A piece";
+  const what = { dialogue: "A conversation", argued: "A conversation", story: "A short story", essay: "A reflection" }[rec.kind] || "A piece";
   $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora${rec.pen ? ` by ${rec.pen}` : ""}.${rec.kind === "story" || rec.kind === "essay" ? " Names and other personal details were replaced." : ""}`;
   $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over. Argue with this piece, and publish what comes of it as a piece of your own.`;
   $("piece-from").hidden = false; $("piece-end").hidden = false;
