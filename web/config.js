@@ -44,6 +44,7 @@ window.MIDWIFE_CONFIG = {
     { pcr0: "5699d932a601705285033bbae7a87b9d76a1198d1335d037bd5a9e520f255e13614d84518dcd29cc3d7e9d13a3a1902e", commit: "95f2f7baffd44abf852fe7de50c77ac939161829" },
     { pcr0: "b6e56069c6498c7624bc7e72cb5e36eb59b4caf901ad2f2f1b60d6f46e36b59d16de51bb061de9146825078e0014841b", commit: "e57022e3310ca7a73b81c883627408ef472275bc" },
     { pcr0: "c25f3ccafe3e3a45f7be74dea5f61dfe0084f9a3ab555e76e1a0ac732f589f3e43d6f538992ba7868ec3d38f0e4d37fc", commit: "e3c2261c933cff0190a5f3e1189420d1c90044ce" },
+    { pcr0: "4d36cb1ff1cc839da7af56f963754c42e44a153881b17f8ca66e9efb700f0ef4d317ad106fb7704dd8da7682b3481d16", commit: "d4d74058b61458458e1e01fee901630c68a750c3" },
   ],
   // Accounts: sign in by email link (signin.html), a free week, then a subscription; the server needs ACCOUNTS=1
   accounts: true,
