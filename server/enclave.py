@@ -267,6 +267,9 @@ def _hist_id(user_id, part):
     return f"history|{user_id}|{part}"
 
 
+TITLE_AT = (3, 10)                          # the person's turns after which a chat gets a generated title (run_title)
+
+
 def _title(text):
     line = re.sub(r"[*#_`]+", "", (text or "").strip().split("\n")[0]).strip()
     return line if len(line) <= 60 else line[:57].rsplit(" ", 1)[0] + "…"
@@ -347,7 +350,16 @@ def _put_history(st, m, final, side):
     prev = next((c for c in chats if c.get("id") == chat), {})
     log = [["me" if who == "User" else "ai", text] for _, who, text in s.convo]
     named = prev.get("named") is True       # a title the person gave stays
-    entry = {"id": chat, "title": prev["title"] if named else st.get("title") or prev.get("title") or _title(next(t for w, t in log if w == "me")),
+    n = sum(w == "me" for w, _ in log)
+    if not named and n in TITLE_AT and st.get("titled_at") != n:      # a short generated title, once the topic shows
+        st["titled_at"] = n
+        def name_it(s=s, convo=list(s.convo)):
+            from engine import session as session_mod
+            t = _title(session_mod.run_title(s.pack, convo))
+            if t:
+                st["auto_title"] = t
+        threading.Thread(target=name_it, daemon=True).start()
+    entry = {"id": chat, "title": prev["title"] if named else st.get("title") or st.get("auto_title") or prev.get("title") or _title(next(t for w, t in log if w == "me")),
              "date": prev.get("date") or st.get("today"), "started": st.get("started"), "updated": int(time.time()),
              "n": sum(w == "me" for w, _ in log), **({"named": True} if named else {})}
     rec = {"chat": chat,
@@ -526,6 +538,7 @@ def handle_inner(st, m, user_id, stored, side):
         s = engine.Session(char["pack"], user)
         st["today"], st["test"] = m.get("today"), m.get("test") is True
         st["hid"], st["started"] = secrets.token_hex(8), int(time.time())
+        st.pop("auto_title", None); st.pop("titled_at", None)
         if m.get("continue"):                 # a past chat, continued: its sealed record seeds the dialogue
             if not user:
                 return {"error": "only a notebook's chats can be continued"}
