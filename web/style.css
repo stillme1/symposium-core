@@ -611,9 +611,9 @@ dialog .piece.essay > p:first-of-type::first-letter { float: none; font: inherit
 }
 
 /* ---------- second pass (after review): the mark, journeys, quieter app chrome ---------- */
-/* the wordmark "Ayigora;": the name, then the mark, the Greek question mark (owner, 2026-12-06/08). One lockup in
-   every theme, as in icon.svg: cream name and dot, gold comma, on near-black. */
-.logo { display: inline-block; width: .23em; height: .6em; margin-left: .05em; vertical-align: -.14em; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-70%20-150%20140%20380%22%3E%3Ccircle%20cx%3D%220%22%20cy%3D%22-84%22%20r%3D%2260%22%20fill%3D%22%23f3ede0%22/%3E%3Cpath%20fill%3D%22%23dba743%22%20d%3D%22M60%2084%20A60%2060%200%201%200%20-8%20143.5%20C-10%20168%20-28%20188%20-58%20204%20L-50%20222%20C14%20200%2060%20150%2060%2084Z%22/%3E%3C/svg%3E") center / contain no-repeat; }
+/* the wordmark "Ayigora,": the name, then a gold comma (owner, 2026-12-10: replaces the semicolon, which is also the
+   suicide-awareness mark). One lockup in every theme, as in icon.svg: cream "A", gold comma, on near-black. */
+.logo::before { content: ","; color: #dba743; }
 body.signed .wordmark { font: 500 19px/1 var(--serif); letter-spacing: -.01em; text-transform: none; }
 body.signed #side { background: var(--bg); }
 #chats:empty::before { content: "Your chats appear here."; display: block; padding: 10px; font: 13px/19px var(--sans); color: var(--muted); }
