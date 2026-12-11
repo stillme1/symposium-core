@@ -58,7 +58,8 @@ Inside an encrypted msg, the browser sends JSON:
   Chat history (signed in; see "chat history" below): start may carry "history": "host"|"device" (where this
   dialogue's sealed record and index go) and "continue": <chat id> (a past chat seeds the dialogue: its record comes
   from the host as history_chat, or from the page as "chat_blob"). In device mode the page sends its sealed "index"
-  with say, move_on, save and end, and gets {"history_put": {chat, blob, index}} back to keep.
+  with say, move_on, save and end, and gets {"history_put": {chat, blob, index}} back to keep. Share drafts (piece,
+  piece_opinion, piece_publish) are kept in the chat's record too, and a continued chat gives them back as "pieces".
   {"type": "history_list", "user_key": b64, ["index": blob]}   the chats, newest first
   {"type": "history_get", "user_key": b64, "chats": [id], ["blobs": {id: blob}]}   their logs (Download as text)
   {"type": "history_rename" | "history_delete", "user_key": b64, "chat": id, ["title": text], ["index": blob]}
@@ -226,6 +227,7 @@ LAPSED_OPS = ("say", "explain", "summary", "move_on", "insight", "piece_opinion"
 PIECES_CAPPED = {"error": "you've written this month's reflections", "code": "piece_cap"}
 PIECE_SHORT = {"error": "a reflection needs a longer conversation: keep talking a while first", "code": "piece_short"}
 PIECE_MIN = 10                                             # the person's turns before a reflection (owner, 2026-12-09)
+PIECE_KINDS = ("dialogue", "argued", "story", "essay")      # drafts kept in a chat's sealed record
 COUNTED = ("say", "save", "piece", "piece_opinion")       # exchanges: marked outside the encryption on the last chunk, for the host to count
 
 
@@ -363,7 +365,8 @@ def _put_history(st, m, final, side):
              "date": prev.get("date") or st.get("today"), "started": st.get("started"), "updated": int(time.time()),
              "n": sum(w == "me" for w, _ in log), **({"named": True} if named else {})}
     rec = {"chat": chat,
-           "blob": vault.seal({"character": cid, "title": entry["title"], "date": entry["date"], "log": log},
+           "blob": vault.seal({"character": cid, "title": entry["title"], "date": entry["date"], "log": log,
+                               **({"pieces": st["pieces"]} if st.get("pieces") else {})},
                               STATE["master"], key, _hist_id(uid, chat), pad=True),
            "index": vault.seal({"character": cid, "chats": [c for c in chats if c.get("id") != chat] + [entry]},
                                STATE["master"], key, _hist_id(uid, "index"), pad=True)}
@@ -559,9 +562,13 @@ def handle_inner(st, m, user_id, stored, side):
             s.load(log[0][1], [[a[1], b[1]] for a, b in zip(log[1::2], log[2::2])])
             s.saved_upto = [len(s.exchanges()), 0]   # the notebook already has what was said before
             st["hid"], st["title"], st["session"], st["character"] = str(m["continue"]), rec.get("title"), s, cid
+            st["pieces"] = {k: p for k, p in (rec.get("pieces") or {}).items()
+                            if isinstance(p, dict) and k in PIECE_KINDS and isinstance(p.get("text"), str)}
             return {"reply": None, "log": log, "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"),
                     "insight": s.pack.has("insight"), "voice": voice.available(), "speak": tts.available(),
-                    "character": cid, "chat": st["hid"]}
+                    "character": cid, "chat": st["hid"],
+                    "pieces": {k: {"text": p["text"], "final": p.get("final") is True, "published": p.get("published")}
+                               for k, p in st["pieces"].items()}}
         st["session"], st["character"] = s, cid
         return {"reply": s.open(m.get("piece")), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
@@ -819,8 +826,8 @@ def msg(req):
             side["exchange"] = 1
         if st.pop("wrote_piece", None) and "error" not in final:
             side["piece_written"] = 1
-        titled = inner.get("type") == "piece" and inner.get("kind") in ("dialogue", "argued")   # it renames the chat
-        if (inner.get("type") in HISTORY_OPS or titled) and "error" not in final and not final.get("retry"):
+        drafted = inner.get("type") in ("piece", "piece_opinion", "piece_publish")   # kept in the chat's record (and a dialogue renames it)
+        if (inner.get("type") in HISTORY_OPS or drafted) and "error" not in final and not final.get("retry"):
             _put_history(st, inner, final, side)
         st["seen"], st["hist_index"], st["hist_chat"], st["hist_chats"] = time.time(), None, None, None
         side = {k: v for k, v in side.items() if v is not None}

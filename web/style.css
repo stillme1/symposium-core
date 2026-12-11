@@ -308,7 +308,11 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
   #log { position: absolute; left: 0; top: 0; width: 100%; }
   #log li { color: #000 !important; background: none !important; break-inside: avoid; animation: none !important; }
   #log button, #log .acts { display: none !important; }
+  body.print-piece #log, body.print-piece #log * { visibility: hidden; }
+  body.print-piece #print-piece, body.print-piece #print-piece * { visibility: visible; color: #000 !important; }
+  body.print-piece #print-piece { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
 }
+#print-piece { display: none; }
 #turnstile { margin-top: 14px; min-height: 0; }
 
 /* ---------- signed in: the app (sidebar of chats, a drawer on a phone; the character menu; settings) ---------- */
@@ -411,6 +415,10 @@ body:has(#call.mini:not([hidden])) #log { padding-top: 64px; }
 #out button.busy { opacity: .7; }
 #out-status { margin: 10px 0 0; } #out-status:empty { display: none; }
 #out-more button { margin-top: 4px; }
+#inbox-box { max-height: 30vh; overflow-y: auto; margin: 0 -6px 8px; padding: 0 6px; } #inbox-box h3 { margin: 10px 0 4px 10px; } #iv .out-own { margin-top: 12px; }
+body:not(.app) #inbox-box { display: none; }
+#out-own, .out-own { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; } #out-own button { flex: 1 1 200px; }
+#out-priv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0; } #out-priv p { flex: 1 1 100%; margin: 0; } #out-priv-url { flex: 1 1 100%; margin: 0; }
 #out-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; } #out-url { flex: 1 1 100%; margin: 0; }
 #out .out-foot { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
 @media (max-width: 480px) { #out .seg { grid-template-columns: repeat(2, 1fr); border-radius: 18px; } #out .seg label { border-radius: 14px; } }

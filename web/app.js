@@ -849,7 +849,7 @@ async function resumeOn(ch, blob) {
 }
 // Sends a message; if the server restarted, verifies the new enclave, continues the dialogue there, and sends again.
 async function talk(obj, onDelta, onRecord) {
-  if (histOn() && (HIST_OPS.includes(obj.type) || (obj.type === "piece" && /^(dialogue|argued)$/.test(obj.kind)))) obj = await withIndex(obj, me.userId);
+  if (histOn() && (HIST_OPS.includes(obj.type) || /^piece(_opinion|_publish)?$/.test(obj.type))) obj = await withIndex(obj, me.userId);   // drafts go in the chat's record
   const res = await talkOnce(obj, onDelta, onRecord);
   await histKeep(res);
   if (res.history_error) status(`Your chat history wasn't updated: ${res.history_error}`);
@@ -943,7 +943,7 @@ async function start(memory) {
   await fromReady;
   const from = fromPiece; fromPiece = null; curFrom = from ? { id: from.id, title: from.title } : null;
   if (from) { try { sessionStorage.removeItem(FROM_KEY); } catch (e) { /* ignore */ } fromCard(from); }
-  forget(); memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
+  forget(); outPieces = {}; memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
   $("input").disabled = false; $("send").disabled = false;
   const wait = addLine("…", "socrates thinking");
   try {
@@ -1298,7 +1298,7 @@ async function removeKey(w, count) {
   try { await keysCall({ op: "delete", id: w.id }); await loadWraps(); renderKeys(); $("pp-msg").textContent = "Removed."; }
   catch (e) { $("pp-msg").textContent = `Couldn't remove: ${e.message}`; }
 }
-function unlocked() { noNb = false; show("lock", false); show("unlock-side", false); loadChats(); saveLeftover(); }
+function unlocked() { noNb = false; show("lock", false); show("unlock-side", false); loadChats(); saveLeftover(); loadInbox().then(claimShared); }
 async function unlockAndStart(kind) { if (await unlock(kind) && !channel) start(true); }
 // The first message of a new chat: open the notebook if needed (a tap on Send is the gesture a passkey needs), start.
 async function begin() {
@@ -1405,6 +1405,11 @@ async function openChat(e) {               // a past chat, continued: a new dial
     const res = await channel.send(msg);
     wait.remove(); mood(null); keep(res); ready(res); chatId = res.chat; renderChats();
     curFrom = fromChats[chatId] || null; if (curFrom) fromCard(curFrom);
+    outPieces = {};                        // its drafts, as its sealed record kept them
+    for (const [k, p] of Object.entries(res.pieces || {})) {
+      outPieces[k] = { text: p.text, final: p.final };
+      if (p.published) Object.assign(outPieces[k], { published: true, id: p.published.id, token: p.published.token, url: pieceUrl(p.published.id) });
+    }
     for (const [who, text] of res.log) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     toBottom(true); $("input").focus();
   } catch (err) { settle(wait, `Couldn't open this chat: ${err.message}`, "socrates thinking"); channel = null; if (err.code === "paywall") paywalled(); }
@@ -1521,6 +1526,7 @@ function dialogueOfChat() {
     return hit ? { id: hit[0], token: hit[1].token } : null;
   } catch (e) { return null; }
 }
+const pieceUrl = (id) => C.readBase ? `${C.readBase}${id}` : new URL(`read#${id}`, location.href).href;   // readBase: a page per piece, for link previews
 function outKindNow() { return document.querySelector('input[name="out-kind"]:checked').value; }
 function outShow() {
   const kind = outKindNow(), p = outPieces[kind];
@@ -1529,6 +1535,7 @@ function outShow() {
   $("out-go").textContent = kind === "story" || kind === "essay" ? "Write it" : "Prepare it";
   show("out-piece", !!p); show("out-more", !!p && !p.final && !p.published);
   show("out-pub", !!p && !p.published); show("out-where", !!p && !p.published && kind !== "argued");  // a dialogue keeps names: link only
+  show("out-own", !!p);
   show("out-dlink", !!p && !p.published && kind !== "argued" && !!dialogueOfChat()); show("out-link", !!(p && p.published));
   if (p) drawPiece($("out-piece"), p.text, kind, NAME);
   if (p && p.published) $("out-url").value = p.url;
@@ -1574,7 +1581,7 @@ async function outPublish() {
     const r = await talk({ type: "piece_publish", kind });
     if (!r.published) throw new Error(r.error || "nothing came back");
     const { id, token } = r.published;
-    const url = C.readBase ? `${C.readBase}${id}` : new URL(`read#${id}`, location.href).href;   // readBase: a page per piece, for link previews
+    const url = pieceUrl(id);
     Object.assign(outPieces[kind], { published: true, url, id, token });
     try {
       const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}");
@@ -1616,8 +1623,8 @@ async function outTakeDown() {
   } catch (e) { outBusy(false, `Couldn't take it down: ${e.message}`); }
   outShow();
 }
-function openShare() {
-  outPieces = {}; document.querySelector('input[name="out-kind"][value="argued"]').checked = true; $("out-dlink-on").checked = false;
+function openShare() {                    // drafts stay with the chat (and in its sealed record): reopening shows them
+  document.querySelector('input[name="out-kind"][value="argued"]').checked = true; $("out-dlink-on").checked = false;
   outBusy(false); outShow(); $("out").showModal();
 }
 document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });
@@ -1798,6 +1805,128 @@ document.addEventListener("keyup", (e) => {
 });
 $("call-chat").onclick = () => miniCall(!$("call").classList.contains("mini"));
 $("newmsg").onclick = () => toBottom(true);
+// Saves the piece shown in Share (not the conversation) as a PDF, the same way: drawn on its own, printed, removed.
+function piecePdf() {
+  const kind = outKindNow(), p = outPieces[kind];
+  if (p) printPiece(p.text, kind, NAME, "out");
+}
+function printPiece(text, kind, name, dialog) {
+  const box = $("print-piece"); drawPiece(box, text, kind, name);
+  const h = box.querySelector("h1"), t = document.title;
+  document.title = (h ? h.textContent : `Ayigora ${kind === "essay" ? "reflection" : "dialogue"}`).slice(0, 80);
+  document.body.classList.add("print-piece"); $(dialog).close();
+  const done = () => { document.body.classList.remove("print-piece"); box.replaceChildren(); document.title = t; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done); window.print();   // afterprint cleans up (print may not block, on phones)
+}
+$("out-pdf").onclick = piecePdf;
+
+// A piece for one person. Sealed here under a fresh key that travels only in the link's fragment (never sent to us);
+// the relay keeps the sealed copy until the first signed-in person claims it. Their browser re-seals it under their
+// notebook key, keeps that in their inbox, and the shared copy is erased. The sender sees who claimed it.
+const SHARE_INFO = "ayigora-share-v1", INBOX_INFO = "ayigora-inbox-v1", PRIVATE = "ayigora-private", PENDING = "ayigora-share-pending";
+const b64u = (b) => MCrypto.b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => MCrypto.unb64(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+const jget = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) { return {}; } };
+const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* this browser won't remember */ } };
+const privOf = (kind) => Object.entries(jget(PRIVATE)).find(([, v]) => v.kind === kind && v.chat === (chatId || null) && v.text === outPieces[kind].text);
+async function outPrivate() {
+  const kind = outKindNow(), p = outPieces[kind];
+  if (!p) return;
+  let hit = privOf(kind);
+  if (!hit) {
+    $("out-private").disabled = true; $("out-status").textContent = "Sealing it…";
+    try {
+      const raw = MCrypto.rand(32);
+      const sealed = await MCrypto.seal(raw, SHARE_INFO, { v: 1, kind, text: p.text, name: NAME, at: Date.now() });
+      const r = await fetch(`${C.apiBase}/api/private-put`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sealed }) });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || r.status);
+      const mine = jget(PRIVATE);
+      mine[out.id] = { token: out.token, kind, chat: chatId || null, text: p.text, url: `${location.origin}${location.pathname}#s=${out.id}.${b64u(raw)}`, at: Date.now() };
+      jset(PRIVATE, mine); hit = [out.id, mine[out.id]]; $("out-status").textContent = "";
+    } catch (e) { $("out-status").textContent = `Couldn't make the link: ${e.message}`; $("out-private").disabled = false; return; }
+    $("out-private").disabled = false;
+  }
+  const [id, v] = hit;
+  $("out-priv-url").value = v.url; show("out-priv");
+  $("out-priv-note").textContent = "Checking…";
+  try {
+    const r = await fetch(`${C.apiBase}/api/private-status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, token: v.token }) });
+    const st = await r.json();
+    if (!r.ok) throw new Error(st.error || r.status);
+    $("out-priv-note").textContent = st.claimed
+      ? `Opened by ${st.claimed.email} on ${new Date(st.claimed.at * 1000).toLocaleDateString()}. The link no longer works.`
+      : "Only the first person who opens it, signed in, can read it; then the link stops working, and you'll see who it was here. We can't read it: the key is in the link.";
+  } catch (e) { $("out-priv-note").textContent = `Couldn't check it: ${e.message}`; }
+}
+async function outPrivShare() {
+  const url = $("out-priv-url").value;
+  try {
+    if (navigator.share) { await navigator.share({ url }); return; }
+    await navigator.clipboard.writeText(url); $("out-status").textContent = "Private link copied.";
+  } catch (e) { if (e.name !== "AbortError") { $("out-priv-url").select(); $("out-status").textContent = "Copy the link above."; } }
+}
+$("out-private").onclick = outPrivate; $("out-priv-share").onclick = outPrivShare;
+
+// The recipient: the link's fragment is kept in this browser (never sent) until they're signed in with their notebook open.
+(function takeShareLink() {
+  const m = location.hash.match(/^#s=([\w-]{22})\.([\w-]{43})$/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  local(PENDING, `${m[1]}.${m[2]}`);
+})();
+const inboxKey = () => idCache.key;
+let inboxItems = [];
+async function claimShared() {
+  const pend = local(PENDING);
+  if (!pend) return;
+  if (!MCrypto.session || !idCache) {
+    status(MCrypto.session ? "Someone shared a piece with you: unlock your chats to open it." : "Someone shared a piece with you: sign in to open it. Only the first person to open it can read it.");
+    return;
+  }
+  const [id, k] = pend.split(".");
+  try {
+    const { sealed } = await accountCall("/api/private-claim", { id });
+    const piece = await MCrypto.unseal(unb64u(k), SHARE_INFO, sealed);
+    await accountCall("/api/inbox", { op: "put", id, blob: await MCrypto.seal(inboxKey(), INBOX_INFO, piece) });
+    await accountCall("/api/private-done", { id });
+    local(PENDING, null);
+    await loadInbox(); openShared(id);
+  } catch (e) {
+    if (e.code === "http_404" || e.code === "http_409") { local(PENDING, null); await loadInbox(); if (inboxItems.some((x) => x.id === id)) { openShared(id); return; } }
+    status(e.code === "http_409" ? "That private link was already opened by someone else." : e.code === "http_404" ? "That private link no longer works." : `Couldn't open what was shared with you: ${e.message}`);
+  }
+}
+async function loadInbox() {
+  if (!MCrypto.session || !idCache) return;
+  try {
+    const { items } = await accountCall("/api/inbox", { op: "list" });
+    inboxItems = [];
+    for (const it of items || []) { try { inboxItems.push({ id: it.id, ...(await MCrypto.unseal(inboxKey(), INBOX_INFO, it.blob)) }); } catch (e) { /* not this notebook's */ } }
+    inboxItems.sort((a, b) => (b.at || 0) - (a.at || 0));
+  } catch (e) { inboxItems = []; }
+  const nav = $("inbox"); nav.replaceChildren();
+  for (const it of inboxItems) {
+    const b = document.createElement("button"), m = (it.text || "").match(/^#\s+(.+)$/m);
+    b.className = "chat-item"; b.textContent = m ? m[1] : it.kind === "essay" ? "A reflection" : "A dialogue";
+    b.onclick = () => openShared(it.id); nav.append(b);
+  }
+  show("inbox-box", inboxItems.length > 0);
+}
+let ivNow = null;
+function openShared(id) {
+  ivNow = inboxItems.find((x) => x.id === id);
+  if (!ivNow) return;
+  drawPiece($("iv-piece"), ivNow.text, ivNow.kind, ivNow.name || NAME);
+  $("iv").showModal();
+}
+$("iv-close").onclick = () => $("iv").close();
+$("iv-pdf").onclick = () => { if (ivNow) printPiece(ivNow.text, ivNow.kind, ivNow.name || NAME, "iv"); };
+$("iv-del").onclick = async () => {
+  if (!ivNow || !confirm("Delete this from your notebook? It can't be brought back.")) return;
+  try { await accountCall("/api/inbox", { op: "delete", id: ivNow.id }); $("iv").close(); await loadInbox(); }
+  catch (e) { status(`Couldn't delete it: ${e.message}`); }
+};
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
 $("save-pdf").onclick = () => {
   $("out").close();
@@ -1830,6 +1959,11 @@ verify();
 document.querySelectorAll(".start-talk").forEach((b) => { b.onclick = () => { closeSheets(); $("choose").click(); }; });
 // Signed out, after "Argue with this" on a piece: the landing says which piece the first chat will open from.
 fromReady.then(() => {
+  if (ACC && !local(SESSION) && local(PENDING)) {
+    const s = $("from-strip"); s.hidden = false;
+    s.textContent = "Someone shared a piece with you, privately. Sign in to read it: only the first person to open the link can, and the sender will see it was you.";
+    return;
+  }
   if (!fromPiece || !ACC || MCrypto.session) return;
   const s = $("from-strip"); s.hidden = false;
   s.append("You're about to argue with ", Object.assign(document.createElement("a"), { href: `read#${fromPiece.id}`, textContent: `“${fromPiece.title}”` }),

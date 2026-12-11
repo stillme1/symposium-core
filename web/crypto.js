@@ -195,5 +195,22 @@ async function notebookTag(k) {
   return Attest.hex(await sha(enc.encode("ayigora-notebook-tag-v1|" + Attest.hex(k.key)))).slice(0, 16);
 }
 
-window.MCrypto = { openChannel, identity, characterId, prfMaybe, passkeyGet, passkeyCreate, passphraseUnlock, legacyK, newK,
+// A piece sealed in the browser (private share, inbox): b64(iv || AES-GCM(HKDF(raw, info), json, aad info)).
+async function sealKey(raw, info) {
+  return crypto.subtle.importKey("raw", await hkdf(raw, info), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function sealObj(raw, info, obj) {
+  const iv = rand(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(info) },
+    await sealKey(raw, info), enc.encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return b64(out);
+}
+async function unseal(raw, info, blob) {
+  const w = unb64(blob);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: w.slice(0, 12), additionalData: enc.encode(info) },
+    await sealKey(raw, info), w.slice(12));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+window.MCrypto = { openChannel, seal: sealObj, unseal, identity, characterId, prfMaybe, passkeyGet, passkeyCreate, passphraseUnlock, legacyK, newK,
   wrapK, unwrapK, notebookTag, b64, unb64, rand };

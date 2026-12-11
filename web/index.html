@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-ebdnTh51q3zulMGT6qU67Ei/MgLFSFpx51qfKBU3IFYTsysJMbvPUVWRTiSlCEeM" rel="stylesheet">
+<link href="style.css" integrity="sha384-XVKx9GC+yiE8f3qYBN4PPCa3kWNc3ZC/2W5ch1mE8CliO0zSX8ReqmbisEVqwieK" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" aria-live="polite">
@@ -30,6 +30,7 @@
 <aside id="side" aria-label="Your chats">
   <div class="side-top"><p class="wordmark">Ayigora<span class="logo" aria-hidden="true"></span></p><button id="new-chat" class="ghost wide">New chat</button><a id="side-disc" class="side-link" href="read"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></svg>Discover</a></div>
   <nav id="chats" aria-label="Past chats"></nav>
+  <div id="inbox-box" hidden><h3>Shared with you</h3><nav id="inbox" aria-label="Shared with you"></nav></div>
   <button id="unlock-side" class="ghost wide" hidden><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg> Unlock your chats</button>
   <div class="side-foot"><p id="acct-line" class="small" hidden></p><button id="open-settings" class="link">Settings</button></div>
 </aside>
@@ -396,9 +397,18 @@
   </div>
   <label id="out-dlink" class="small" hidden><input type="checkbox" id="out-dlink-on"> Link the dialogue it came from (readers will see its names and details)</label>
   <div class="out-actions"><button id="out-go" class="big">Prepare it</button><button id="out-pub" class="big" hidden>Publish link</button></div>
+  <div id="out-own" class="out-own" hidden><button id="out-pdf" class="ghost">Download PDF</button><button id="out-private" class="ghost">Private link for one person</button></div>
+  <div id="out-priv" hidden><p class="small" id="out-priv-note"></p><input id="out-priv-url" readonly aria-label="Private link"><button id="out-priv-share">Share private link</button></div>
   <p id="out-status" class="small" aria-live="polite"></p>
   <p class="small out-foot">Published pages can be read by anyone with the link; listed ones are also in <a href="read" target="_blank">Discover</a>, where others can argue with them. You see it first, and can take it down.</p>
-  <p class="small out-keep">Or keep it to yourself: <button id="save-pdf" class="link">Save as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button></p>
+  <p class="small out-keep">Or keep it to yourself: <button id="save-pdf" class="link">Save the conversation as PDF</button><button id="share-open" class="link" hidden>Send this conversation</button></p>
+</dialog>
+<div id="print-piece" class="piece" hidden></div>
+<dialog id="iv" class="panel glass">
+  <div class="out-head"><h2 id="iv-from">Shared with you</h2><button id="iv-close" class="x" aria-label="Close">✕</button></div>
+  <div id="iv-piece" class="piece"></div>
+  <p class="small">Only you can open this: it's sealed with your notebook's key, and the shared copy is gone.</p>
+  <div class="out-own"><button id="iv-pdf" class="ghost">Download PDF</button><button id="iv-del" class="link danger">Delete</button></div>
 </dialog>
 <dialog id="train" class="panel glass">
   <h2>Help train <span class="cname">Midwife</span>?</h2>
@@ -418,9 +428,9 @@
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
 <script src="config.js" integrity="sha384-QSYk7miwrsjNGEUGj9qVVy+OWDDAw2ffkA4+l/Tys+O5+/wHrqzfreWfwKSXOdVB"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-E49dveGk7h+ONBIHgYr/e/mOxos9ATtdGVsQ/K2xVioykGFrRvD/kJmRMlYAPSZ8"></script>
+<script src="crypto.js" integrity="sha384-X56ONZCov17Bx2smIPkw6tEOwqltXpuE4CaYxZbSh4T+QVloXuu9E7M8bjh3l0zq"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-zFHY8+3LH/7qJPEhFZIZxzO5gQOmmSHwBYTc8DCHhimRNIAtkZ5J1nbr/UMyTZaB"></script>
+<script src="app.js" integrity="sha384-dJzQoo6MQ7riyM/aNbdxoOd8i38IwTPJw9ZaRQp4v1a69YtXnmshfFjUeiKyu8Ws"></script>
 </body>
 </html>
