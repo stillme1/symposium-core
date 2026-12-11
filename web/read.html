@@ -11,7 +11,7 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-XVKx9GC+yiE8f3qYBN4PPCa3kWNc3ZC/2W5ch1mE8CliO0zSX8ReqmbisEVqwieK" rel="stylesheet">
+<link href="style.css" integrity="sha384-W1TK/1GG4QPXYn6FPt4JT4w63kGfht9GqIHMraUYN4ZqCl2AitQC55VfLDU3yuKF" rel="stylesheet">
 </head>
 <body class="idle reading">
 <div id="progress" class="progress" hidden></div>
@@ -44,7 +44,8 @@
       <a id="piece-talk" class="btn big" href="./">Argue with this</a>
       <p class="piece-tools"><button id="piece-save">Save</button><button id="piece-copy">Share link</button></p>
       <p id="piece-from" class="small" hidden></p>
-      <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-list" class="link"></button> · <button id="piece-down" class="link danger">Take it down</button></p>
+      <p id="piece-own" class="small" hidden>You published this from this browser. <button id="piece-list" class="link"></button> · <button id="piece-edit" class="link" hidden>Edit</button><span id="piece-edit-dot" hidden> · </span><button id="piece-down" class="link danger">Take it down</button></p>
+      <div id="piece-editor" hidden><textarea id="piece-text" rows="24" aria-label="The piece"></textarea><p class="small">Edits show as yours: the piece says it was edited, and links the conversation so readers can compare.</p><button id="piece-save-edit">Save</button> <button id="piece-cancel-edit" class="ghost">Cancel</button> <span id="piece-edit-msg" class="small"></span></div>
     </aside>
     <section id="kids-box" hidden><h3 class="disc-h3" id="kids-h"></h3><ol id="kids" class="disc-list"></ol></section>
   </div>
@@ -56,6 +57,6 @@
 </footer>
 <script src="config.js" integrity="sha384-EBYnbeImUMql3/AKuK2g5+Cdz3UZYx5kH2Xc9mrsq8ezCd234RN2mGlHDkOc1NGo"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
-<script src="read.js" integrity="sha384-pygVkV7gfhGO/Wqo2s3VzwnY657U9DifP95FcdyMjLEKpffSFsWF1a/v9aalycfg"></script>
+<script src="read.js" integrity="sha384-5k2VROYm9Ez2V11zd7BK1ch79ZC3QGY6zJJnoEHPEo7+ZnPzNvN4RaS+74zq24IT"></script>
 </body>
 </html>

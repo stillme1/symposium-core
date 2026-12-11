@@ -680,3 +680,4 @@ body.signed .wordmark { margin: 6px 0 12px 6px; align-self: flex-start; }
 @media (min-width: 720px) { .plans { grid-template-columns: repeat(3, 1fr); } }
 .guest #nb-sec > h3, .guest #exp-form, .guest #no-memory-box .or { display: none; }
 #pay-max { margin-left: 8px; }
+#piece-editor { margin: 12px 0; } #piece-text { height: auto; min-height: 50vh; padding: 12px 14px; font: 400 17px/26px var(--serif); resize: vertical; }

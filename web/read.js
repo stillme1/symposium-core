@@ -64,6 +64,7 @@
   const what = { dialogue: "A conversation", argued: "A conversation", story: "A short story", essay: "A reflection" }[rec.kind] || "A piece";
   $("piece-from").textContent = `${what === "A conversation" ? "Shared" : what + ", written"} from a conversation on Ayigora${rec.pen ? ` by ${rec.pen}` : ""}.${rec.kind === "story" || rec.kind === "essay" ? " Names and other personal details were replaced." : ""}`;
   $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over. Argue with this piece, and publish what comes of it as a piece of your own.`;
+  if (rec.edited) $("piece-from").textContent += ` Edited by its writer on ${rec.edited}.`;
   $("piece-from").hidden = false; $("piece-end").hidden = false;
   $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}`;
 
@@ -124,6 +125,16 @@
       try { await post("/api/piece-meta", { listed: !listed, pen: pen.trim() }); listed = !listed; drawList(); }
       catch (e) { asleep(e, "change it"); }
     };
+    if (!dialogue && rec.dialogue) {                 // hand edits, only with the conversation there to compare
+      $("piece-edit").hidden = false; $("piece-edit-dot").hidden = false;
+      $("piece-edit").onclick = () => { $("piece-text").value = rec.text; $("piece-editor").hidden = false; $("piece-text").focus(); };
+      $("piece-cancel-edit").onclick = () => { $("piece-editor").hidden = true; };
+      $("piece-save-edit").onclick = async () => {
+        $("piece-save-edit").disabled = true; $("piece-edit-msg").textContent = "Saving…";
+        try { await post("/api/piece-edit", { text: $("piece-text").value }); location.reload(); }
+        catch (e) { $("piece-edit-msg").textContent = `Couldn't save: ${e.message}`; $("piece-save-edit").disabled = false; }
+      };
+    }
     $("piece-down").onclick = async () => {
       if (!confirm("Take this down? The link will stop working for everyone.")) return;
       try {
