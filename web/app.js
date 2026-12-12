@@ -88,8 +88,28 @@ function verdict(cls, word, why) {
   $("proof-when").textContent = cls === "ok" ? `Checked on this device at ${new Date().toLocaleTimeString()}` : "";
 }
 
+// Where a visitor came from (a link with ?ref=ig): the server keeps one count per day per tag, "open" and "chat",
+// with no id and nothing about the person. Each step is counted once per tab; the tag leaves the address bar.
+const REF = (() => {
+  try {
+    const u = new URL(location.href), r = (u.searchParams.get("ref") || "").toLowerCase();
+    if (r) { u.searchParams.delete("ref"); history.replaceState(history.state, "", u); }
+    if (/^[a-z0-9_-]{1,20}$/.test(r)) sessionStorage.setItem("ref", r);
+    return sessionStorage.getItem("ref") || "";
+  } catch (_) { return ""; }
+})();
+function visit(step) {
+  try {
+    if (!REF || sessionStorage.getItem("ref-" + step)) return;
+    sessionStorage.setItem("ref-" + step, "1");
+    fetch(C.apiBase + "/api/visit", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: REF, step }) }).catch(() => {});
+  } catch (_) { /* storage blocked: not counted */ }
+}
+
 const helloOnce = (nonce) => fetch(C.apiBase + "/api/hello", { method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ nonce: MCrypto.b64(nonce) }), signal: AbortSignal.timeout(10000) }).then((r) => r.json());
+  body: JSON.stringify({ nonce: MCrypto.b64(nonce) }), signal: AbortSignal.timeout(10000) }).then((r) => r.json())
+  .then((res) => { visit("open"); return res; });      // counted once the server is awake to hear it
 
 // The server stops itself when nobody has talked for a while. If it can't be reached at all, wake it and wait.
 async function hello(nonce) {
@@ -982,7 +1002,7 @@ async function say(ev) {
 // Sends a message and shows the reply as it streams. how: "typed"; "voiced" (dictated: the reply is read aloud); or
 // "talk" (Talk mode: the reply's audio comes with it and starts at once). Returns {error}, {closed} or {played}.
 async function send(text, how) {
-  $("send").disabled = true;
+  $("send").disabled = true; visit("chat");
   if (unsent && unsent.text === text) { unsent.li.remove(); }   // sent again: its bubble is already there
   else addLine(text, "me");
   const mine = unsent && unsent.text === text ? unsent.me : $("log").lastElementChild;
