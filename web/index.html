@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-W1TK/1GG4QPXYn6FPt4JT4w63kGfht9GqIHMraUYN4ZqCl2AitQC55VfLDU3yuKF" rel="stylesheet">
+<link href="style.css" integrity="sha384-br+5xZCXHhD+pZTDaMKZvZrU5xeNbixGyPFunDCfh27piGujqo0rwFq6iK8HcY51" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" aria-live="polite">
@@ -205,6 +205,7 @@
       <p class="lede">Write or talk through what you think. It questions your reasoning instead of agreeing with you. No flattery, no answers handed over.</p>
       <div class="cta"><button id="choose" class="big">Start talking</button><a id="hero-read" class="btn-quiet" href="read">Read what people found <span aria-hidden="true">→</span></a></div>
       <p class="cta-note small"><a href="#pricing">Free to start, no sign-in. Plans from $7.99 a month.</a><span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
+      <p class="wake small" aria-live="polite" hidden></p>
     </div>
     <figure class="sample">
       <ol class="turns" aria-label="An example">
@@ -255,12 +256,7 @@
     <h2>This month's fair use is used</h2>
     <p class="small">Your chats and notebooks stay: read, download or delete them any time. It renews on the 1st; a bigger plan continues now.</p>
     <p id="pay-soon">Pro is $7.99 a month (8&times; Free), Max $15.99 (2&times; Pro). Write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</p>
-    <p id="pay-box" hidden><a id="pay" class="big btn" href="#">Pro, $7.99 a month</a> <a id="pay-max" class="big btn" href="#">Max, $15.99 a month</a><br><span class="small">Paid through Dodo Payments. Cancel any time. Back here after paying? <button id="pay-check" class="link">I've paid</button></span></p>
-  </section>
-  <section id="guest-done" class="card" hidden>
-    <h2>Sign in to keep going</h2>
-    <p class="small">It's free. From then on your chats are kept, and you can keep a notebook. This conversation, started before signing in, isn't kept.</p>
-    <p><a class="big btn" href="signin">Sign in</a></p>
+    <p id="pay-box" hidden><a id="pay" class="big btn" href="#">Pro, $7.99 a month</a> <a id="pay-max" class="big btn" href="#">Max, $15.99 a month</a><br><span id="pay-max-soon" class="small">Max is $15.99 a month (2&times; Pro): write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> and we'll set you up.</span><span class="small">Paid through Dodo Payments. Cancel any time. Back here after paying? <button id="pay-check" class="link">I've paid</button></span></p>
   </section>
 
   <section id="setup" hidden>
@@ -328,6 +324,9 @@
     <ol id="log" aria-live="polite"></ol>
     <button id="newmsg" type="button" hidden>New message ↓</button>
     <div class="dock">
+    <p class="wake small" aria-live="polite" hidden></p>
+    <div id="starters" class="starters" hidden><button type="button">A choice I'm stuck on</button><button type="button">Something I've believed for years</button><button type="button">Something that bothered me today</button></div>
+    <p id="rules-line" class="small rules-line" hidden><b>Skip any question.</b> <b>Don't lie:</b> it only works on what you actually think.</p>
     <form id="say" class="composer">
       <textarea id="input" rows="1" placeholder="Say what you think" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
@@ -431,6 +430,6 @@
 <script src="crypto.js" integrity="sha384-X56ONZCov17Bx2smIPkw6tEOwqltXpuE4CaYxZbSh4T+QVloXuu9E7M8bjh3l0zq"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-pax9heDpdHFYfsLFbWnwW0HOh1kRc2Gp6I83NhymzliNmq/su53qeUJ/NG9Kc6d1"></script>
+<script src="app.js" integrity="sha384-RZYHQkCnDVRoZIIxf4lCEf0dHukzbDDUigRQ66b1dZSiBWIHKoRJ83eldtQiAC26"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 const C = window.MIDWIFE_CONFIG, $ = (id) => document.getElementById(id);
 let robot = "";
 const EMAIL = C.emailSignin !== false;        // config.js emailSignin: false hides the emailed link (and its robot check)
-if (!EMAIL) { $("by-email").hidden = true; $("lede").textContent = "New here? Your first 7 days are free. No card, no password."; }
+if (!EMAIL) { $("by-email").hidden = true; $("lede").textContent = "Free to start; no card, no password."; }
 if (EMAIL && C.turnstileSiteKey) {
   window.onTurnstile = () => turnstile.render("#turnstile", { sitekey: C.turnstileSiteKey, callback: (t) => { robot = t; } });
   const s = document.createElement("script");
@@ -39,7 +39,7 @@ if (C.googleClientId) {
   g.src = "https://accounts.google.com/gsi/client"; g.async = true; g.onload = () => window.onGoogle();
   document.head.append(g);
 }
-function deviceId() {                         // the same random id the talking page uses (one free week per device)
+function deviceId() {                         // the same random id the talking page uses (a guest's free conversation; sign-in)
   let d = null;
   try { d = localStorage.getItem("ayigora-device"); } catch (e) { /* storage off */ }
   if (!d) {

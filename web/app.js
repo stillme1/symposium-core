@@ -29,6 +29,8 @@ let explainOn = false;    // whether this character offers "Explain"
 let moveOnOn = false;     // whether this character offers "Step back" (the move_on request)
 let insightOn = false;    // whether this character offers "Insight" (an outside reader)
 let explainMore = true;
+let proofDone = null;
+const proofReady = new Promise((ok) => { proofDone = ok; });   // true once verified and the landing (or app) is set; false if not
 
 // ---------------------------------------------------------------- 1. verify the server
 // Checks the server's signed document, fresh each time (also after a restart: a new enclave has a new key).
@@ -72,7 +74,9 @@ async function verify() {
     }
     if (ACC) await signIn();                // before resuming: messages need the session
     if (!(await resumeSaved())) await landing();
+    proofDone(true);
   } catch (e) {
+    proofDone(false);
     if (e.asleep) { badge.className = "badge warn"; $("badge-text").textContent = "Asleep"; status("");
       verdict("warn", "Asleep", "The server may still be starting. Try again in a minute."); show("retry"); show("proof"); return; }
     badge.className = "badge bad";
@@ -116,10 +120,13 @@ async function hello(nonce) {
   try { return await helloOnce(nonce); }
   catch (e) { if (!C.wakeUrl || !(e instanceof TypeError || e.name === "TimeoutError")) throw e; }
   const start = Date.now(), EXPECT = 60;                    // waking usually takes 20 to 60 seconds
-  const tick = () => {                                       // a countdown, updated every second
+  // A countdown, updated every second: in the status line, and on the landing (under its button) and in the chat
+  // (over the text box), where a first-time visitor is waiting.
+  const tick = () => {
     const left = EXPECT - Math.round((Date.now() - start) / 1000);
-    status(left > 0 ? `Waking the server up… about ${left} s left` : left > -60 ? "Waking the server up… almost there"
-                    : "Waking the server up… taking longer than usual");
+    const t = left > 0 ? `Waking the server up… about ${left} s left` : left > -60 ? "Waking the server up… almost there"
+                       : "Waking the server up… taking longer than usual";
+    status(t); wake(`${t}. It sleeps when nobody is talking.`);
   };
   tick(); const timer = setInterval(tick, 1000);
   try {
@@ -128,9 +135,11 @@ async function hello(nonce) {
       await new Promise((ok) => setTimeout(ok, 5000));
       try { const res = await helloOnce(nonce); status(""); return res; } catch (e) { /* not up yet */ }
     }
-  } finally { clearInterval(timer); }
+  } finally { clearInterval(timer); wake(""); }
   throw Object.assign(new Error("the server didn't wake up"), { asleep: true });
 }
+
+function wake(t) { document.querySelectorAll(".wake").forEach((e) => { e.textContent = t; e.hidden = !t; }); }
 
 // The enclave puts the SHA-256 of each character's private instructions (its pack) into the signed document.
 function packFingerprints(userData) {
@@ -211,12 +220,14 @@ function payBox() {                       // the checkout carries the account id
   const link = (url) => `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`;
   const pro = account && account.plan === "free" && C.checkout, max = account && account.plan !== "max" && C.checkoutMax;
   show("pay-soon", !pro && !max); show("pay-box", !!(pro || max)); show("pay", !!pro); show("pay-max", !!max);
+  show("pay-max-soon", !!pro && !max);       // Max without its own checkout: by writing to support
   if (pro) $("pay").href = link(C.checkout);
   if (max) $("pay-max").href = link(C.checkoutMax);
 }
-function guestDone() {
-  notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on.");
-  show("guest-done"); $("guest-done").scrollIntoView({ behavior: "smooth", block: "center" });
+function guestDone() {                    // the way on is in the notice itself, where the person is looking
+  notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on. This conversation, started before signing in, isn't kept.");
+  const a = Object.assign(document.createElement("a"), { className: "btn", href: "signin", textContent: "Sign in to keep going" });
+  $("log").lastElementChild.append(a); toBottom(true);
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
@@ -372,6 +383,15 @@ async function deleteAll() {
     await expCall({ type: "experience_delete_all" });
     me = null; idCache = null; show("exp-ready", false); show("exp-form"); show("no-memory-box"); status("Everything is deleted.");
   } catch (e) { status(`Couldn't delete: ${e.message}`); }
+}
+
+// "Start talking": a guest with one character to talk with goes straight into a chat without a notebook (setup would
+// offer no choice); otherwise the setup. Neither waits for the proof: start() does, in the chat, with the waking
+// countdown showing. A visitor with a session kept is signed in once the proof is done (the app takes over).
+const straightIn = () => ACC && SHOWN.length < 2 && (GUEST || !local(SESSION));
+function toSetup() {
+  if (straightIn()) { document.body.classList.add("guest"); start(false); return; }
+  show("setup"); $("setup").scrollIntoView({ behavior: "smooth" });
 }
 
 // ---------------------------------------------------------------- 3. chat
@@ -897,7 +917,7 @@ function cantResume(e) {
   forget(); stopTalk();
   notice(`This conversation couldn't be continued (${e.message}). What you wrote is still above, to copy.`);
   const b = document.createElement("button"); b.textContent = "Start a fresh conversation"; b.className = "ghost";
-  b.onclick = () => { if (APP) { newChat(); return; } channel = null; show("chat", false); document.body.classList.remove("talking"); show("setup"); };
+  b.onclick = () => { if (APP) { newChat(); return; } channel = null; if (straightIn()) { start(false); return; } show("chat", false); document.body.classList.remove("talking"); show("setup"); };
   const li = document.createElement("li"); li.className = "notice"; li.append(b); $("log").append(li); toBottom(true);
   $("input").disabled = true; $("send").disabled = true;
 }
@@ -964,8 +984,9 @@ async function start(memory) {
   const from = fromPiece; fromPiece = null; curFrom = from ? { id: from.id, title: from.title } : null;
   if (from) { try { sessionStorage.removeItem(FROM_KEY); } catch (e) { /* ignore */ } fromCard(from); }
   forget(); outPieces = {}; memoryChat = memory; unsaved = false; keptHere = false; show("save-chat", false); if (!APP) show("unsaved", false);
-  $("input").disabled = false; $("send").disabled = false;
+  $("input").disabled = false; $("send").disabled = true; fresh(true);   // they can type while the opening comes
   const wait = addLine("…", "socrates thinking");
+  if (!(await proofReady)) { settle(wait, "Couldn't start: the server didn't wake up, or couldn't prove what it runs. Tap the badge above to see why.", "socrates thinking"); return false; }
   try {
     channel = await MCrypto.openChannel(enclaveKey, C.apiBase, memory ? me.userId : null);
     const msg = { type: "start", character: char.id, memory, today: new Date().toLocaleDateString("en-CA") };
@@ -977,10 +998,16 @@ async function start(memory) {
     keep(res); ready(res); chatId = res.chat || null;
     if (from && chatId) { fromChats[chatId] = curFrom; try { localStorage.setItem(FROM_CHATS, JSON.stringify(fromChats)); } catch (e) { /* this visit only */ } }
     if (memory && !APP) me.create = false;   // (the app keeps a new notebook "new" until it's first saved)
-    settle(wait, res.reply); $("input").focus();
+    settle(wait, res.reply); $("send").disabled = false; $("input").focus();
     return true;
-  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); channel = null; if (e.code === "paywall") paywalled(); return false; }
+  } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); channel = null; $("send").disabled = false; if (e.code === "paywall") paywalled(); return false; }
 }
+
+// A fresh chat, before the person's first message: three starters that only fill the box, and the two rules.
+function fresh(on) { show("starters", on); show("rules-line", on); }
+document.querySelectorAll("#starters button").forEach((b) => { b.onclick = () => {
+  const t = $("input"); t.value = b.textContent + ": "; grow(); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+}; });
 
 let unsent = null;                         // { text, me, li }: the last message whose reply was interrupted
 async function say(ev) {
@@ -989,7 +1016,7 @@ async function say(ev) {
   if (mic) stopDictation(false);
   if (tailing) { tailing.live = false; tailing = null; }
   const text = $("input").value.trim();
-  if (!text) return;
+  if (!text || (!channel && $("send").disabled)) return;   // the opening is still on its way: kept in the box
   if (APP && !channel && !(await begin())) return;   // a new chat's first message: unlock and start first
   $("input").value = ""; grow();
   if (talkOn) {                            // typed during Talk: a turn like a spoken one
@@ -1002,7 +1029,7 @@ async function say(ev) {
 // Sends a message and shows the reply as it streams. how: "typed"; "voiced" (dictated: the reply is read aloud); or
 // "talk" (Talk mode: the reply's audio comes with it and starts at once). Returns {error}, {closed} or {played}.
 async function send(text, how) {
-  $("send").disabled = true; visit("chat");
+  $("send").disabled = true; visit("chat"); fresh(false);
   if (unsent && unsent.text === text) { unsent.li.remove(); }   // sent again: its bubble is already there
   else addLine(text, "me");
   const mine = unsent && unsent.text === text ? unsent.me : $("log").lastElementChild;
@@ -1171,13 +1198,13 @@ function chatView() {                      // an empty dialogue on screen
   stopTalk(); channel = null; chatId = null; forget(); closeDrawer();
   show("setup", false); show("ended", false); show("paywall", lapsed); show("settings", false); $("ph-send").disabled = false;
   document.body.classList.remove("ending"); document.body.classList.add("talking");
-  show("chat"); $("log").innerHTML = ""; show("intro", false); show("pk-save", false);
+  show("chat"); $("log").innerHTML = ""; show("intro", false); show("pk-save", false); fresh(false);
   $("input").disabled = false; $("send").disabled = false; show("save-chat", false);
 }
 async function newChat(id) {
   const was = char.id;
   pickChar(SHOWN.some((c) => c.id === id) ? id : SHOWN.some((c) => c.id === char.id) ? char.id : SHOWN[0].id); local(LAST_CHAR, char.id);
-  chatView(); intro(); renderChats();
+  chatView(); intro(); renderChats(); fresh(true);
   if (idCache && (was !== char.id || !me)) await nbFor();
   if (idCache || noNb) start(!noNb);
 }
@@ -1534,6 +1561,8 @@ const OUT_NOTES = {
   story: () => "A short story from your thinking and where you landed, in a writer's words. Details removed. Takes a minute or two.",
   essay: () => "A reflection making your argument: your claims, what they assume, where you landed. Details removed. Takes a minute or two.",
 };
+const PIECE_MIN = 10;                      // the person's messages before a reflection (server/enclave.py PIECE_MIN)
+const myTurns = () => document.querySelectorAll("#log li.me").length;
 const STAGES = { drafting: "Finding the spine, drafting…", reviewing: "Questioning the draft…", rebuilding: "Rebuilding it…" };
 let outPieces = {};
 // The dialogue of this chat, if it was published from this browser: an essay may link to it (the person's choice).
@@ -1549,9 +1578,9 @@ function dialogueOfChat() {
 const pieceUrl = (id) => C.readBase ? `${C.readBase}${id}` : new URL(`read#${id}`, location.href).href;   // readBase: a page per piece, for link previews
 function outKindNow() { return document.querySelector('input[name="out-kind"]:checked').value; }
 function outShow() {
-  const kind = outKindNow(), p = outPieces[kind];
-  $("out-note").textContent = OUT_NOTES[kind]();
-  show("out-go", !p); $("out-go").disabled = false;
+  const kind = outKindNow(), p = outPieces[kind], short = kind !== "argued" && !p && myTurns() < PIECE_MIN;
+  $("out-note").textContent = short ? `A reflection needs ${PIECE_MIN} of your messages (you have ${myTurns()}).` : OUT_NOTES[kind]();
+  show("out-go", !p); $("out-go").disabled = short;
   $("out-go").textContent = kind === "story" || kind === "essay" ? "Write it" : "Prepare it";
   show("out-piece", !!p); show("out-more", !!p && !p.final && !p.published);
   show("out-pub", !!p && !p.published); show("out-where", !!p && !p.published && kind !== "argued");  // a dialogue keeps names: link only
@@ -1645,9 +1674,9 @@ async function outTakeDown() {
 }
 function openShare() {                    // drafts stay with the chat (and in its sealed record): reopening shows them
   document.querySelector('input[name="out-kind"][value="argued"]').checked = true; $("out-dlink-on").checked = false;
-  outBusy(false); outShow(); $("out").showModal();
+  outBusy(false); show("out-priv", false); outShow(); $("out").showModal();
 }
-document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; outShow(); }; });
+document.querySelectorAll('input[name="out-kind"]').forEach((r) => { r.onchange = () => { $("out-status").textContent = ""; show("out-priv", false); outShow(); }; });
 document.querySelectorAll('input[name="out-where"]').forEach((r) => { r.onchange = () => {
   const on = document.querySelector('input[name="out-where"]:checked').value === "listed";
   show("out-pen", on); if (on) { $("out-pen").value = $("out-pen").value || local(PEN) || ""; $("out-pen").focus(); }
@@ -1731,7 +1760,7 @@ function openPage() {
 }
 $("insight-close").onclick = () => $("insight-sheet").close();
 $("insight-sheet").addEventListener("click", (e) => { if (e.target === $("insight-sheet")) $("insight-sheet").close(); });   // a tap above the sheet
-$("choose").onclick = () => { if (GUEST) { show("setup"); $("setup").scrollIntoView({ behavior: "smooth" }); return; } if ($("setup").hidden) { show("proof"); scrollTo({ top: 0, behavior: "smooth" }); } else $("setup").scrollIntoView({ behavior: "smooth" }); };
+$("choose").onclick = toSetup;
 document.querySelectorAll(".more .menu button").forEach((b) => b.addEventListener("click", () => { b.closest("details").open = false; }));
 addEventListener("hashchange", openPage);
 openPage();
@@ -1773,7 +1802,7 @@ if (window.ResizeObserver) new ResizeObserver(() => {
   document.documentElement.style.setProperty("--dock-h", document.querySelector(".dock").offsetHeight + "px");
 }).observe(document.querySelector(".dock"));
 function grow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
-$("input").oninput = grow;
+$("input").oninput = () => { grow(); if ($("input").value.trim()) show("starters", false); };
 // The keyboard opening shrinks the screen: keep the latest message in view (unless they scrolled up to read).
 if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (stick) toBottom(); });
 buildChooser();
@@ -1956,7 +1985,7 @@ $("save-pdf").onclick = () => {
 $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
-$("again").onclick = () => { if (APP) { newChat(); return; } channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); show("setup"); $("ph-send").disabled = false; };
+$("again").onclick = () => { if (APP) { newChat(); return; } channel = null; document.body.classList.remove("ending"); show("ended", false); show("exp-ready", !!me); show("exp-view", !!me); show("exp-delete-all", !!me); show("no-memory-box", !me); $("ph-send").disabled = false; toSetup(); };
 // Leaving mid-dialogue asks first; with accounts, a notebook dialogue asks only while it has unsaved turns.
 window.addEventListener("beforeunload", (e) => { if ((!ACC || GUEST) && !$("chat").hidden && $("log").children.length > 1) e.preventDefault(); });
 $("save-chat").onclick = saveChat;
