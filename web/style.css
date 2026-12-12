@@ -661,6 +661,7 @@ body:has(.dock .wake:not([hidden])) #status { display: none; }   /* the chat's c
   .starters button { flex: none; }
 }
 #log li.notice .save-copy { display: block; margin: 8px auto 0; }
+#log li.notice .end-now { display: block; margin: 10px auto 0; font-weight: 600; color: var(--ink); }
 #log li.refl-note { border-color: var(--line2); color: var(--body); }   /* news, not a warning */
 #log li.refl-note button { color: var(--ink); }
 #log li.notice a.btn { display: table; margin: 10px auto 0; padding: 10px 20px; border-radius: 999px; background: var(--btn); color: var(--btn-ink); font: 600 14px/1 var(--sans); text-decoration: none; }

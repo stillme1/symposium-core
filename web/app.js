@@ -226,10 +226,13 @@ function payBox() {                       // the checkout carries the account id
 }
 function guestDone() {                    // the way on is in the notice itself, where the person is looking
   notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on. This conversation, started before signing in, isn't kept.");
+  // "End and sum up" still works at the wall: the enclave doesn't count or refuse "end" (server/enclave.py COUNTED)
+  const e = Object.assign(document.createElement("button"), { className: "link strong end-now", type: "button", textContent: "End and sum up" });
+  e.title = "End the chat and see where it got to"; e.onclick = end;
   const a = Object.assign(document.createElement("a"), { className: "btn", href: "signin", textContent: "Sign in to keep going" });
   const c = Object.assign(document.createElement("button"), { className: "link save-copy", type: "button", textContent: "Save a copy" });
   c.title = "Save this conversation on your device (the print dialog: Save as PDF)"; c.onclick = printChat;
-  $("log").lastElementChild.append(a, c); toBottom(true);
+  $("log").lastElementChild.append(e, a, c); toBottom(true);
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
