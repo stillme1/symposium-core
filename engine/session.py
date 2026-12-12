@@ -467,6 +467,7 @@ class Session:
         self.review = ""                  # the reviewer's notes on the last reply, for the next turn (run_critic)
         self.map = ""                     # the map-keeper's private map, kept across turns (run_map)
         self.insight_note = ""            # what an "Insight" press showed them, for the next turn (insight)
+        self.reflection_ready = False                      # the auto Insight's yes/no: enough here for a reflection
         self.auto_insight, self.pending_insight = "", None   # Insight on its own every N turns, unseen (auto_insight)
         self.spoken = False               # this turn's reply will be read aloud (Talk mode): the SPOKEN note
         self.flagged, self.closed = [], False   # messages the misuse check flagged (in memory only); closed after review
@@ -672,7 +673,7 @@ class Session:
     SNAPSHOT_VERSION = 1
     _FIELDS = ("history", "convo", "turn", "kept", "ledger", "log", "truncs", "started", "explains", "explained",
                "flagged", "closed", "tension_at", "tension", "user", "carry", "review", "insight_note",
-               "auto_insight", "map")
+               "auto_insight", "map", "reflection_ready")
 
     def snapshot(self):
         """Background checks still running aren't waited for. A finished one is taken in, exactly as the next turn
@@ -792,8 +793,14 @@ class Session:
             return ""
 
     def _take_insight(self, text):
-        """An auto Insight's note; a corrected map in it replaces the map."""
-        note, new_map = split_insight(text or "")
+        """An auto Insight's note; a corrected map in it replaces the map; "REFLECTION: YES" marks the dialogue ready
+        for a reflection (and stays so)."""
+        text = text or ""
+        m = re.search(r"^\s*REFLECTION:\s*(YES|NO)\b.*$", text, re.M | re.I)
+        if m:
+            self.reflection_ready = self.reflection_ready or m.group(1).upper() == "YES"
+            text = text[:m.start()] + text[m.end():]
+        note, new_map = split_insight(text)
         if new_map:
             self.map = new_map
         return note

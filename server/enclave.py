@@ -431,7 +431,7 @@ def _say(s, text):
     last = s.log[-1] if s.log else {}
     # the reply as the person sees it: with the crisis line, if code added it, inside this record (never one of its own)
     yield {"reply": last.get("sent", ""), "timing_ms": last.get("timing_ms"), "warning": last.get("warning"),
-           "closed": last.get("closed", False)}
+           "closed": last.get("closed", False), "reflection_ready": bool(getattr(s, "reflection_ready", False))}
 
 
 def _piece(st, s, t, m, side):

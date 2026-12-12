@@ -1061,7 +1061,7 @@ async function send(text, how) {
     keep(res); touchChat();
     if (APP && res.reply) trainTick();
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
-    if (res.reply && myTurns() === PIECE_MIN) reflectionReady();
+    if (res.reply && res.reflection_ready && myTurns() >= PIECE_MIN) reflectionReady();   // the outside reader judged it ready
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
