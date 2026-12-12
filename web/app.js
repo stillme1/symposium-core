@@ -227,7 +227,9 @@ function payBox() {                       // the checkout carries the account id
 function guestDone() {                    // the way on is in the notice itself, where the person is looking
   notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on. This conversation, started before signing in, isn't kept.");
   const a = Object.assign(document.createElement("a"), { className: "btn", href: "signin", textContent: "Sign in to keep going" });
-  $("log").lastElementChild.append(a); toBottom(true);
+  const c = Object.assign(document.createElement("button"), { className: "link save-copy", type: "button", textContent: "Save a copy" });
+  c.title = "Save this conversation on your device (the print dialog: Save as PDF)"; c.onclick = printChat;
+  $("log").lastElementChild.append(a, c); toBottom(true);
 }
 $("pay-check").onclick = async () => {
   try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
@@ -424,16 +426,17 @@ function settle(li, text, cls = "socrates") {
       const sp = document.createElement("button"); sp.className = "speak"; sp.type = "button"; sp.innerHTML = SPEAKER_ICON;
       sp.setAttribute("aria-label", "Read aloud"); sp.onclick = () => speak(text, sp); acts.append(sp);
     }
-    if (explainOn && explainMore) {
+    const answered = !!document.querySelector("#log li.me");   // nothing to explain or step back from before they've spoken
+    if (explainOn && explainMore && answered) {
       const b = document.createElement("button"); b.className = "explain"; b.type = "button"; b.textContent = "Explain";
       b.title = "Zoom in: say that again, step by step";
       b.onclick = () => explainLast(b); acts.append(b);
     }
-    if (moveOnOn) {                          // zoom out: back to the bigger question this thread came from
+    if (moveOnOn && answered) {              // zoom out: back to the bigger question this thread came from
       const m = document.createElement("button"); m.className = "explain moveon"; m.type = "button"; m.textContent = "Step back";
       m.title = "Zoom out: back to the bigger question"; m.onclick = () => moveOn(m); acts.append(m);
     }
-    if (insightOn && document.querySelector("#log li.me")) {                         // an outside reader's view of where they stand
+    if (insightOn && answered) {                         // an outside reader's view of where they stand
       const g = document.createElement("button"); g.className = "explain insightb"; g.type = "button"; g.textContent = "Insight";
       g.title = "An outside view: what you're getting at, what has held, what's open"; g.onclick = () => insightNow(g); acts.append(g);
     }
@@ -1003,8 +1006,12 @@ async function start(memory) {
   } catch (e) { settle(wait, `Couldn't start: ${e.message}`, "socrates thinking"); channel = null; $("send").disabled = false; if (e.code === "paywall") paywalled(); return false; }
 }
 
-// A fresh chat, before the person's first message: three starters that only fill the box, and the two rules.
-function fresh(on) { show("starters", on); show("rules-line", on); }
+// A fresh chat, before the person's first message: three starters that only fill the box, and the two rules. No
+// starters in a chat opened from a piece (it has its subject), and neither while the passphrase card is up.
+function fresh(on) {
+  const lock = !$("intro").hidden && !$("lock").hidden, arguing = !!fromPiece || !!$("log").querySelector(".from-card");
+  show("starters", on && !lock && !arguing); show("rules-line", on && !lock);
+}
 document.querySelectorAll("#starters button").forEach((b) => { b.onclick = () => {
   const t = $("input"); t.value = b.textContent + ": "; grow(); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
 }; });
@@ -1051,6 +1058,7 @@ async function send(text, how) {
     keep(res); touchChat();
     if (APP && res.reply) trainTick();
     if (res.reply) settle(li, res.reply); else { li.remove(); mood(null); }   // closed: a notice, no reply
+    if (res.reply && myTurns() === PIECE_MIN) reflectionReady();
     if (audio) { if (res.reply) { audioCache.set(res.reply, audio); out.reply = res.reply; out.audio = audio; } }   // the speaker replays it
     else if (how === "voiced" && speakOn && !mic) speak(res.reply, li.querySelector(".speak"));   // never over an open mic
     else prefetch(res.reply);
@@ -1065,7 +1073,7 @@ async function send(text, how) {
       return out;
     }
     if (e.code === "cap" || e.code === "paywall") {
-      li.remove(); mine.remove(); notice(`${e.code === "cap" ? CAP_NOTE : PAY_NOTE} ${APP ? "What you said is kept: the chat saves itself when you leave it." : "You can still End to save this dialogue."}`); $("input").value = text; out.error = e.message; $("send").disabled = false;
+      li.remove(); mine.remove(); notice(`${e.code === "cap" ? CAP_NOTE : PAY_NOTE} ${APP ? "What you said is kept: the chat saves itself when you leave it." : "You can still press “End and sum up” to save this dialogue."}`); $("input").value = text; out.error = e.message; $("send").disabled = false;
       paywalled();
       return out;
     }
@@ -1088,7 +1096,7 @@ async function end() {
   mood(null);
   if (res.retry) {                         // the notebook couldn't be updated: the dialogue stays open, to end again
     show("ended", false); show("chat"); document.body.classList.remove("ending"); document.body.classList.add("talking"); status("");
-    notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End the dialogue" again in a moment.`);
+    notice(`Your notebook wasn't updated (${res.experience_error}). Nothing is lost: press "End and sum up" again in a moment.`);
     return;
   }
   forget(); unsaved = false; keepUnsaved();
@@ -1672,6 +1680,15 @@ async function outTakeDown() {
   } catch (e) { outBusy(false, `Couldn't take it down: ${e.message}`); }
   outShow();
 }
+// Once a chat, when a reflection becomes possible: a quiet note that opens Share on the Reflection tab.
+function reflectionReady() {
+  if ($("log").querySelector(".refl-note")) return;
+  notice("You can turn this into a reflection now: a short piece written from your conversation, to keep or publish.");
+  const li = $("log").lastElementChild; li.classList.add("refl-note");
+  const b = Object.assign(document.createElement("button"), { className: "link", type: "button", textContent: "Write a reflection" });
+  b.onclick = () => { openShare(); document.querySelector('input[name="out-kind"][value="essay"]').checked = true; outShow(); };
+  li.append(" ", b);
+}
 function openShare() {                    // drafts stay with the chat (and in its sealed record): reopening shows them
   document.querySelector('input[name="out-kind"][value="argued"]').checked = true; $("out-dlink-on").checked = false;
   outBusy(false); show("out-priv", false); outShow(); $("out").showModal();
@@ -1977,11 +1994,11 @@ $("iv-del").onclick = async () => {
   catch (e) { status(`Couldn't delete it: ${e.message}`); }
 };
 // Saves the conversation on the person's own device (the browser's print dialog: "Save as PDF"). Nothing is sent anywhere.
-$("save-pdf").onclick = () => {
-  $("out").close();
+function printChat() {
   const t = document.title; document.title = `Ayigora ${NAME} conversation ${new Date().toLocaleDateString("en-CA")}`;
   window.print(); document.title = t;
-};
+}
+$("save-pdf").onclick = () => { $("out").close(); printChat(); };
 $("page-download").onclick = () => download(`${char.id}-page-${new Date().toLocaleDateString("en-CA")}.md`, pageText);
 $("ph-send").onclick = keepTraining;
 $("ph-skip").onclick = () => { show("ph-box", false); };
@@ -2016,7 +2033,7 @@ fromReady.then(() => {
   if (!fromPiece || !ACC || MCrypto.session) return;
   const s = $("from-strip"); s.hidden = false;
   s.append("You're about to argue with ", Object.assign(document.createElement("a"), { href: `read#${fromPiece.id}`, textContent: `“${fromPiece.title}”` }),
-    ". Sign in and your first chat opens from it.");
+    ". Start talking and your chat opens from it.");
 });
 // A sheet (the proof, the arrangement, settings) is a panel over the page: Escape, or a click beside it, closes it.
 const closeSheets = () => {

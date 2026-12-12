@@ -6,6 +6,17 @@
 <meta name="theme-color" content="#14120f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Ayigora: a journal that asks you why</title>
+<meta name="description" content="Write or talk through what you think. It questions your reasoning instead of agreeing with you. No flattery, no answers handed over.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ayigora">
+<meta property="og:title" content="Ayigora: a journal that asks you why">
+<meta property="og:description" content="Write or talk through what you think. It questions your reasoning instead of agreeing with you. No flattery, no answers handed over.">
+<meta property="og:url" content="https://ayigora.com/">
+<meta property="og:image" content="https://ayigora.com/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Ayigora">
+<meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -15,7 +26,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-br+5xZCXHhD+pZTDaMKZvZrU5xeNbixGyPFunDCfh27piGujqo0rwFq6iK8HcY51" rel="stylesheet">
+<link href="style.css" integrity="sha384-cuTBJXFZLurKD1H5Wnb6Fd9wgYeewu3JGbOsAHDwTqMJK4z5yZQHHMebHj9mPhZU" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" aria-live="polite">
@@ -204,7 +215,7 @@
       <h2 class="display">Say what you think.<br><em>Someone will ask you&nbsp;why.</em></h2>
       <p class="lede">Write or talk through what you think. It questions your reasoning instead of agreeing with you. No flattery, no answers handed over.</p>
       <div class="cta"><button id="choose" class="big">Start talking</button><a id="hero-read" class="btn-quiet" href="read">Read what people found <span aria-hidden="true">→</span></a></div>
-      <p class="cta-note small"><a href="#pricing">Free to start, no sign-in. Plans from $7.99 a month.</a><span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
+      <p class="cta-note small"><a href="#pricing">Free to start, no sign-in.</a> Guest chats aren't kept.<span id="have-acct"> Already have an account? <a href="signin">Sign in</a></span></p>
       <p class="wake small" aria-live="polite" hidden></p>
     </div>
     <figure class="sample">
@@ -326,14 +337,14 @@
     <div class="dock">
     <p class="wake small" aria-live="polite" hidden></p>
     <div id="starters" class="starters" hidden><button type="button">A choice I'm stuck on</button><button type="button">Something I've believed for years</button><button type="button">Something that bothered me today</button></div>
-    <p id="rules-line" class="small rules-line" hidden><b>Skip any question.</b> <b>Don't lie:</b> it only works on what you actually think.</p>
+    <p id="rules-line" class="small rules-line" hidden><b>Skip any question.</b> <b>Don't lie:</b> it only works on what you actually think.<span class="guest-only"> Guest chats aren't kept.</span></p>
     <form id="say" class="composer">
       <textarea id="input" rows="1" placeholder="Say what you think" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
       <button type="button" id="talk" class="talk" aria-label="Talk aloud" title="Talk aloud" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
-    <div class="actions"><button id="save-chat" class="link" hidden>Save</button><button id="end" class="link strong">End</button></div>
+    <div class="actions"><button id="save-chat" class="link" hidden>Save</button><button id="end" class="link strong" title="End the chat and see where it got to">End and sum up</button></div>
     </div>
   </section>
 
@@ -362,7 +373,7 @@
 </footer>
 <dialog id="insight-sheet" class="bsheet">
   <div class="grab" aria-hidden="true"></div>
-  <p class="label ins-head">◇ Stepping back</p>
+  <p class="label ins-head">◇ Insight</p>
   <p class="small">Not <span class="cname">Midwife</span>. Has only read the dialogue so far.</p>
   <div id="insight-body"></div>
   <button id="insight-close" class="ghost wide">Back to the dialogue</button>
@@ -430,6 +441,6 @@
 <script src="crypto.js" integrity="sha384-X56ONZCov17Bx2smIPkw6tEOwqltXpuE4CaYxZbSh4T+QVloXuu9E7M8bjh3l0zq"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-RZYHQkCnDVRoZIIxf4lCEf0dHukzbDDUigRQ66b1dZSiBWIHKoRJ83eldtQiAC26"></script>
+<script src="app.js" integrity="sha384-2IqJuw5gCY/3zHWBCKljTwNhTa5R5dSFHEOx8Y6keVoQDXQ0uzLG/23Xiq8+Rbsh"></script>
 </body>
 </html>

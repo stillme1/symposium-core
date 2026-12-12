@@ -17,6 +17,22 @@
   const fail = (t) => { document.querySelectorAll(".piece-head, .rule-orn").forEach((e) => { e.hidden = true; }); box.replaceChildren(el("div", { className: "empty" }, el("b", { textContent: t }), el("a", { href: "read", className: "small", textContent: "Go to Discover" }))); };
   try { if (localStorage.getItem("ayigora-session")) { const a = document.querySelector(".nav-signin"); a.textContent = "Your chats"; a.href = "./"; } } catch (e) { /* storage off */ }
   window.addEventListener("hashchange", () => location.reload());
+  // Where a visitor came from (?ref=ig), as on the app page (app.js REF): kept in this tab, gone from the address
+  // bar, and the "open" step counted once per tab. Pieces load while the server sleeps, so it's marked counted only
+  // once the server took it; otherwise the app counts it when they move on.
+  const REF = (() => {
+    try {
+      const u = new URL(location.href), r = (u.searchParams.get("ref") || "").toLowerCase();
+      if (r) { u.searchParams.delete("ref"); history.replaceState(history.state, "", u); }
+      if (/^[a-z0-9_-]{1,20}$/.test(r)) sessionStorage.setItem("ref", r);
+      return sessionStorage.getItem("ref") || "";
+    } catch (_) { return ""; }
+  })();
+  const visit = (step) => {
+    try { if (!REF || sessionStorage.getItem("ref-" + step)) return; } catch (_) { return; }
+    fetch(C.apiBase + "/api/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: REF, step }) })
+      .then((r) => { if (r.ok) sessionStorage.setItem("ref-" + step, "1"); }).catch(() => {});
+  };
   const id = location.hash.slice(1);
   const saved = store("ayigora-saved") || [];
 
@@ -66,7 +82,8 @@
   $("piece-about").textContent = `${ch.name} is an AI that asks why you believe what you believe. No flattery, no answers handed over. Argue with this piece, and publish what comes of it as a piece of your own.`;
   if (rec.edited) $("piece-from").textContent += ` Edited by its writer on ${rec.edited}.`;
   $("piece-from").hidden = false; $("piece-end").hidden = false;
-  $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}`;
+  $("piece-talk").href = `./?c=${encodeURIComponent(ch.id)}&from=${id}${REF ? `&ref=${REF}` : ""}`;
+  visit("open");
 
   const bar = $("progress"); bar.hidden = false;      // how far through the piece
   const onScroll = () => { const r = box.getBoundingClientRect(); const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight))); bar.style.width = `${p * 100}%`; };
