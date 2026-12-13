@@ -92,8 +92,9 @@ function verdict(cls, word, why) {
   $("proof-when").textContent = cls === "ok" ? `Checked on this device at ${new Date().toLocaleTimeString()}` : "";
 }
 
-// Where a visitor came from (a link with ?ref=ig): the server keeps one count per day per tag, "open" and "chat",
-// with no id and nothing about the person. Each step is counted once per tab; the tag leaves the address bar.
+// Where a visitor came from (a link with ?ref=ig): the server keeps one count per day per tag, "open", "chat", and
+// how far the chat went ("x3", "x5", "x10", "x20" messages sent), with no id and nothing about the person or what
+// they wrote. Each step is counted once per tab; the tag leaves the address bar.
 const REF = (() => {
   try {
     const u = new URL(location.href), r = (u.searchParams.get("ref") || "").toLowerCase();
@@ -108,6 +109,16 @@ function visit(step) {
     sessionStorage.setItem("ref-" + step, "1");
     fetch(C.apiBase + "/api/visit", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ref: REF, step }) }).catch(() => {});
+  } catch (_) { /* storage blocked: not counted */ }
+}
+
+// Counts this tab's sent messages, to report how far a tagged visitor's chat went (only at 3, 5, 10 and 20).
+function sent() {
+  try {
+    if (!REF) return;
+    const n = +(sessionStorage.getItem("ref-sent") || 0) + 1;
+    sessionStorage.setItem("ref-sent", String(n));
+    if ([3, 5, 10, 20].includes(n)) visit("x" + n);
   } catch (_) { /* storage blocked: not counted */ }
 }
 
@@ -1039,7 +1050,7 @@ async function say(ev) {
 // Sends a message and shows the reply as it streams. how: "typed"; "voiced" (dictated: the reply is read aloud); or
 // "talk" (Talk mode: the reply's audio comes with it and starts at once). Returns {error}, {closed} or {played}.
 async function send(text, how) {
-  $("send").disabled = true; visit("chat"); fresh(false);
+  $("send").disabled = true; visit("chat"); sent(); fresh(false);
   if (unsent && unsent.text === text) { unsent.li.remove(); }   // sent again: its bubble is already there
   else addLine(text, "me");
   const mine = unsent && unsent.text === text ? unsent.me : $("log").lastElementChild;
