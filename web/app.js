@@ -196,6 +196,7 @@ async function signIn() {                     // true if signed in (a link just 
   }
   MCrypto.session = local(SESSION);
   if (!MCrypto.session) return false;
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* not offered */ }   // ask the browser not to evict the sign-in
   if (!account) {
     try { account = (await accountCall("/api/session")).account; }
     catch (e) { if (e.code === "http_401") { signedOut(); return false; } }
@@ -226,25 +227,39 @@ async function landing() {
   document.body.classList.add("signed"); accountLine();
   await enterApp();
   if (account && (account.state === "paywall" || account.capped)) paywalled();
+  afterCheckout();
 }
 // At the month's fair use, chats and notebooks stay readable, downloadable and deletable; new exchanges wait for
 // the 1st, or a bigger plan.
 let lapsed = false;
 function paywalled() { lapsed = true; payBox(); show("paywall"); scrollTo({ top: 0, behavior: "smooth" }); }
-function payLink(url) { return `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`; }
+function payLink(url) { return `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname + "?paid=1")}`; }
+async function afterCheckout() {          // back from Dodo: the plan arrives by webhook, usually within seconds
+  if (!/[?&]paid=1/.test(location.search)) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  for (let i = 0; i < 20; i++) {
+    try { account = (await accountCall("/api/session")).account; } catch (e) { return; }
+    if (account.plan !== "free") { lapsed = false; show("paywall", false); accountLine(); notice(`You're on ${account.plan === "max" ? "Max" : "Pro"}. Thank you.`); return; }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  notice("Your payment hasn't reached us yet. If it doesn't show within a few minutes, write to support@ayigora.com.");
+}
 function payBox() {                       // the checkout carries the account id back to us in its webhook
-  const pro = account && account.plan === "free" && C.checkout, max = account && account.plan !== "max" && C.checkoutMax;
+  const pro = account && account.plan === "free" && C.checkout, max = account && account.plan === "free" && C.checkoutMax;   // Pro to Max: through support, not a second subscription
   show("pay-soon", !pro && !max); show("pay-box", !!(pro || max)); show("pay", !!pro); show("pay-max", !!max);
   show("pay-max-soon", !!pro && !max);       // Max without its own checkout: by writing to support
   if (pro) $("pay").href = payLink(C.checkout);
   if (max) $("pay-max").href = payLink(C.checkoutMax);
 }
+const INAPP = /Instagram|FBAN|FBAV/.test(navigator.userAgent);   // Instagram's or Facebook's browser: forgets sign-ins
+const PHONE = matchMedia("(pointer: coarse)").matches && !matchMedia("(display-mode: standalone)").matches && !navigator.standalone;
 function guestDone() {                    // the way on is in the notice itself, where the person is looking
-  notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on. This conversation, started before signing in, isn't kept.");
+  notice("That's the free conversation. This one isn't kept. Sign in (it's free) and your next ones are." +
+    (INAPP ? " You're in Instagram's browser, which forgets you: open Ayigora in your own browser (⋯ menu, Open in browser), then sign in there." : ""));
   // "End and sum up" still works at the wall: the enclave doesn't count or refuse "end" (server/enclave.py COUNTED)
   const e = Object.assign(document.createElement("button"), { className: "link strong end-now", type: "button", textContent: "End and sum up" });
   e.title = "End the chat and see where it got to"; e.onclick = end;
-  const a = Object.assign(document.createElement("a"), { className: "btn", href: "signin", textContent: "Sign in to keep going" });
+  const a = Object.assign(document.createElement("a"), { className: "btn", href: "signin", textContent: "Sign in, free" });
   const c = Object.assign(document.createElement("button"), { className: "link save-copy", type: "button", textContent: "Save a copy" });
   c.title = "Save this conversation on your device (the print dialog: Save as PDF)"; c.onclick = printChat;
   $("log").lastElementChild.append(e, a, c); toBottom(true);
@@ -1132,6 +1147,9 @@ async function end() {
     para(cut.replace(/^(What is |What's )?still open\b[:,]?\s*(is\s+)?/i, "").replace(/^./, (c) => c.toUpperCase()), "Still open");
   } else para(rest);
   show("exp-saved", !!res.saved);
+  show("inapp-tip", INAPP && !account);
+  const tip = !!res.saved && PHONE && !INAPP && !local("ayigora-install-tip");   // once: an installed app keeps its sign-in
+  show("install-tip", tip); if (tip) local("ayigora-install-tip", "1");
   if (res.saved && me) me.create = false;
   touchChat(lines[0]);
   training = res.placeholder;

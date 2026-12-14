@@ -1,4 +1,4 @@
-// Sign-in: asks the server to email a one-time link (relay/accounts.py). The link opens index.html#signin=<token>,
+// Sign-in: asks the server to email a one-time link and code (relay/accounts.py). The link opens index.html#signin=<token>,
 // which trades it for a session. Turnstile runs here only when config.js names a site key. Or "Sign in with Google"
 // (config.js googleClientId): Google's ID token is traded for a session here, and only the email is kept.
 "use strict";
@@ -23,7 +23,7 @@ async function send() {
       body: JSON.stringify({ email, turnstile: robot }) });
     const out = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(out.error || `the server answered ${r.status}`);
-    $("sent-to").textContent = email; $("ask").hidden = true; $("sent").hidden = false;
+    $("sent-to").textContent = email; $("ask").hidden = true; $("sent").hidden = false; $("code").focus();
   } catch (e) {
     $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
     if (window.turnstile) { turnstile.reset(); robot = ""; }
@@ -65,4 +65,23 @@ if (EMAIL) $("no-google").hidden = true;
 try { if (sessionStorage.getItem("ayigora-from")) $("from-note").hidden = false; } catch (e) { /* storage off */ }
 $("send-link").onclick = send;
 $("email").onkeydown = (e) => { if (e.key === "Enter") send(); };
+async function useCode() {                   // the emailed code, typed here: signs in this browser, wherever the email opens
+  const code = $("code").value.replace(/\D/g, "");
+  $("code-error").textContent = "";
+  if (code.length !== 6) { $("code-error").textContent = "The code has 6 digits."; return; }
+  $("use-code").disabled = true;
+  try {
+    const r = await fetch(C.apiBase + "/api/session", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: $("sent-to").textContent, code, device: deviceId() }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || `the server answered ${r.status}`);
+    localStorage.setItem("ayigora-session", out.session);
+    location.href = "./";
+  } catch (e) {
+    $("code-error").textContent = e instanceof TypeError ? "The server didn't answer: try again in a minute." : e.message;
+  } finally { $("use-code").disabled = false; }
+}
+$("use-code").onclick = useCode;
+$("code").onkeydown = (e) => { if (e.key === "Enter") useCode(); };
+$("code").oninput = () => { if ($("code").value.replace(/\D/g, "").length === 6) useCode(); };
 $("again").onclick = () => { $("sent").hidden = true; $("ask").hidden = false; $("email").focus(); };

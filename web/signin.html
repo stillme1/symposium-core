@@ -25,7 +25,7 @@
         <p id="or" class="small" hidden>or</p>
         <label>Your email <input id="email" type="email" autocomplete="email" maxlength="254"></label>
         <div id="turnstile"></div>
-        <button id="send-link" class="big">Send my sign-in link</button>
+        <button id="send-link" class="big">Email me a sign-in code</button>
       </div>
       <p id="error" class="error"></p>
       <p id="from-note" class="small from-note" hidden>After you sign in, you'll go straight to arguing with the piece you chose.</p>
@@ -35,7 +35,10 @@
   </section>
   <section id="sent" class="hero narrow" hidden>
     <h2>Check your email</h2>
-    <p class="lede">We sent a link to <b id="sent-to"></b>. It works once, for 15 minutes. Open it on this device.</p>
+    <p class="lede">We sent a code to <b id="sent-to"></b>. Type it here, or tap the link in the email. Either works once, for 15 minutes.</p>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Sign-in code">
+    <button id="use-code" class="big wide">Sign in</button>
+    <p id="code-error" class="error" aria-live="polite"></p>
     <button id="again" class="ghost wide">Use another email</button>
   </section>
   <p id="no-google" class="small no-google">No Google account? Sign-in by email is coming: write to <a href="mailto:support@ayigora.com">support@ayigora.com</a> to hear when it opens.</p>
@@ -43,6 +46,6 @@
   </div>
 </main>
 <script src="config.js" integrity="sha384-JgJbR+sez6qF2MbGri0bw1AOBt0GX4QuzTh23hyNcPSP7tWIDSzQ4nQinNoClQjM"></script>
-<script src="signin.js" integrity="sha384-EBBDLbiyrrCqBvb+NzykMztOjDbN3l1akBjpCjIrXe2p4AzdcFXqOxX2qn4Wb6bC"></script>
+<script src="signin.js" integrity="sha384-dZUWQ/l9JynjB0pIGOLwPf87z8knAK3qBS9AYFe/wXIbwlkMMCPavgQvUGC+lNEB"></script>
 </body>
 </html>

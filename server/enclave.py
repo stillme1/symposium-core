@@ -228,7 +228,8 @@ PIECES_CAPPED = {"error": "you've written this month's reflections", "code": "pi
 PIECE_SHORT = {"error": "a reflection needs a longer conversation: keep talking a while first", "code": "piece_short"}
 PIECE_MIN = 10                                             # the person's turns before a reflection (owner, 2026-12-09)
 PIECE_KINDS = ("dialogue", "argued", "story", "essay")      # drafts kept in a chat's sealed record
-COUNTED = ("say", "save", "piece", "piece_opinion")       # exchanges: marked outside the encryption on the last chunk, for the host to count
+COUNTED = ("say", "save", "piece", "piece_opinion")
+GUEST_WALL_OPS = ("explain", "summary", "move_on", "insight", "speak", "voice_token", "training_offer")   # model or voice calls a guest past the limit can't make ("end" still sums up)       # exchanges: marked outside the encryption on the last chunk, for the host to count
 
 
 def _capped(st):
@@ -511,6 +512,8 @@ def handle_inner(st, m, user_id, stored, side):
     if st.get("lapsed") and (t in LAPSED_OPS or (t == "start" and not m.get("continue"))
                              or (t == "piece" and m.get("kind") in ("story", "essay"))):
         return LAPSED
+    if st.get("guest_capped") and (t in GUEST_WALL_OPS or (t == "start" and not m.get("continue"))):
+        return GUEST_CAPPED
     if t and t.startswith(("experience_", "history_")):
         try:
             return (_history_op(st, m, user_id, side) if t.startswith("history_") else _experience_op(st, m, user_id, stored, side))
