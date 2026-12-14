@@ -210,7 +210,11 @@ function accountLine() {
   const left = plan ? `${a.pieces_left} reflection${a.pieces_left === 1 ? "" : "s"} left this month` : "";
   $("acct-line").textContent = a.plan === "free" ? "Free plan" : ""; show("acct-line", a.plan === "free");
   $("set-acct").textContent = [a.email, plan, left].filter(Boolean).join(" · ");
-  if (a.subscribed && C.portal) { $("portal").href = C.portal; show("portal"); }   // Dodo's portal: sign in by email
+  if (a.subscribed && a.plan !== "unlimited" && C.portal) { $("portal").href = C.portal; show("portal"); }   // Dodo's portal: only for payers
+  const pro = a.plan === "free" && C.checkout, max = a.plan === "free" && C.checkoutMax;   // Pro to Max via a second checkout would bill twice
+  show("up-pro", !!pro); show("up-max", !!max);   // upgrade any time, not only at the month's fair use
+  if (pro) $("up-pro").href = payLink(C.checkout);
+  if (max) $("up-max").href = payLink(C.checkoutMax);
 }
 // After the proof: without accounts, straight to choosing; with them, the landing until signed in, then the app.
 async function landing() {
@@ -227,13 +231,13 @@ async function landing() {
 // the 1st, or a bigger plan.
 let lapsed = false;
 function paywalled() { lapsed = true; payBox(); show("paywall"); scrollTo({ top: 0, behavior: "smooth" }); }
+function payLink(url) { return `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`; }
 function payBox() {                       // the checkout carries the account id back to us in its webhook
-  const link = (url) => `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(account.email)}&disableEmail=true&metadata_aid=${account.id}&redirect_url=${encodeURIComponent(location.origin + location.pathname)}`;
   const pro = account && account.plan === "free" && C.checkout, max = account && account.plan !== "max" && C.checkoutMax;
   show("pay-soon", !pro && !max); show("pay-box", !!(pro || max)); show("pay", !!pro); show("pay-max", !!max);
   show("pay-max-soon", !!pro && !max);       // Max without its own checkout: by writing to support
-  if (pro) $("pay").href = link(C.checkout);
-  if (max) $("pay-max").href = link(C.checkoutMax);
+  if (pro) $("pay").href = payLink(C.checkout);
+  if (max) $("pay-max").href = payLink(C.checkoutMax);
 }
 function guestDone() {                    // the way on is in the notice itself, where the person is looking
   notice("That's the free conversation. Sign in to keep going: it's free, and your chats are kept from then on. This conversation, started before signing in, isn't kept.");
