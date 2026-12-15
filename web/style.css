@@ -880,3 +880,4 @@ section.sheet { background: var(--s1); } section.sheet .shead { background: var(
 #convo-log li.me { align-self: flex-end; max-width: 86%; }
 #convo-log li.them { padding-left: var(--sp-4); border-left: 2px solid var(--line2); font: 400 var(--fs-md)/26px var(--serif); color: var(--body); }
 .note { margin: var(--sp-3) 0 0; font: var(--fs-sm)/var(--lh-sm) var(--sans); }
+section.sheet:focus { outline: none; }

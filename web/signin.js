@@ -25,7 +25,7 @@ async function send() {
     if (!r.ok) throw new Error(out.error || `the server answered ${r.status}`);
     $("sent-to").textContent = email; $("ask").hidden = true; $("sent").hidden = false; $("code").focus();
   } catch (e) {
-    $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
+    $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : String(e.message).replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".");
     if (window.turnstile && turnstile.reset) { turnstile.reset(); robot = ""; }   // (window.turnstile is also the #turnstile element)
   } finally { $("send-link").disabled = false; }
 }
@@ -59,7 +59,7 @@ async function withGoogle(res) {
     localStorage.setItem("ayigora-session", out.session);
     location.href = "./";
   } catch (e) {
-    $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
+    $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : String(e.message).replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".");
   }
 }
 if (EMAIL) $("no-google").hidden = true;
@@ -82,7 +82,7 @@ async function useCode() {                   // the emailed code, typed here: si
     localStorage.setItem("ayigora-session", out.session);
     location.href = "./";
   } catch (e) {
-    $("code-error").textContent = e instanceof TypeError ? "The server didn't answer: try again in a minute." : e.message;
+    $("code-error").textContent = e instanceof TypeError ? "The server didn't answer: try again in a minute." : String(e.message).replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".");
   } finally { $("use-code").disabled = false; }
 }
 $("use-code").onclick = useCode;

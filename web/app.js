@@ -275,7 +275,7 @@ async function signIn() {                     // true if signed in (a link just 
   if (m) {
     history.replaceState(null, "", location.pathname + location.search);
     try { const r = await accountCall("/api/session", { signin: m[1], device: device() }); local(SESSION, r.session); account = r.account; }
-    catch (e) { status(`Couldn't sign you in: ${e.message}`); }
+    catch (e) { status(`Couldn't sign you in. ${plain(e)}`); }
   }
   MCrypto.session = local(SESSION);
   if (!MCrypto.session) return false;
@@ -506,7 +506,7 @@ async function expGo() {
       me.create = true;
     }
     notebookReady();
-  } catch (e) { $("exp-error").textContent = e.message; me = null; status(""); }
+  } catch (e) { $("exp-error").textContent = plain(e); me = null; status(""); }
 }
 
 function applySettings(st) {
@@ -543,13 +543,13 @@ async function viewExperience() {
       }
       if (nb.archived) { const p = document.createElement("p"); p.className = "small"; p.textContent = `${nb.archived} older ${nb.archived === 1 ? "entry is" : "entries are"} kept but not shown.`; box.append(p); }
     }
-  } catch (e) { box.textContent = `Couldn't open: ${e.message}`; }
+  } catch (e) { box.textContent = `Couldn't open. ${plain(e)}`; }
 }
 
 async function setShare() {
   if (!me || me.create) return;          // new experience takes the setting when first saved
   try { await expCall({ type: "experience_settings", share_diary: $("exp-share").checked }); status("Saved."); }
-  catch (e) { status(`Not saved: ${e.message}`); }
+  catch (e) { status(`Not saved. ${plain(e)}`); }
 }
 
 async function deleteAll() {
@@ -808,7 +808,7 @@ async function speak(text, btn) {
   const me = playing;
   if (btn) btn.classList.add("on");
   try { await playAudio(audioFor(text), me); }
-  catch (e) { if (me === playing) status(`Couldn't read it aloud (${e.message}).`); }
+  catch (e) { if (me === playing) status(`Couldn't read it aloud. ${plain(e)}`); }
   if (btn && me === playing) btn.classList.remove("on");
   if (talkOn && me === playing && !busy) talkState("listening");
 }
@@ -852,7 +852,7 @@ async function dictate() {
     ws.onclose = () => { m.live = false; if (mic === m) stopDictation(false); };
   } catch (e) {
     if (mic) { try { mic.stream.getTracks().forEach((t) => t.stop()); } catch (_) { /* gone */ } }
-    mic = null; $("mic").classList.remove("on"); $("mic").setAttribute("aria-label", "Speak instead of typing"); status(`Microphone: ${e.message}`);
+    mic = null; $("mic").classList.remove("on"); $("mic").setAttribute("aria-label", "Speak instead of typing"); status(e.name === "NotAllowedError" ? "The microphone is blocked. Allow it in your browser's settings to speak." : `The microphone couldn't start. ${plain(e)}`);
   }
 }
 // tail: keep writing the last words that are still on their way (the mic button); false when the message is sent.
@@ -932,7 +932,7 @@ async function startTalk() {
   miniCall(matchMedia("(min-width: 760px) and (pointer: fine)").matches); show("call"); document.body.classList.add("calling"); callClock(true); caption("");
   talkState(busy ? "thinking" : "idle");
   keepAwake();
-  voiceToken().catch((e) => stopTalk(`Talk couldn't start (${e.message}).`));   // ready before the first press
+  voiceToken().catch((e) => stopTalk(`Talk couldn't start. ${plain(e)}`));   // ready before the first press
 }
 function stopTalk(why) {
   if (!talkOn) return;
@@ -980,7 +980,7 @@ async function pressStart() {
   } catch (e) {
     if (rec === r) rec = null;
     dropRecording(r);
-    stopTalk(`The microphone couldn't start (${e.message}).`);
+    stopTalk(`The microphone couldn't start. ${plain(e)}`);
   }
 }
 // Let go (or the second tap): wait briefly for the last words, then send them as the turn.
@@ -1008,7 +1008,7 @@ async function talkTurn(text) {
   if (r.error || r.closed) { stopTalk(r.error ? `Talk stopped (${r.error}).` : ""); return; }
   if (rec) return;                                    // they're already talking again: its voice was skipped
   try { await r.played; }
-  catch (e) { stopTalk(`Talk stopped: the reply couldn't be read aloud (${e.message}).`); return; }
+  catch (e) { stopTalk(`Talk stopped: the reply couldn't be read aloud. ${plain(e)}`); return; }
   if (talkOn && !busy && !rec) talkState("idle");
 }
 
@@ -1123,7 +1123,7 @@ async function talkOnce(obj, onDelta, onRecord) {
 // Honest and simple: say it couldn't continue, and offer a fresh start. What was said stays on screen to copy.
 function cantResume(e) {
   forget(); stopTalk();
-  notice(`This conversation couldn't be continued (${e.message}). What you wrote is still above, to copy.`);
+  notice(`This conversation couldn't be continued. ${plain(e)} What you wrote is still above, to copy.`);
   const b = document.createElement("button"); b.textContent = "Start a fresh conversation"; b.className = "ghost";
   b.onclick = () => { if (APP) { newChat(); return; } channel = null; if (straightIn()) { start(false); return; } show("chat", false); document.body.classList.remove("talking"); show("setup"); };
   const li = document.createElement("li"); li.className = "notice"; li.append(b); $("log").append(li); toBottom(true);
@@ -1159,7 +1159,7 @@ async function resumeSaved() {
     else $("input").focus();
     return true;
   } catch (e) {
-    forget(); status(`Your earlier conversation couldn't be continued (${e.message}). You can start a fresh one.`);
+    forget(); status(`Your earlier conversation couldn't be continued. ${plain(e)} You can start a fresh one.`);
     return false;
   }
 }
@@ -1817,7 +1817,7 @@ async function loadChats() {
       if (histMode === "device" && !(await idb.get(uid + "/index"))) continue;
       const r = await oneOff(uid, await withIndex({ type: "history_list", character: c.id, user_key: b64key() }, uid));
       all.push(...r.chats.map((x) => ({ ...x, character: c.id })));
-    } catch (e) { status(`Couldn't open your chats: ${e.message}`); }
+    } catch (e) { status(`Couldn't open your chats. ${plain(e)}`); }
   }
   const open = chatId && !all.some((x) => x.id === chatId) && chats.find((x) => x.id === chatId);   // listed meanwhile
   if (open) all.push(open);
@@ -1916,7 +1916,7 @@ async function openChat(e) {               // a past chat, continued: a new dial
     }
     for (const [who, text] of res.log) { if (who === "me") addLine(text, "me"); else settle(addLine("", "socrates"), text); }
     toBottom(true); $("input").focus();
-  } catch (err) { settle(wait, `Couldn't open this chat: ${err.message}`, "socrates thinking"); channel = null; if (err.code === "paywall") paywalled(); }
+  } catch (err) { failed(wait, "Couldn't open this chat.", err); channel = null; if (err.code === "paywall") paywalled(); }
 }
 
 // Settings: the account, how the chats open, memory, chats, privacy, and deleting.
@@ -2087,7 +2087,7 @@ async function outWrite() {
     const r = await talk({ type: "piece", kind }, undefined, (rec) => { if (STAGES[rec.stage]) outSay(STAGES[rec.stage]); });
     if (!r.piece) throw new Error(r.error || "nothing came back");
     outPieces[kind] = { text: r.piece, final: r.final === true }; outBusy(false);
-  } catch (e) { outBusy(false, `Couldn't write it: ${e.message}`); }
+  } catch (e) { outBusy(false, `Couldn't write it. ${plain(e)}`); }
   outShow();
 }
 async function outRewrite() {
@@ -2098,7 +2098,7 @@ async function outRewrite() {
     const r = await talk({ type: "piece_opinion", kind, text });
     if (!r.piece) throw new Error(r.error || "nothing came back");
     outPieces[kind] = { text: r.piece, final: true }; $("out-opinion").value = ""; outBusy(false, "Final. Publish it if it's yours.");
-  } catch (e) { outBusy(false, `Couldn't rewrite it: ${e.message}`); }
+  } catch (e) { outBusy(false, `Couldn't rewrite it. ${plain(e)}`); }
   outShow();
 }
 async function outPublish() {
@@ -2128,7 +2128,7 @@ async function outPublish() {
       } catch (e) { said = "Published, but not listed yet: open the link and list it from there."; }
     }
     outBusy(false, said);
-  } catch (e) { outBusy(false, `Couldn't publish: ${e.message}`); }
+  } catch (e) { outBusy(false, `Couldn't publish. ${plain(e)}`); }
   outShow();
 }
 async function outShareLink() {
@@ -2140,14 +2140,16 @@ async function outShareLink() {
 }
 async function outTakeDown() {
   const kind = outKindNow(), p = outPieces[kind];
-  if (!confirm("Take this down? The link will stop working for everyone.")) return;
+  $("out").close();
+  const sure = await ask({ title: "Take this down?", body: "The link stops working for everyone. This can't be undone.", ok: "Take it down", danger: true });
+  $("out").showModal(); if (!sure) return;
   outBusy(true, "Taking it down…");
   try {
     const r = await fetch(`${C.apiBase}/api/piece-delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, token: p.token }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
     try { const mine = JSON.parse(localStorage.getItem("ayigora-published") || "{}"); delete mine[p.id]; localStorage.setItem("ayigora-published", JSON.stringify(mine)); } catch (e) { /* ignore */ }
     delete outPieces[kind]; outBusy(false, "Taken down.");
-  } catch (e) { outBusy(false, `Couldn't take it down: ${e.message}`); }
+  } catch (e) { outBusy(false, `Couldn't take it down. ${plain(e)}`); }
   outShow();
 }
 // Once a chat, when a reflection becomes possible: a quiet note that opens Share on the Reflection tab.
@@ -2180,12 +2182,12 @@ async function shareConversation() {
     const r = await talk({ type: "share_preview" });
     if (r.error) throw new Error(r.error);
     $("share-text").textContent = r.text; $("share-send").disabled = false; $("share").showModal();
-  } catch (e) { status(`Couldn't prepare it: ${e.message}`); }
+  } catch (e) { status(`Couldn't prepare it. ${plain(e)}`); }
 }
 async function shareConfirmed() {
   $("share-send").disabled = true;
   try { await channel.send({ type: "share" }); $("share").close(); status("Sent to the builder. Thank you."); }
-  catch (e) { $("share-status").textContent = `Not sent (${e.message}).`; $("share-send").disabled = false; }
+  catch (e) { $("share-status").textContent = `Not sent. ${plain(e)}`; $("share-send").disabled = false; }
 }
 
 function download(name, text, type = "text/markdown") {
@@ -2360,7 +2362,7 @@ async function outPrivate() {
       const mine = jget(PRIVATE);
       mine[out.id] = { token: out.token, kind, chat: chatId || null, text: p.text, url: `${location.origin}${location.pathname}#s=${out.id}.${b64u(raw)}`, at: Date.now() };
       jset(PRIVATE, mine); hit = [out.id, mine[out.id]]; $("out-status").textContent = "";
-    } catch (e) { $("out-status").textContent = `Couldn't make the link: ${e.message}`; $("out-private").disabled = false; return; }
+    } catch (e) { $("out-status").textContent = `Couldn't make the link. ${plain(e)}`; $("out-private").disabled = false; return; }
     $("out-private").disabled = false;
   }
   const [id, v] = hit;
@@ -2373,7 +2375,7 @@ async function outPrivate() {
     $("out-priv-note").textContent = st.claimed
       ? `Opened by ${st.claimed.email} on ${new Date(st.claimed.at * 1000).toLocaleDateString()}. The link no longer works.`
       : "Only the first person who opens it, signed in, can read it; then the link stops working, and you'll see who it was here. We can't read it: the key is in the link.";
-  } catch (e) { $("out-priv-note").textContent = `Couldn't check it: ${e.message}`; }
+  } catch (e) { $("out-priv-note").textContent = `Couldn't check it. ${plain(e)}`; }
 }
 async function outPrivShare() {
   const url = $("out-priv-url").value;
@@ -2410,7 +2412,7 @@ async function claimShared() {
     await loadInbox(); openShared(id);
   } catch (e) {
     if (e.code === "http_404" || e.code === "http_409") { local(PENDING, null); await loadInbox(); if (inboxItems.some((x) => x.id === id)) { openShared(id); return; } }
-    status(e.code === "http_409" ? "That private link was already opened by someone else." : e.code === "http_404" ? "That private link no longer works." : `Couldn't open what was shared with you: ${e.message}`);
+    status(e.code === "http_409" ? "That private link was already opened by someone else." : e.code === "http_404" ? "That private link no longer works." : `Couldn't open what was shared with you. ${plain(e)}`);
   }
 }
 async function loadInbox() {
@@ -2498,6 +2500,24 @@ const closeSheets = () => {
   return true;
 };
 addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheets(); });
+// A sheet is a real dialog for keyboards and screen readers: named, modal, the page behind it inert, focus moved in
+// (and kept in: Tab walks only the sheet) and given back to whatever opened it when it closes.
+const sheetOpener = new Map();
+for (const sh of document.querySelectorAll("section.sheet")) {
+  sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.tabIndex = -1;
+  const h = sh.querySelector(".shead h2, .shead h3"); if (h) { h.id = h.id || `${sh.id}-title`; sh.setAttribute("aria-labelledby", h.id); }
+  new MutationObserver(() => {
+    const behind = [document.querySelector("header"), document.querySelector("main"), $("foot"), $("side")].filter(Boolean);
+    if (!sh.hidden) {
+      sheetOpener.set(sh, document.activeElement);
+      behind.forEach((el) => { el.inert = true; }); requestAnimationFrame(() => sh.focus({ preventScroll: true }));
+    } else if (![...document.querySelectorAll("section.sheet")].some((x) => !x.hidden)) {
+      behind.forEach((el) => { el.inert = false; });
+      const back = sheetOpener.get(sh); sheetOpener.delete(sh);
+      if (back && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+    }
+  }).observe(sh, { attributes: true, attributeFilter: ["hidden"] });
+}
 addEventListener("click", (e) => {
   if (e.target.closest("section.sheet, dialog, [data-open], #badge, a[href^='#'], #open-settings, #choose, #toast")) return;
   if (document.querySelector("section.sheet:not([hidden])")) { closeSheets(); e.preventDefault(); }

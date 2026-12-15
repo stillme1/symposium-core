@@ -120,6 +120,18 @@
     catch (e) { /* cancelled */ }
   };
 
+  // An in-page sheet, never the browser's pop-ups: resolves to the field's value (or true), or null on Cancel.
+  const ask = ({ title, body = "", ok = "OK", cancel = "Cancel", danger = false, input = null }) => new Promise((done) => {
+    const d = $("ask"); $("ask-title").textContent = title; $("ask-body").textContent = body;
+    $("ask-field").hidden = !input; if (input) { $("ask-label").textContent = input.label; $("ask-input").value = input.value || ""; }
+    $("ask-ok").textContent = ok; $("ask-ok").className = "big" + (danger ? " danger" : "");
+    $("ask-cancel").hidden = cancel === false; $("ask-cancel").textContent = cancel || "";
+    let v = null;
+    $("ask-form").onsubmit = (e) => { e.preventDefault(); v = input ? $("ask-input").value.trim() : true; d.close(); };
+    $("ask-cancel").onclick = () => d.close();
+    d.onclose = () => done(v);
+    d.showModal(); (input ? $("ask-input") : $("ask-ok")).focus();
+  });
   const mine = store("ayigora-published") || {};
   if (mine[id]) {
     $("piece-own").hidden = false;
@@ -134,11 +146,14 @@
     };
     const asleep = (e, what) => {
       if (C.wakeUrl) fetch(C.wakeUrl, { method: "POST" }).catch(() => {});      // it sleeps when idle
-      alert(`Couldn't ${what} (${e.message}). The server may be asleep: it's waking now, so try again in a minute or two.`);
+      ask({ title: `Couldn't ${what}`, body: "Ayigora may be asleep. It's waking up now: try again in a minute or two.", ok: "OK", cancel: false });
     };
     lb.onclick = async () => {
       let pen = store("ayigora-pen") || "";
-      if (!listed) { pen = prompt("Pen name to list it under (shown with the piece):", pen || ""); if (pen === null) return; store("ayigora-pen", pen.trim()); }
+      if (!listed) {
+        pen = await ask({ title: "List it in Discover", body: "It's shown with the name you choose here. Leave it empty to be Anonymous.", ok: "List it", input: { label: "Pen name", value: pen } });
+        if (pen === null) return; store("ayigora-pen", pen);
+      }
       try { await post("/api/piece-meta", { listed: !listed, pen: pen.trim() }); listed = !listed; drawList(); }
       catch (e) { asleep(e, "change it"); }
     };
@@ -149,11 +164,11 @@
       $("piece-save-edit").onclick = async () => {
         $("piece-save-edit").disabled = true; $("piece-edit-msg").textContent = "Saving…";
         try { await post("/api/piece-edit", { text: $("piece-text").value }); location.reload(); }
-        catch (e) { $("piece-edit-msg").textContent = `Couldn't save: ${e.message}`; $("piece-save-edit").disabled = false; }
+        catch (e) { $("piece-edit-msg").textContent = "Couldn't save it. Try again in a moment."; $("piece-save-edit").disabled = false; }
       };
     }
     $("piece-down").onclick = async () => {
-      if (!confirm("Take this down? The link will stop working for everyone.")) return;
+      if (!(await ask({ title: "Take this down?", body: "The link stops working for everyone. This can't be undone.", ok: "Take it down", danger: true }))) return;
       try {
         await post("/api/piece-delete", {});
         delete mine[id]; store("ayigora-published", mine);

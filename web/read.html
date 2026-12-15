@@ -11,7 +11,7 @@
 <title>Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-P5+h/hd+KvBj8iGOo5NWdqco512OLOQ5K3pvGFSjacUsq3wsPqw9SpMKAUsOKPC7" rel="stylesheet">
+<link href="style.css" integrity="sha384-pKVuR9vMD/tP8CwlsqjU0NAg3G/F97axbvjwbWZgK7DsVdonbqkblo+cxtTfOKB7" rel="stylesheet">
 </head>
 <body class="idle reading">
 <div id="progress" class="progress" hidden></div>
@@ -51,12 +51,20 @@
   </div>
   <section id="more-box" hidden><h3 class="disc-h3">More from Discover</h3><div id="more" class="cards"></div></section>
 </main>
+<dialog id="ask" class="panel glass ask" aria-labelledby="ask-title">
+  <form id="ask-form" method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-body" class="ask-body"></p>
+    <label id="ask-field" class="ask-field" hidden><span id="ask-label"></span><input id="ask-input" maxlength="40"></label>
+    <div class="ask-actions"><button id="ask-ok" type="submit" class="big">OK</button><button id="ask-cancel" type="button" class="ghost">Cancel</button></div>
+  </form>
+</dialog>
 <footer class="site-foot">
   <div class="foot-in"><p class="foot-mark"><a href="./">Ayigora<span class="logo" aria-hidden="true"></span></a><span>Say what you think. Someone will ask you why.</span></p>
   <nav aria-label="More"><a href="read">Discover</a><a href="./#pricing">Pricing</a><a href="./#privacy">Privacy</a><a href="./#terms">Terms</a><a href="mailto:support@ayigora.com">Contact</a></nav></div>
 </footer>
 <script src="config.js" integrity="sha384-UTR6UaZ1BhqT9GCIZIS9hart+I6SEOgLG3MENFI+XwnT/sGODj/tfO9Kmynn6C/Z"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
-<script src="read.js" integrity="sha384-69Faqfu1Jk3xbz+JHaUsT/jJlnoXn7kiGegzh2QugMLa4KMUjGpQzSFG+1kMaWKu"></script>
+<script src="read.js" integrity="sha384-5aRfIpA/gwtKyklqsMeG3qR+TE7swRUm8jCfG0CSo87UiLFgIJ5NFqb1Gw2XRt5F"></script>
 </body>
 </html>
