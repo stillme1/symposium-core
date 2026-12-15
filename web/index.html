@@ -26,7 +26,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-JBCwqj/tzeKWrICuFwClSDoqgdoYY7d6yU7lJbQjY6IDAXpa1vQ+FkUim8gXRE6V" rel="stylesheet">
+<link href="style.css" integrity="sha384-P5+h/hd+KvBj8iGOo5NWdqco512OLOQ5K3pvGFSjacUsq3wsPqw9SpMKAUsOKPC7" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" role="status" aria-label="Loading">
@@ -52,7 +52,7 @@
   <select id="pick" aria-label="Who questions you"></select>
   <p id="hdr-char" class="hdr-char" aria-hidden="true"><span class="cname">Midwife</span></p>
   <nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="#pricing">Pricing</a><a href="signin" class="nav-signin">Sign in</a></nav>
-  <div class="hdr-end"><button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text">Checking…</span></button><button id="share-out" class="share-btn" aria-label="Share this conversation"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>Share</span></button></div>
+  <div class="hdr-end"><button id="badge" class="badge pending" aria-live="polite"><svg class="lock" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg><span id="badge-text" data-short="Checking">Checking…</span></button><button type="button" id="talk" class="talk hdr-icon" aria-label="Talk aloud" title="Talk aloud" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button><button id="share-out" class="share-btn" aria-label="Share this conversation"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>Share</span></button></div>
 </header>
 <p id="outage" class="outage" role="status" hidden></p>
 
@@ -342,7 +342,6 @@
     <form id="say" class="composer">
       <textarea id="input" rows="1" placeholder="Say what you think" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
-      <button type="button" id="talk" class="talk" aria-label="Talk aloud" title="Talk aloud" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
       <button type="submit" id="send" aria-label="Send"><span aria-hidden="true">↑</span></button>
     </form>
     <div class="actions"><button id="save-chat" class="link" hidden>Save</button><button id="end" class="link strong" title="End the chat and see where it got to">End and sum up</button></div>
@@ -351,23 +350,26 @@
 
   <section id="ended" hidden>
     <p id="ended-meta" class="label meta"></p>
-    <div id="page-box" class="card page" hidden>
-      <h3>Where this ended</h3>
-      <h2 id="page-title"></h2>
-      <div id="page"></div>
-    </div>
-    <p id="exp-saved" class="note" hidden><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg> Kept. Only you can open it.</p>
+    <article id="page-box" class="card page" aria-busy="true">
+      <p class="label accent">Where this ended</p>
+      <h2 id="page-title"><span class="skel-line w60"></span></h2>
+      <div id="page"><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line w80"></span></div>
+      <p id="page-status" class="small" aria-live="polite"></p>
+    </article>
+    <section id="refl-box" class="card refl" aria-labelledby="refl-h" hidden>
+      <p class="label">Reflection</p>
+      <h3 id="refl-h" class="refl-h">Write this up</h3>
+      <p id="refl-note" class="small">A short essay in your words, reasoning through what you said here. Details removed. Takes about a minute.</p>
+      <button id="refl-go" class="primary">Write it</button>
+      <p id="refl-stage" class="stage" aria-live="polite" hidden></p>
+      <div id="refl-piece" class="piece" hidden></div>
+      <div id="refl-acts" class="row-acts" hidden><button id="refl-pdf" class="secondary">Download PDF</button><button id="refl-pub" class="secondary">Publish or share…</button></div>
+    </section>
+    <p id="exp-saved" class="note" hidden>Kept. Only you can open it.</p>
     <p id="install-tip" class="note" hidden>Keep Ayigora on your Home Screen: it stays signed in there. In your browser's Share menu, choose Add to Home Screen.</p>
     <p id="inapp-tip" class="note" hidden>You're in Instagram's browser, which forgets you. To come back to Ayigora, open it in your own browser: ⋯ menu, Open in browser.</p>
-    <div class="stack"><button id="again" class="big">Talk again</button><button id="share-end" class="ghost wide">Share this conversation</button><button id="page-download" class="ghost wide">Save a copy</button></div>
-    <div id="ph-box" class="card" hidden>
-      <h3>Help train <span class="cname">Midwife</span>?</h3>
-      <p>The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
-      <pre id="placeholder"></pre>
-      <button id="ph-send">Keep this for training</button> <button id="ph-skip" class="link">Don't keep it</button>
-      <p id="ph-status"></p>
-    </div>
-    
+    <div class="end-acts"><button id="again" class="secondary">Talk again</button><button id="share-end" class="secondary">Share the conversation</button><button id="page-download" class="quiet">Save a copy</button></div>
+    <details id="convo" class="convo"><summary>See the conversation</summary><ol id="convo-log"></ol></details>
   </section>
 </main>
 <footer id="foot" class="site-foot">
@@ -423,13 +425,6 @@
   <p class="small">Only you can open this: it's sealed with your key, and the shared copy is gone.</p>
   <div class="out-own"><button id="iv-pdf" class="ghost">Download PDF</button><button id="iv-del" class="link danger">Delete</button></div>
 </dialog>
-<dialog id="train" class="panel glass">
-  <h2>Help train <span class="cname">Midwife</span>?</h2>
-  <p class="small">The AI looked back at this dialogue for lessons. This is <strong>exactly</strong> what would be kept, word for word, <strong>to improve and train future versions of <span class="cname">Midwife</span></strong>. Personal information has been removed; if you see any, don't send it. The people running this service will read it.</p>
-  <pre id="train-text"></pre>
-  <button id="train-keep">Keep this for training</button> <button id="train-skip" class="link">Not now</button> <button id="train-never" class="link">Don't ask again</button>
-  <p id="train-status" class="small"></p>
-</dialog>
 <dialog id="share" class="panel glass">
   <h2>Send this conversation to the builder?</h2>
   <p class="small">This is exactly what would be sent. The people running this service will read it. Nothing is sent unless you press Send.</p>
@@ -462,11 +457,11 @@
 <p id="toast" class="toast" role="status" hidden></p>
 <p id="status" class="small" aria-live="polite"></p>
 <script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
-<script src="config.js" integrity="sha384-JgJbR+sez6qF2MbGri0bw1AOBt0GX4QuzTh23hyNcPSP7tWIDSzQ4nQinNoClQjM"></script>
+<script src="config.js" integrity="sha384-UTR6UaZ1BhqT9GCIZIS9hart+I6SEOgLG3MENFI+XwnT/sGODj/tfO9Kmynn6C/Z"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
 <script src="crypto.js" integrity="sha384-X56ONZCov17Bx2smIPkw6tEOwqltXpuE4CaYxZbSh4T+QVloXuu9E7M8bjh3l0zq"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-Fe0PmCa53AaqpwDldOX1Mey0N+WWM2X0ivD0YImzSXMghFq4y1mKThMwRpTYOEza"></script>
+<script src="app.js" integrity="sha384-RSm/RuDXY0vOe7GeD46nGRAECZ+j2RJBm2gf6+mZec1TyNGLkS9feuQIe3OgR4Tf"></script>
 </body>
 </html>

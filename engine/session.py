@@ -12,7 +12,8 @@ Each turn:
      record of its own.
   4. In the background: the GUARD (misuse) and the READER (quotes two of the person's own lines that pull
      apart, if any). The reply never waits for them: the next turn takes in what has finished (waiting at most
-     BG_WAIT). A misuse warning therefore comes with the reply after the flagged message.
+     BG_WAIT; never for the critic or the map). A misuse warning therefore comes with the reply after the flagged
+     message.
   5. TENSION CHECK: every `every` exchanges (pack.json "tension", default 10), or earlier when the reader's two
      quotes are both checked verbatim by code (at most once per `gap`), a strong model reads the whole
      conversation blind and may suggest a tension to explore, with any further lines its prompt asks for. It
@@ -497,10 +498,15 @@ class Session:
         public = PRIVATE.sub("", raw).strip() or "(No reply came. Say that again?)"
         return raw, public, stop == "max_tokens"
 
-    def open(self, piece=None):
-        """The opening line; with `piece` (a published piece's text), opening from it."""
+    def open(self, piece=None, fixed=None):
+        """The opening line; with `piece` (a published piece's text), opening from it. With `fixed` (the pack's
+        "opening", for a chat with nothing to remember yet) and no piece, that line, at once: no model call."""
         piece = str(piece or "").strip()[:PIECE_CHARS]
         self.history.append({"role": "user", "content": FROM_PIECE.format(text=piece) if piece else OPENING})
+        if fixed and not piece:
+            self.history.append({"role": "assistant", "content": fixed})
+            self.convo.append((0, self.name, fixed))
+            return fixed
         raw, public, tr = self._ask_persona()
         self.history.append({"role": "assistant", "content": raw})
         self.convo.append((0, self.name, public))
@@ -529,7 +535,9 @@ class Session:
 
     def _settle(self, deadline=None, drop=True):
         """Takes in the last turn's reader and guard. Finished ones are applied; one still running at the deadline is
-        dropped if `drop` (a dropped reader fires nothing; a dropped guard counts as no misuse), else left for later."""
+        dropped if `drop` (a dropped reader fires nothing; a dropped guard counts as no misuse), else left for later.
+        The critic and the map are never waited for (they read the whole conversation, so they take longer as it
+        grows, and a quick reply used to wait up to BG_WAIT for them): taken in when finished, else left for later."""
         bg = self.pending_bg
         if not bg:
             return
@@ -537,10 +545,11 @@ class Session:
             f = bg.get(key)
             if f is None:
                 continue
+            advisory = key in ("critic", "map") and deadline is not None   # a turn never waits; evals (no deadline) do
             try:
-                res = f.result(timeout=self._left(deadline) if drop else 0)
+                res = f.result(timeout=0 if advisory or not drop else self._left(deadline))
             except FutureTimeout:
-                if drop:
+                if drop and not advisory:
                     bg[key] = None
                     bg["entry"][key + "_late"] = True
                 continue
@@ -654,6 +663,7 @@ class Session:
         self.convo += [(turn, "User", user), (turn, self.name, public)]
         entry["sent"] = public
         self.log.append(entry)
+        self._settle(drop=False)                       # a critic or map that finished late: taken in, never waited for
         f_crit = pool.submit(run_critic, self.pack, self.convo[:-2], user, public) if self.pack.has("critic") else None
         f_map = pool.submit(run_map, self.pack, self.convo[:], self.map) if self.pack.has("map") else None
         self.pending_bg = {"entry": entry, "user": user, "reader": f_read, "guard": f_guard, "critic": f_crit,

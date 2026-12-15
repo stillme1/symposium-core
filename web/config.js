@@ -5,7 +5,8 @@ window.MIDWIFE_CONFIG = {
   characters: [
     { id: "midwife", name: "Midwife", after: "After Plato's Socrates",
       quote: "I don't know the answer. I think you might.",
-      about: "Asks, and tests what you say against your own life." },
+      about: "Asks, and tests what you say against your own life.",
+      opening: "Tell me something you believe, about anything. I'll ask you why." },   // shown at once; the enclave's own line wins
     { id: "zarathustra", name: "Zarathustra", after: "After Nietzsche", hidden: true,   // owner, 2026-12-07: off until rebuilt and tested
       quote: "I'll say where I stand. Then you choose, and you pay for it.",
       about: "Blunt. Hard on your reasons, never on your choice." },

@@ -39,7 +39,7 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "piece_publish", "kind"}   the piece of that kind as last shown, made public: -> {"published": {"id", "token"}}; outside the
                   encryption, `publish` (id, sha256 of the token, kind, character, text) for the host to keep at a
                   public address. The token, kept by the page, lets the person take it down (host: /api/piece-delete)
-  {"type": "share_redacted"} (the dialogue with details removed)   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"}
+  {"type": "share_redacted"} (the dialogue with details removed)   {"type": "summary"}   {"type": "explain"}   {"type": "move_on"} ("Step back" on the page)   {"type": "insight"}   {"type": "end"} ("training": false: no training text written)
   {"type": "save"}   a notebook dialogue: add it so far to the notebook (sealed for the host), and carry on
              "say" and "save" are exchanges: their last chunk carries "exchange": 1 outside the encryption, for the
              host to count (accounts); when the host sends "capped": true, "say" is refused (code "cap"); "save" still
@@ -577,7 +577,9 @@ def handle_inner(st, m, user_id, stored, side):
                     "pieces": {k: {"text": p["text"], "final": p.get("final") is True, "published": p.get("published")}
                                for k, p in st["pieces"].items()}}
         st["session"], st["character"] = s, cid
-        return {"reply": s.open(m.get("piece")), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
+        # a chat with nothing to remember yet opens on the pack's fixed line, at once; a notebook's is written
+        fixed = char["pack"].meta.get("opening") if (not user or st.get("created")) else None
+        return {"reply": s.open(m.get("piece"), fixed if isinstance(fixed, str) else None), "chat": st["hid"] if st.get("history") else None, "explain": st["session"].can_explain(), "move_on": st["session"].pack.has("move_on_request"), "insight": st["session"].pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid}
     if t == "resume":
         if st.get("session"):
@@ -682,7 +684,8 @@ def handle_inner(st, m, user_id, stored, side):
         return out
     if t == "end":
         out = {"page": None, "placeholder": None, "saved": False}
-        for k, fn in (("page", s.takeaway), ("placeholder", s.placeholder)):
+        # the training ask is off on the page (its text is written for the builder, not the person): not written
+        for k, fn in (("page", s.takeaway),) + ((("placeholder", s.placeholder),) if m.get("training") is not False else ()):
             try:
                 out[k] = fn()
             except RuntimeError as e:
