@@ -118,9 +118,16 @@ function plain(e) {
   return m.replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".");
 }
 
+let earlyAccount = null;                   // the session check, run alongside the proof (owner decision 7, 2026-12-15)
 async function verify() {
   const badge = $("badge");
   let proved = null;
+  // Only the host sees this request (the token goes to it either way), and nothing of a chat is sent before the
+  // proof is checked; so it needn't wait for the proof. About 0.8 s less on the loading screen.
+  if (ACC && !/^#signin=/.test(location.hash) && local(SESSION)) {
+    MCrypto.session = local(SESSION);
+    earlyAccount = accountCall("/api/session").then((r) => r.account, (e) => { throw e; }); earlyAccount.catch(() => {});
+  }
   for (let tries = 0; !proved; tries++) {
     try { proved = await attest(); }
     catch (e) {
@@ -281,8 +288,8 @@ async function signIn() {                     // true if signed in (a link just 
   if (!MCrypto.session) return false;
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* not offered */ }   // ask the browser not to evict the sign-in
   if (!account) {
-    try { account = (await accountCall("/api/session")).account; }
-    catch (e) { if (e.code === "http_401") { signedOut(); return false; } }
+    try { account = earlyAccount ? await earlyAccount : (await accountCall("/api/session")).account; earlyAccount = null; }
+    catch (e) { earlyAccount = null; if (e.code === "http_401") { signedOut(); return false; } }
   }
   return true;
 }
@@ -635,7 +642,7 @@ function settle(li, text, cls = "socrates") {
       const m = document.createElement("button"); m.className = "explain moveon"; m.type = "button"; m.textContent = "Step back";
       m.title = "Zoom out: back to the bigger question"; m.onclick = () => moveOn(m); acts.append(m);
     }
-    if (insightOn && answered) {                         // an outside reader's view of where they stand
+    if (insightOn && answered && myTurns() >= 4) {                       // an outside reader's view of where they stand
       const g = document.createElement("button"); g.className = "explain insightb"; g.type = "button"; g.textContent = "Insight";
       g.title = "An outside view: what you're getting at, what has held, what's open"; g.onclick = () => insightNow(g); acts.append(g);
     }

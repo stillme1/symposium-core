@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#14120f">
+<meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#12100d" media="(prefers-color-scheme: dark)">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https: wss://api.deepgram.com; media-src blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Ayigora: a journal that asks you why</title>
 <meta name="description" content="Write or talk through what you think. It questions your reasoning instead of agreeing with you. No flattery, no answers handed over.">
@@ -26,7 +26,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ayigora">
 <script src="boot.js" integrity="sha384-qLK5mKw5X8+L28UOoL5jtai/xL8y4G0ehJzqkPp23nEoJvDajrONS2o7+G+0JgGj"></script>
-<link href="style.css" integrity="sha384-pKVuR9vMD/tP8CwlsqjU0NAg3G/F97axbvjwbWZgK7DsVdonbqkblo+cxtTfOKB7" rel="stylesheet">
+<link href="style.css" integrity="sha384-Ar9SS9Ws2SwuJ+m1v+VOSRn4aD7yBKfeRHKmtxTfambe1o6zo8VdNaMZNkXBpTGA" rel="stylesheet">
 </head>
 <body class="idle">
 <div id="boot" class="boot" role="status" aria-label="Loading">
@@ -338,7 +338,7 @@
     <div class="dock">
     <p class="wake small" aria-live="polite" hidden></p>
     <div id="starters" class="starters" hidden><button type="button">A choice I'm stuck on</button><button type="button">Something I've believed for years</button><button type="button">Something that bothered me today</button></div>
-    <p id="rules-line" class="small rules-line" hidden><b>Skip any question.</b> <b>Don't lie:</b> it only works on what you actually think.<span class="guest-only"> Sign in to keep this chat.</span></p>
+    <p id="rules-line" class="small rules-line" hidden><b>Skip any question.</b> <b>Don't lie:</b> it only works on what you actually think.</p>
     <form id="say" class="composer">
       <textarea id="input" rows="1" placeholder="Say what you think" required></textarea>
       <button type="button" id="mic" class="mic" aria-label="Speak instead of typing" hidden><svg class="mic-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="stop" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="currentColor"/></svg> Stop</span></button>
@@ -456,12 +456,12 @@
 </dialog>
 <p id="toast" class="toast" role="status" hidden></p>
 <p id="status" class="small" aria-live="polite"></p>
-<script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script>
+<template id="lazy-argon2"><script src="argon2.js" integrity="sha384-BR2Zcq492cqSLU3EGxe31JdEFQHUXDCsgBp6jQx0fUoTL5gJGyHlfsZF5dirDK07"></script></template>
 <script src="config.js" integrity="sha384-UTR6UaZ1BhqT9GCIZIS9hart+I6SEOgLG3MENFI+XwnT/sGODj/tfO9Kmynn6C/Z"></script>
 <script src="attest.js" integrity="sha384-IQqQdCLjdEEnMXsrvr8HvesQDROmr8J5d24GEHt5jcm1x7wC03QNoJxKtf5syzjr"></script>
-<script src="crypto.js" integrity="sha384-X56ONZCov17Bx2smIPkw6tEOwqltXpuE4CaYxZbSh4T+QVloXuu9E7M8bjh3l0zq"></script>
+<script src="crypto.js" integrity="sha384-wSyt99eQQidWl7koRUyOBbZFAo+ht9Uv0ZzshqNqvj6BJIBvsfrbPjXXZK/MDW7m"></script>
 <script src="piece.js" integrity="sha384-wQ5aPaSSTLhZU1rx0EGBc6X9co6O3pvRzCnV4i1gx+sBZTo30GqQ4B039WWlGBiI"></script>
 <script src="words.js" integrity="sha384-sLMJySBw4gfU/Zn4EmCPiUm1tn7VM4wHMTz/pFC67PxjYD3qvYWNjguhwXoxTIyu"></script>
-<script src="app.js" integrity="sha384-ysF2swIBNo4QTrfyf+86lBoAvT2Z+QAbklsGh1QpflZGQnit2qOIQiLdBueamu5K"></script>
+<script src="app.js" integrity="sha384-2B2/yZCQyvQanW3Wtjz85GZHX4K0VQzZGpiTKEL8e3L8kOQ2Re7FhsGT06fkv7+/"></script>
 </body>
 </html>

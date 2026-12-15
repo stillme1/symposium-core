@@ -15,6 +15,19 @@ function pad(bytes) {
 // With accounts on (web/config.js), the signed-in session goes with every message; the host checks it.
 const auth = () => (window.MCrypto.session ? { Authorization: "Bearer " + window.MCrypto.session } : {});
 
+// argon2 (13 KB) only opens a passphrase, so it loads when one is first used, pinned by the same integrity hash
+// as the page's other scripts (index.html keeps the tag in a <template>, where tools/hash_web.py pins it).
+let argonP = null;
+function argonLoaded() {
+  if (window.hashwasm) return Promise.resolve();
+  return argonP || (argonP = new Promise((ok, no) => {
+    const t = document.getElementById("lazy-argon2"), src = t && t.content.querySelector("script");
+    if (!src) { no(new Error("the passphrase code isn't on this page")); return; }
+    const s = document.createElement("script"); s.src = src.getAttribute("src"); s.integrity = src.getAttribute("integrity");
+    s.onload = () => ok(); s.onerror = () => { argonP = null; no(new Error("the passphrase code couldn't load")); };
+    document.head.append(s);
+  }));
+}
 async function openChannel(enclaveSpki, apiBase, userId = null) {
   const enclaveKey = await crypto.subtle.importKey("spki", enclaveSpki, { name: "ECDH", namedCurve: "P-256" }, false, []);
   const mine = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
@@ -92,6 +105,7 @@ const KDF = { iterations: 3, memorySize: 65536, parallelism: 1 };     // memoryS
 async function identity(name, pass) {
   const n = name.trim().toLowerCase().normalize("NFC");
   const salt = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("symposium-notebook-salt-v1|" + n))).slice(0, 16);
+  await argonLoaded();
   const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
   return fromRoot(root, "symposium-notebook-id-v1", "symposium-notebook-key-v1");
 }
@@ -168,6 +182,7 @@ async function passkeyCreate(label) {
 //   "ayigora-account-id-v1", "ayigora-account-key-v1"
 async function passphraseUnlock(accountId, pass) {
   const salt = (await sha(enc.encode("ayigora-account-salt-v1|" + accountId))).slice(0, 16);
+  await argonLoaded();
   const root = await hashwasm.argon2id({ password: pass.normalize("NFC"), salt, ...KDF, hashLength: 32, outputType: "binary" });
   return { cred: Attest.hex(await sha(enc.encode("ayigora-passphrase-v1"))), root, passphrase: true };
 }

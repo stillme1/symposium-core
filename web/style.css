@@ -1,10 +1,11 @@
 [hidden] { display: none !important; }
 /* A written dialogue, framed. Serif (Newsreader) = something said, or a title; sans (Inter) = machinery. Three text
    levels by role (ink: read this; body: supporting; muted: optional); a surface (card) means one unit; the accent
-   sparingly. Each character has one colour (--c) and one mark (--mark). Fonts are served from this site (OFL). */
-@font-face { font-family: "Newsreader"; src: url(newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
-@font-face { font-family: "Newsreader"; src: url(newsreader-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
-@font-face { font-family: "Inter"; src: url(inter.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+   sparingly. Each character has one colour (--c) and one mark (--mark). Fonts are served from this site (OFL), cut to
+   Latin and the weights used (400-600; italic 400) with fontTools: 245 KB to 142 KB. */
+@font-face { font-family: "Newsreader"; src: url(newsreader.woff2) format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url(newsreader-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url(inter.woff2) format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --bg: #12100d; --s1: #1e1b16; --s2: #2b2721; --line: rgba(236,229,214,.12); --line2: rgba(236,229,214,.26);
   --ink: #f3ede0; --body: #c8c0af; --muted: #9a917f;
@@ -881,3 +882,10 @@ section.sheet { background: var(--s1); } section.sheet .shead { background: var(
 #convo-log li.them { padding-left: var(--sp-4); border-left: 2px solid var(--line2); font: 400 var(--fs-md)/26px var(--serif); color: var(--body); }
 .note { margin: var(--sp-3) 0 0; font: var(--fs-sm)/var(--lh-sm) var(--sans); }
 section.sheet:focus { outline: none; }
+/* A piece and Discover don't jump while loading (shared links land here): the page holds its height, and the piece's
+   head and text keep their room until they arrive. */
+body.reading main { min-height: calc(100svh - 60px); }
+#piece-kind:empty { min-height: 14px; } #piece-by:empty { min-height: 21px; }
+#piece-title:empty { min-height: 2.12em; }
+#piece:has(> p.small:only-child) { min-height: 70vh; }
+#piece > p.small:only-child { visibility: hidden; }
