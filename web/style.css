@@ -800,6 +800,7 @@ li.me { padding: 10px var(--sp-4); border-radius: var(--r) var(--r) var(--r-sm) 
 #log li.guest-wall a.btn { display: flex; align-items: center; justify-content: center; height: var(--h-lg); margin: var(--sp-4) 0 var(--sp-2); padding: 0 var(--sp-5); border-radius: var(--r-pill); font: 600 var(--fs-md)/1 var(--sans); }
 #log li.guest-wall .end-now, #log li.guest-wall .save-copy { display: inline-flex; margin: 0 var(--sp-2); height: var(--h-sm); padding: 0 var(--sp-2); font: 500 var(--fs-sm)/1 var(--sans); color: var(--body); text-decoration: none; }
 body.walled .starters, body.walled .rules-line { display: none !important; }
+body.walled #end { visibility: hidden; }     /* the wall card offers it; once is enough */
 /* the composer: a clear focus ring; the voice buttons step aside while there's text; Send greys while empty */
 .composer { align-items: flex-end; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border-radius: calc(var(--h) / 2 + var(--sp-1)); transition: border-color .15s, box-shadow .15s; }
 .composer:focus-within { border-color: var(--body); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
@@ -889,3 +890,6 @@ body.reading main { min-height: calc(100svh - 60px); }
 #piece-title:empty { min-height: 2.12em; }
 #piece:has(> p.small:only-child) { min-height: 70vh; }
 #piece > p.small:only-child { visibility: hidden; }
+@media (max-width: 480px) {     /* the character's name gives way to the badge on a phone, never touches it */
+  .hdr-char { letter-spacing: .14em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: var(--sp-2); }
+}
