@@ -704,3 +704,42 @@ body.signed .wordmark { margin: 6px 0 12px 6px; align-self: flex-start; }
 .guest #nb-sec > h3, .guest #exp-form, .guest #no-memory-box .or { display: none; }
 #pay-max { margin-left: 8px; } #pay-max-soon { display: block; margin: 4px 0 10px; }
 #piece-editor { margin: 12px 0; } #piece-text { height: auto; min-height: 50vh; padding: 12px 14px; font: 400 17px/26px var(--serif); resize: vertical; }
+
+/* ---------- round 5: accounts (the lock card, in-page sheets, quiet privacy, plans) ---------- */
+/* The header badge speaks only when something is wrong (a failed proof, or a dev server); a working seal is quiet. */
+.badge.ok, .badge.pending { display: none; }
+.outage { position: sticky; top: 56px; z-index: 5; margin: 0 auto; max-width: var(--col); padding: 8px 14px; border-radius: 999px; background: var(--s1); border: 1px solid var(--line2); font: 13px/18px var(--sans); color: var(--body); text-align: center; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 30; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 14px; background: var(--btn); color: var(--btn-ink); font: 500 14px/20px var(--sans); box-shadow: var(--shadow); text-align: center; }
+dialog.ask { width: min(440px, 100vw - 32px); padding: 22px 20px 18px; }
+.ask h2 { font-size: 22px; line-height: 28px; margin-bottom: 10px; }
+.ask-body p { margin: 0 0 10px; font: 15px/22px var(--sans); color: var(--body); }
+.ask-field { margin-top: 12px; }
+.ask-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.ask-actions button.big { margin: 0; }
+button.big.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+#pp-sheet .link { margin-top: 8px; }
+/* The lock card: at the first kept chat, once. */
+.lock { margin: 22px auto 0; max-width: 26em; text-align: left; }
+.lock-title { margin: 0 0 4px; font: 400 21px/28px var(--serif); color: var(--ink); }
+.lock .link { display: block; margin: 10px 0 0; }
+.lock.nudge { animation: nudge .45s ease-in-out; border-color: var(--c); }
+@keyframes nudge { 0%, 100% { transform: none; } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+#log + .lock { margin-top: 20px; }
+.pp-tools { display: flex; gap: 18px; margin: 8px 0 0; }
+.pp-tools .link { margin: 0; }
+#pp-in { font-family: var(--mono); font-size: 15px; }
+.side-note { margin: 4px 4px 8px; }
+body.locked #chats:empty::before { content: none; }
+.sec.signed-only { display: none; } body.signed .sec.signed-only { display: block; }
+.set-acct { color: var(--ink); font-weight: 500; }
+.set-plan { font: 13px/19px var(--sans); color: var(--muted); }
+/* The plans card at the month's fair use: at the end of the chat, where the person is looking. */
+.cap-card { margin: 20px 0 0; }
+.pay-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-row > * { flex: 1 1 200px; margin: 8px 0 0 !important; }
+.plan-go { display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 14px; border-radius: 999px; font: 600 15px var(--sans); text-decoration: none; }
+a.plan-go { color: var(--btn-ink); background: var(--btn); }
+a.plan-go.off { background: transparent; color: var(--muted); border: 1px solid var(--line2); pointer-events: none; }
+button.plan-go { width: 100%; }
+.seal-line { margin: 14px 0 0; font: 15px/22px var(--sans); color: var(--body); }
+.unlock-group { margin-top: 10px; }

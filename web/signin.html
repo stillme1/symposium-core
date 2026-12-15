@@ -10,7 +10,7 @@
 <title>Sign in · Ayigora</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
-<link href="style.css" integrity="sha384-7771g7AgpplCwP/Y9DmeXUQZtwthA1EJxgtrJ5V/D/8WdAXahf5uL+uZo6ln9YDi" rel="stylesheet">
+<link href="style.css" integrity="sha384-JBCwqj/tzeKWrICuFwClSDoqgdoYY7d6yU7lJbQjY6IDAXpa1vQ+FkUim8gXRE6V" rel="stylesheet">
 </head>
 <body class="idle">
 <header><h1><a href="./">Ayigora<span class="logo" aria-hidden="true"></span></a></h1><nav class="site-nav" aria-label="Site"><a href="read">Discover</a><a href="./#pricing">Pricing</a></nav></header>
@@ -18,7 +18,7 @@
   <div>
   <section id="ask" class="hero narrow">
     <h2>Sign in to keep your conversations</h2>
-    <p id="lede" class="lede">Free to start; no card. Continue with Google, or we'll email you a link: no password either way.</p>
+    <p id="lede" class="lede">Free to start; no card, no password. We'll email you a 6-digit code.</p>
     <div class="card form">
       <div id="google" hidden></div>
       <div id="by-email">
@@ -29,7 +29,8 @@
       </div>
       <p id="error" class="error"></p>
       <p id="from-note" class="small from-note" hidden>After you sign in, you'll go straight to arguing with the piece you chose.</p>
-      <p class="small">We take only your email from Google (not your name, photo or birthday).</p>
+      <p id="carry-note" class="small from-note" hidden>Your chat comes with you: it's kept in your account once you're in.</p>
+      <p id="google-note" class="small" hidden>We take only your email from Google (not your name, photo or birthday).</p>
       <p class="small">By signing in you agree to the <a href="./#terms">terms</a> and <a href="./#privacy">privacy</a>. You must be 18 or older.</p>
     </div>
   </section>
@@ -46,6 +47,6 @@
   </div>
 </main>
 <script src="config.js" integrity="sha384-JgJbR+sez6qF2MbGri0bw1AOBt0GX4QuzTh23hyNcPSP7tWIDSzQ4nQinNoClQjM"></script>
-<script src="signin.js" integrity="sha384-dZUWQ/l9JynjB0pIGOLwPf87z8knAK3qBS9AYFe/wXIbwlkMMCPavgQvUGC+lNEB"></script>
+<script src="signin.js" integrity="sha384-KOCpcwi+n056zTpf1fZ5Wat0wLu7cYUe6sGWuK6U90RpYQ8ZU8QaIov8ddnF0eS7"></script>
 </body>
 </html>

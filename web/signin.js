@@ -26,14 +26,15 @@ async function send() {
     $("sent-to").textContent = email; $("ask").hidden = true; $("sent").hidden = false; $("code").focus();
   } catch (e) {
     $("error").textContent = e instanceof TypeError ? "The server didn't answer. It may be waking up: try again in a minute." : e.message;
-    if (window.turnstile) { turnstile.reset(); robot = ""; }
+    if (window.turnstile && turnstile.reset) { turnstile.reset(); robot = ""; }   // (window.turnstile is also the #turnstile element)
   } finally { $("send-link").disabled = false; }
 }
 if (C.googleClientId) {
   window.onGoogle = () => {
     google.accounts.id.initialize({ client_id: C.googleClientId, callback: withGoogle });
     google.accounts.id.renderButton($("google"), { theme: "filled_black", size: "large", text: "continue_with", shape: "pill" });
-    $("google").hidden = false; $("or").hidden = !EMAIL;
+    $("google").hidden = false; $("or").hidden = !EMAIL; $("google-note").hidden = false;
+    $("lede").textContent = "Free to start; no card, no password. Continue with Google, or we'll email you a code.";
   };
   const g = document.createElement("script");
   g.src = "https://accounts.google.com/gsi/client"; g.async = true; g.onload = () => window.onGoogle();
@@ -63,6 +64,9 @@ async function withGoogle(res) {
 }
 if (EMAIL) $("no-google").hidden = true;
 try { if (sessionStorage.getItem("ayigora-from")) $("from-note").hidden = false; } catch (e) { /* storage off */ }
+try { if (localStorage.getItem("ayigora-carry")) $("carry-note").hidden = false; } catch (e) { /* storage off */ }
+// Signed in from another tab (the emailed link): this one goes on to the app too, rather than waiting for a code.
+addEventListener("storage", (e) => { if (e.key === "ayigora-session" && e.newValue) location.href = "./"; });
 $("send-link").onclick = send;
 $("email").onkeydown = (e) => { if (e.key === "Enter") send(); };
 async function useCode() {                   // the emailed code, typed here: signs in this browser, wherever the email opens
