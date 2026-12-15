@@ -51,6 +51,10 @@ Inside an encrypted msg, the browser sends JSON:
   {"type": "share"}               test mode only: release that text, exactly as previewed
   {"type": "resume", "blob": "...", ["user_key": b64]}   continue a dialogue after a restart (server/resume.py);
              every reply that changes the dialogue carries "resume": the latest sealed copy, for the browser to keep
+  {"type": "adopt", "blob": "...", "user_key": b64, ["create": true, "share_diary", "history", "today"]}   a guest's
+             chat (its sealed copy, made without a notebook) carried into the account at sign-in: it continues as a
+             notebook dialogue with a new chat id, written to the chat history at once; the notebook gets it at the
+             next save or end. Refused for a copy that already keeps a notebook.
   {"type": "experience_view", "user_key": b64}      (each experience_* op carries "character", as for start)
   {"type": "experience_delete", "user_key": b64, "kind": "diary"|"relationship", "entry": id}
   {"type": "experience_settings", "user_key": b64, "share_diary": bool}
@@ -601,6 +605,8 @@ def handle_inner(st, m, user_id, stored, side):
         return {"ok": True, "turn": s.turn, "closed": s.closed, "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"), "insight": s.pack.has("insight"), "voice": voice.available(),
                 "speak": tts.available(), "character": cid,
                 "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
+    if t == "adopt":
+        return _adopt(st, m, user_id, stored)
     if t == "keep_training":
         text = st.pop("training", None)
         if not text:
@@ -691,6 +697,55 @@ def handle_inner(st, m, user_id, stored, side):
     return {"error": "unknown type"}
 
 
+def _adopt(st, m, user_id, stored):
+    """A guest's chat, carried into the account (owner's decision, 2026-12-15): the copy the guest's browser kept
+    (sealed under the master key alone, as any dialogue without a notebook) is opened, and the dialogue goes on with
+    the account's notebook and chat history. Nothing is sent to a model; the notebook learns from it at the next
+    save or end, like any other dialogue."""
+    if st.get("session"):
+        return {"error": "already started"}
+    try:
+        blob = str(m.get("blob") or "")
+        ch = _char(resume.character(blob))
+        if not ch or (m.get("character") and m.get("character") != ch[0]):
+            raise resume.ResumeError("the saved conversation is with another character", "resume_bad")
+        cid, char = ch
+        state = resume.open_(blob, STATE["master"], char["sha"], None, None, character=cid)
+        s = engine.Session.restore(char["pack"], state["session"])
+    except resume.ResumeError as e:
+        return _err(e)
+    except (ValueError, KeyError, TypeError):
+        return {"error": "the saved conversation couldn't be read", "code": "resume_bad"}
+    if s.user is not None:
+        return {"error": "only a chat without a notebook can be carried over", "code": "resume_bad"}
+    if not user_id or len(user_id) != 64:
+        return {"error": "missing user id"}
+    history = m.get("history") if m.get("history") in HISTORY_MODES else None
+    try:
+        if m.get("create"):
+            if stored:
+                return {"error": "a notebook already exists here: open it instead", "code": "exists"}
+            user, st["user_key"] = _new_user(cid), _b64d(m.get("user_key"))
+            user["settings"]["share_diary"] = bool(m.get("share_diary", True))
+            user["settings"]["history"] = history or "host"
+            st["created"] = True
+        else:
+            user, st["user_key"] = _open_user(m, user_id, stored, cid)
+            st["created"] = False
+    except vault.VaultError as e:
+        return _err(e)
+    s.user = user
+    s.context = engine.composer.experience_text(char["pack"], user)
+    st["session"], st["character"], st["user_id"], st["history"] = s, cid, user_id, history
+    st["today"], st["test"] = m.get("today") or state.get("today"), state.get("test") is True
+    st["hid"], st["started"], st["title"] = secrets.token_hex(8), state.get("started") or int(time.time()), None
+    st.pop("auto_title", None); st.pop("titled_at", None)
+    return {"ok": True, "turn": s.turn, "closed": s.closed, "chat": st["hid"] if history else None,
+            "explain": s.can_explain(), "move_on": s.pack.has("move_on_request"), "insight": s.pack.has("insight"),
+            "voice": voice.available(), "speak": tts.available(), "character": cid,
+            "log": [["me" if who == "User" else "ai", text] for _, who, text in s.convo]}
+
+
 def _save_notebook(st, s, stored, side, out):
     """Adds the dialogue (what no earlier Save added) to the notebook, sealed for the host to store. False if it
     failed (out says why); the dialogue is unchanged, so it can be tried again. The notebook's key is the one the
@@ -733,7 +788,7 @@ def _speak(st, s, text):
     return iter([*tts.records(0, audio), {"ok": True}])
 
 
-RESUMABLE = ("start", "resume", "say", "explain", "summary", "move_on", "save")   # save: the copy knows what was saved
+RESUMABLE = ("start", "resume", "adopt", "say", "explain", "summary", "move_on", "save")   # save: the copy knows what was saved
 
 
 def _resume_blob(st):
@@ -830,7 +885,7 @@ def msg(req):
         if st.pop("wrote_piece", None) and "error" not in final:
             side["piece_written"] = 1
         drafted = inner.get("type") in ("piece", "piece_opinion", "piece_publish")   # kept in the chat's record (and a dialogue renames it)
-        if (inner.get("type") in HISTORY_OPS or drafted) and "error" not in final and not final.get("retry"):
+        if (inner.get("type") in HISTORY_OPS + ("adopt",) or drafted) and "error" not in final and not final.get("retry"):
             _put_history(st, inner, final, side)
         st["seen"], st["hist_index"], st["hist_chat"], st["hist_chats"] = time.time(), None, None, None
         side = {k: v for k, v in side.items() if v is not None}
