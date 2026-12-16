@@ -13,7 +13,7 @@
     const meta = [P.KINDS[p.kind] || "Piece", p.pen, p.builds ? `built on ${p.builds} time${p.builds === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
     return el("li", null, el("a", { href: `read#${p.id}`, textContent: p.title || "Untitled" }), el("span", { className: "small", textContent: meta }));
   }
-  const invite = () => el("p", { className: "invite" }, "Every piece here began as a conversation. ", el("a", { href: "./", textContent: "Start one →" }));
+  const invite = () => el("p", { className: "invite" }, "Every piece here began as a conversation. ", el("a", { href: "./?talk", textContent: "Start one →" }));
   const fail = (t) => { document.querySelectorAll(".piece-head, .rule-orn").forEach((e) => { e.hidden = true; }); box.replaceChildren(el("div", { className: "empty" }, el("b", { textContent: t }), el("a", { href: "read", className: "small", textContent: "Go to Discover" }))); };
   try { if (localStorage.getItem("ayigora-session")) { const a = document.querySelector(".nav-signin"); a.textContent = "Your chats"; a.href = "./"; } } catch (e) { /* storage off */ }
   window.addEventListener("hashchange", () => location.reload());
@@ -41,7 +41,7 @@
     if (saved.length) { $("saved-box").hidden = false; $("saved").replaceChildren(...saved.map(row)); }
     const rows = await P.index();
     if (!rows) { $("disc").replaceChildren(el("div", { className: "empty" }, el("b", { textContent: "Couldn't load the list." }), el("span", { className: "small", textContent: "Try again in a minute." }))); return; }
-    if (!rows.length) { $("disc").replaceChildren(el("div", { className: "empty" }, el("b", { textContent: "Nothing listed yet." }), el("a", { href: "./", className: "small", textContent: "Be the first: start a conversation" }))); return; }
+    if (!rows.length) { $("disc").replaceChildren(el("div", { className: "empty" }, el("b", { textContent: "Nothing listed yet." }), el("a", { href: "./?talk", className: "small", textContent: "Be the first: start a conversation" }))); return; }
     const kinds = [...new Set(rows.map((p) => P.KINDS[p.kind] || "Piece"))];
     const draw = async (k) => {
       const shown = k ? rows.filter((p) => (P.KINDS[p.kind] || "Piece") === k) : rows;

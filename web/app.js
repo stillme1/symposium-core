@@ -357,7 +357,10 @@ async function landing() {
   if (!ACC) { show("setup"); return; }
   if (!(await signIn())) {                // a guest: a few exchanges before signing in (relay/accounts.py GUEST)
     GUEST = true; MCrypto.guest = device(); document.body.classList.add("guest");
-    $("choose").textContent = "Start talking"; document.documentElement.classList.remove("returning"); return;
+    $("choose").textContent = "Start talking"; document.documentElement.classList.remove("returning");
+    // From a piece's "Argue with this" (?from) or a "start one" link on Discover (?talk): straight into the chat.
+    if (QUERY.has("talk") || QUERY.has("from")) { if (QUERY.has("talk")) { QUERY.delete("talk"); history.replaceState(null, "", location.pathname + (QUERY.size ? `?${QUERY}` : "") + location.hash); } toSetup(); }
+    return;
   }
   document.body.classList.add("signed"); accountLine();
   if (planNext()) return;
@@ -2481,10 +2484,18 @@ verify();
   const rows = await Pieces.index();
   if (!rows || !rows.length) return;
   show("featured-box");
-  if (rows.length < 4) { show("see-all", false); $("hero-read").href = `read#${rows[0].id}`; }
-  await Pieces.draw($("featured"), rows, { max: 3 });
+  if (rows.length <= 6) show("see-all", false);
+  await Pieces.draw($("featured"), rows, { max: 6 });
   $("featured").dataset.n = Math.min(rows.length, 3);
+  if (rows.length < 6) {                  // while Discover is short, the next tile is theirs to write
+    const g = Pieces.el("a", { className: "pcard ghost", href: "#" }, Pieces.el("span", { className: "k", textContent: "Yours" }),
+      Pieces.el("h3", { textContent: "Your piece goes here." }), Pieces.el("p", { textContent: "Every one here began as a conversation." }),
+      Pieces.el("span", { className: "go", textContent: "Start yours →" }));
+    g.onclick = (e) => { e.preventDefault(); toSetup(); };
+    $("featured").append(g);
+  }
 })();
+$("land-dock").onclick = () => toSetup();
 document.querySelectorAll(".start-talk").forEach((b) => { b.onclick = () => { closeSheets(); $("choose").click(); }; });
 // Signed out, after "Argue with this" on a piece: the landing says which piece the first chat will open from.
 fromReady.then(() => {

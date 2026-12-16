@@ -893,3 +893,18 @@ body.reading main { min-height: calc(100svh - 60px); }
 @media (max-width: 480px) {     /* the character's name gives way to the badge on a phone, never touches it */
   .hdr-char { letter-spacing: .14em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: var(--sp-2); }
 }
+
+/* ---------- Discover first: the landing opens on the pieces; "Say what you think" stays at hand ---------- */
+.featured.disc-first { padding-top: 32px; }
+.featured.disc-first .band-head { align-items: flex-end; }
+.featured.disc-first .disc-h { margin: 0; }
+.featured.disc-first + .land-dock + .hero, .featured.disc-first:not([hidden]) ~ .hero { padding-top: 72px; }
+#featured .pcard.ghost { grid-column: 1 / -1; min-height: 0; }
+#landing { padding-bottom: 88px; }
+.land-dock { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(560px, 100% - 32px); height: 52px; margin: 0; padding: 0 8px 0 20px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg); color: var(--muted); box-shadow: var(--shadow);
+  font: var(--fs-md) var(--sans); text-align: left; cursor: text; }
+.land-dock b { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-weight: 600; }
+.land-dock:hover { color: var(--ink); }
+html.returning .land-dock { display: none; }
