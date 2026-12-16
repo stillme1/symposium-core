@@ -123,7 +123,7 @@
   // An in-page sheet, never the browser's pop-ups: resolves to the field's value (or true), or null on Cancel.
   const ask = ({ title, body = "", ok = "OK", cancel = "Cancel", danger = false, input = null }) => new Promise((done) => {
     const d = $("ask"); $("ask-title").textContent = title; $("ask-body").textContent = body;
-    $("ask-field").hidden = !input; if (input) { $("ask-label").textContent = input.label; $("ask-input").value = input.value || ""; }
+    $("ask-field").hidden = !input; if (input) { $("ask-label").textContent = input.label; $("ask-input").value = input.value || ""; $("ask-input").maxLength = input.max || 40; }
     $("ask-ok").textContent = ok; $("ask-ok").className = "big" + (danger ? " danger" : "");
     $("ask-cancel").hidden = cancel === false; $("ask-cancel").textContent = cancel || "";
     let v = null;
@@ -157,6 +157,20 @@
       try { await post("/api/piece-meta", { listed: !listed, pen: pen.trim() }); listed = !listed; drawList(); }
       catch (e) { asleep(e, "change it"); }
     };
+    if (!dialogue) {                                 // the passage its Discover card shows: their own words, their choice
+      const plain = (t) => String(t).replace(/[*_]+/g, "").replace(/\s+/g, " ").trim();
+      const hb = el("button", { className: "link", textContent: "Card passage" });
+      lb.after(" · ", hb);
+      hb.onclick = async () => {
+        const row = ((await P.index()) || []).find((x) => x.id === id);
+        const v = await ask({ title: "The passage on its Discover card", body: "Copy one to three sentences from the piece, word for word. Readers see them trailing off, with … after.", ok: "Save", input: { label: "Passage", value: (row && row.hook) || "", max: 600 } });
+        if (v === null) return;
+        const body = plain(rec.text.replace(/^#.*$/gm, "")), h = plain(v), n = h.split(" ").length;
+        if (!body.includes(h) || n < 8 || n > 80) { ask({ title: "Not found in the piece", body: "The passage has to be 8 to 80 words copied exactly from the piece.", ok: "OK", cancel: false }); return; }
+        try { await post("/api/piece-meta", { hook: h }); ask({ title: "Saved", body: listed ? "Its card in Discover shows it now." : "Its card shows it once it's listed in Discover.", ok: "OK", cancel: false }); }
+        catch (e) { asleep(e, "save it"); }
+      };
+    }
     if (!dialogue && rec.dialogue) {                 // hand edits, only with the conversation there to compare
       $("piece-edit").hidden = false; $("piece-edit-dot").hidden = false;
       $("piece-edit").onclick = () => { $("piece-text").value = rec.text; $("piece-editor").hidden = false; $("piece-text").focus(); };

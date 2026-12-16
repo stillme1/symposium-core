@@ -481,9 +481,10 @@ def _piece(st, s, t, m, side):
             review = s.piece_review(kind, draft)
             yield {"stage": "rebuilding"}
             text = s.piece_rebuild(kind, draft, review)
-            st.setdefault("pieces", {})[kind] = {"kind": kind, "spine": draft["spine"], "text": text, "final": False}
+            hook = s.piece_hook(text) if kind == "essay" else ""
+            st.setdefault("pieces", {})[kind] = {"kind": kind, "spine": draft["spine"], "text": text, "final": False, "hook": hook}
             st["wrote_piece"] = True                  # counted by the host (its monthly limit), outside the encryption
-            yield {"piece": text, "kind": kind}
+            yield {"piece": text, "kind": kind, "hook": hook}
         return steps()
     p = (st.get("pieces") or {}).get(m.get("kind"))
     if not p:
@@ -495,12 +496,14 @@ def _piece(st, s, t, m, side):
         if st.get("capped"):
             return _capped(st)
         p["text"], p["final"] = s.piece_opinion(p["kind"], p, text), True
-        return {"piece": p["text"], "kind": p["kind"], "final": True}
+        p["hook"] = s.piece_hook(p["text"]) if p["kind"] == "essay" else ""
+        return {"piece": p["text"], "kind": p["kind"], "final": True, "hook": p["hook"]}
     if not p.get("published"):
         token = secrets.token_urlsafe(24)
         p["published"] = {"id": secrets.token_urlsafe(16), "token": token}
         side["publish"] = {"id": p["published"]["id"], "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
-                              "kind": p["kind"], "character": st.get("character") or "", "text": p["text"]}
+                              "kind": p["kind"], "character": st.get("character") or "", "text": p["text"],
+                           "hook": p.get("hook") or ""}
     return {"published": p["published"]}
 
 

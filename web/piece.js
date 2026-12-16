@@ -64,7 +64,10 @@ window.Pieces = (() => {
     const a = el("a", { className: "pcard" + (lead ? " lead" : ""), href: `read#${p.id}` },
       el("span", { className: "k", textContent: KINDS[p.kind] || "Piece" }),
       el("h3", { textContent: p.title || "Untitled" }));
-    const ex = rec ? excerpt(rec.text) : "";
+    // The card's passage: the one the piece's writer (or the model, from the piece's own words) chose, else its first
+    // lines; always trailing off, so it reads as the middle of something, not a summary.
+    let ex = p.hook || (rec ? excerpt(rec.text) : "");
+    if (ex && !/…$/.test(ex)) ex += " …";
     if (ex) a.append(el("p", { textContent: ex }));
     a.append(el("span", { className: "m", textContent: meta }));
     return a;
